@@ -687,6 +687,7 @@ export function CoursesView() {
                       setSelected(null)
                       setView("universities", {
                         countryId: selected.countryId || undefined,
+                        field: selected.field || undefined,
                       })
                     }}
                   >

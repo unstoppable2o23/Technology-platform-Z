@@ -3,6 +3,7 @@ import { hashPassword } from "../src/lib/password"
 import { extraCountries } from "./data/countries-extra"
 import { allUniversities } from "./data/universities-data"
 import { medicalCourses } from "./data/medical-courses"
+import { eduArtsCourses, specialisedUniversities } from "./data/edu-arts-courses"
 
 async function main() {
   console.log("Seeding database...")
@@ -273,6 +274,78 @@ async function main() {
     medicalCreated++
   }
   console.log("Medical courses created:", medicalCreated)
+
+  // ---------- Education & Arts & Humanities courses + Hospitality boost ----------
+  // These fields were previously empty in the DB; this adds real courses so
+  // the corresponding course-field filters return results.
+  let eduArtsCreated = 0
+  for (const c of eduArtsCourses) {
+    const country = await db.country.findUnique({ where: { code: c.countryCode } })
+    if (!country) {
+      console.warn(`  ⚠ edu/arts course "${c.title}" — country ${c.countryCode} not found, skipping`)
+      continue
+    }
+    const existing = await db.course.findFirst({
+      where: { title: c.title, countryId: country.id },
+    })
+    if (existing) continue
+    await db.course.create({
+      data: {
+        title: c.title,
+        level: c.level,
+        field: c.field,
+        countryId: country.id,
+        description: c.description,
+        duration: c.duration,
+        mode: c.mode,
+        avgFees: c.avgFees,
+        eligibility: c.eligibility,
+        careerProspects: JSON.stringify(c.careerProspects),
+      },
+    })
+    eduArtsCreated++
+  }
+  console.log("Education/Arts/Hospitality courses created:", eduArtsCreated)
+
+  // ---------- Specialised universities ----------
+  // Education (normal/teacher-training), Arts & Humanities (art academies,
+  // conservatories, design schools), and Hospitality schools. These strengthen
+  // field coverage so every course field surfaces a diverse list.
+  let specCreated = 0
+  let specSkipped = 0
+  for (const u of specialisedUniversities) {
+    const existing = await db.university.findFirst({ where: { name: u.name } })
+    if (existing) {
+      specSkipped++
+      continue
+    }
+    const country = await db.country.findUnique({ where: { code: u.countryCode } })
+    if (!country) {
+      console.warn(`  ⚠ specialised university "${u.name}" — country ${u.countryCode} not found, skipping`)
+      continue
+    }
+    await db.university.create({
+      data: {
+        name: u.name,
+        countryId: country.id,
+        city: u.city,
+        website: u.website,
+        logoUrl: null,
+        imageUrl: null,
+        qsRanking: u.qsRanking ?? null,
+        ranking: u.ranking ?? null,
+        about: u.about,
+        establishedYear: u.establishedYear,
+        type: u.type,
+        tuitionFeeRange: u.tuitionFeeRange ?? null,
+        admissionRequirements: null,
+        popularCourses: JSON.stringify(u.popularCourses),
+        acceptanceRate: u.acceptanceRate ?? null,
+      },
+    })
+    specCreated++
+  }
+  console.log("Specialised universities — created:", specCreated, "skipped:", specSkipped)
 
   // ---------- Universities ----------
   // Task 7: We seed from the comprehensive `allUniversities` dataset

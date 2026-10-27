@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { universityMatchesField } from "@/lib/field-map"
 
 type RawUniversity = {
   id: string
@@ -33,13 +34,14 @@ function safeParseArray(value: string | null | undefined): string[] {
 }
 
 // GET /api/universities
-// Query params: countryId, q (search name/city), sort (ranking|name|year), limit (max 120, default 24), offset (default 0)
+// Query params: countryId, q (search name/city), sort (ranking|name|year), field (canonical field filter), limit (max 120, default 24), offset (default 0)
 // Returns: { items: University[], total: number, hasMore: boolean }
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const countryId = searchParams.get("countryId")?.trim()
     const q = searchParams.get("q")?.trim()
+    const field = searchParams.get("field")?.trim()
     const sort = searchParams.get("sort")?.trim() || "ranking"
     const limit = Math.min(
       Math.max(parseInt(searchParams.get("limit") || "24", 10) || 24, 1),
@@ -62,13 +64,12 @@ export async function GET(req: Request) {
 
     // Fetch ALL matching universities (cap at 2000 for safety) so that
     // client-side sorting is consistent across paginated requests, then slice.
-    const [all, total] = await Promise.all([
+    const [all] = await Promise.all([
       db.university.findMany({
         where,
         include: { country: true },
         take: 2000,
       }),
-      db.university.count({ where }),
     ])
 
     const rows = all as unknown as (RawUniversity & {
@@ -80,8 +81,23 @@ export async function GET(req: Request) {
       } | null
     })[]
 
+    // Apply field filter in JS (matches against popularCourses via synonym map).
+    let filtered = rows
+    if (field && field !== "all") {
+      filtered = rows.filter((u) => {
+        let arr: string[] = []
+        try {
+          arr = JSON.parse(u.popularCourses || "[]")
+        } catch {
+          arr = []
+        }
+        return universityMatchesField(arr, field)
+      })
+    }
+    const total = filtered.length
+
     // Sort client-side to safely handle nulls
-    const sorted = [...rows]
+    const sorted = [...filtered]
     if (sort === "name") {
       sorted.sort((a, b) => a.name.localeCompare(b.name))
     } else if (sort === "year") {

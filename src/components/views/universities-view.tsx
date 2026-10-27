@@ -173,6 +173,9 @@ export function UniversitiesView() {
   const [countryId, setCountryId] = useState(
     params?.countryId ? String(params.countryId) : "all"
   )
+  const [field, setField] = useState(
+    params?.field ? String(params.field) : "all"
+  )
   const [sort, setSort] = useState("ranking")
   const [selected, setSelected] = useState<University | null>(null)
   // Compare feature
@@ -224,10 +227,11 @@ export function UniversitiesView() {
     const p = new URLSearchParams()
     if (debouncedQ) p.set("q", debouncedQ)
     if (countryId && countryId !== "all") p.set("countryId", countryId)
+    if (field && field !== "all") p.set("field", field)
     if (sort) p.set("sort", sort)
     p.set("limit", String(PAGE_SIZE))
     return p.toString()
-  }, [debouncedQ, countryId, sort])
+  }, [debouncedQ, countryId, field, sort])
 
   // Infinite query for pagination
   const {
@@ -383,11 +387,15 @@ export function UniversitiesView() {
   const clearFilters = () => {
     setQ("")
     setCountryId("all")
+    setField("all")
     setSort("ranking")
   }
 
   const hasFilters =
-    q.trim() !== "" || countryId !== "all" || sort !== "ranking"
+    q.trim() !== "" ||
+    countryId !== "all" ||
+    field !== "all" ||
+    sort !== "ranking"
 
   // Compare handlers
   const toggleCompare = (id: string) => {
@@ -463,6 +471,34 @@ export function UniversitiesView() {
                 countries={countryOptions}
                 ariaLabel="Filter by country"
               />
+
+              {/* Field filter (matches universities to course fields) */}
+              <Select value={field} onValueChange={setField}>
+                <SelectTrigger
+                  className="w-full lg:w-[190px]"
+                  aria-label="Filter by field"
+                >
+                  <SelectValue placeholder="All fields" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All fields</SelectItem>
+                  <SelectItem value="Engineering">Engineering</SelectItem>
+                  <SelectItem value="Computer Science">Computer Science</SelectItem>
+                  <SelectItem value="Data Science">Data Science</SelectItem>
+                  <SelectItem value="Business">Business</SelectItem>
+                  <SelectItem value="Medicine">Medicine</SelectItem>
+                  <SelectItem value="Law">Law</SelectItem>
+                  <SelectItem value="Sciences">Sciences</SelectItem>
+                  <SelectItem value="Arts & Humanities">Arts &amp; Humanities</SelectItem>
+                  <SelectItem value="Education">Education</SelectItem>
+                  <SelectItem value="Health Sciences">Health Sciences</SelectItem>
+                  <SelectItem value="Pharmacy">Pharmacy</SelectItem>
+                  <SelectItem value="Dentistry">Dentistry</SelectItem>
+                  <SelectItem value="Public Health">Public Health</SelectItem>
+                  <SelectItem value="Hospitality">Hospitality</SelectItem>
+                  <SelectItem value="Commerce">Commerce</SelectItem>
+                </SelectContent>
+              </Select>
 
               {/* Sort */}
               <Select value={sort} onValueChange={setSort}>
