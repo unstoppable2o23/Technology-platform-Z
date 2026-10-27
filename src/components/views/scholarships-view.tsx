@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { CountryFlag } from "@/components/country-flag"
 import { motion } from "framer-motion"
 import {
   Award,
@@ -298,7 +299,7 @@ export function ScholarshipsView() {
                 <SelectItem value="All">All Countries</SelectItem>
                 {countries?.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    <span className="mr-1">{c.flagEmoji ?? "🌐"}</span>
+                    <span className="mr-1 inline-flex"><CountryFlag code={c.code} name={c.name} size="xs" /></span>
                     {c.name}
                   </SelectItem>
                 ))}
@@ -472,7 +473,7 @@ export function ScholarshipsView() {
                       <MetaItem icon={Globe2}>
                         {s.country ? (
                           <>
-                            <span className="mr-1">{s.country.flagEmoji ?? "🌐"}</span>
+                            <span className="mr-1 inline-flex"><CountryFlag code={s.country.code} name={s.country.name} size="xs" /></span>
                             {s.country.name}
                           </>
                         ) : (
@@ -573,7 +574,7 @@ function ScholarshipDetail({ scholarship: s }: { scholarship: Scholarship }) {
                   Country
                 </div>
                 <div className="text-sm font-medium text-foreground">
-                  <span className="mr-1">{s.country.flagEmoji ?? "🌐"}</span>
+                  <span className="mr-1 inline-flex"><CountryFlag code={s.country.code} name={s.country.name} size="xs" /></span>
                   {s.country.name}
                   {s.country.region && (
                     <span className="text-muted-foreground"> · {s.country.region}</span>

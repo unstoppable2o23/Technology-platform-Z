@@ -40,6 +40,7 @@ import {
   CountryCombobox,
   type CountryOption,
 } from "@/components/country-combobox"
+import { CountryFlag } from "@/components/country-flag"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import {
@@ -647,13 +648,15 @@ export function UniversitiesView() {
                           </CardTitle>
                           <CardDescription className="mt-1 flex items-center gap-1">
                             <MapPin className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">
-                              {uni.country?.flagEmoji
-                                ? `${uni.country.flagEmoji} `
-                                : ""}
-                              {[uni.city, uni.country?.name]
-                                .filter(Boolean)
-                                .join(", ")}
+                            <span className="inline-flex items-center gap-1 truncate">
+                              {uni.country && (
+                                <CountryFlag code={uni.country.code} name={uni.country.name} size="xs" />
+                              )}
+                              <span className="truncate">
+                                {[uni.city, uni.country?.name]
+                                  .filter(Boolean)
+                                  .join(", ")}
+                              </span>
                             </span>
                           </CardDescription>
                         </div>
@@ -778,7 +781,7 @@ export function UniversitiesView() {
                       {selected.country && (
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="h-3.5 w-3.5" />
-                          {selected.country.flagEmoji}{" "}
+                          <CountryFlag code={selected.country.code} name={selected.country.name} size="xs" />
                           {[selected.city, selected.country.name]
                             .filter(Boolean)
                             .join(", ")}
@@ -999,11 +1002,18 @@ export function UniversitiesView() {
                   <CompareRow
                     label="Location"
                     icon={MapPin}
-                    render={(u) =>
-                      `${u.country?.flagEmoji || ""} ${[u.city, u.country?.name]
-                        .filter(Boolean)
-                        .join(", ")}`
-                    }
+                    render={(u) => (
+                      <span className="inline-flex items-center gap-1">
+                        {u.country && (
+                          <CountryFlag code={u.country.code} name={u.country.name} size="xs" />
+                        )}
+                        <span>
+                          {[u.city, u.country?.name]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </span>
+                      </span>
+                    )}
                     items={compareUniversities}
                   />
                   <CompareRow

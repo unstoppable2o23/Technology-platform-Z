@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { CountryFlag } from "@/components/country-flag"
 import { toast } from "sonner"
 
 type Stats = {
@@ -464,9 +465,7 @@ export function HomeView() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
-                        <span className="text-4xl leading-none" aria-hidden>
-                          {c.flagEmoji ?? "🌍"}
-                        </span>
+                        <CountryFlag code={c.code} name={c.name} size="xl" className="rounded-md shadow-sm" />
                         <div>
                           <CardTitle className="text-base">{c.name}</CardTitle>
                           <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground">

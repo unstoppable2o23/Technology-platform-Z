@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQuery, useMutation } from "@tanstack/react-query"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
+import { CountryFlag } from "@/components/country-flag"
 import {
   ArrowRight,
   BookOpen,
@@ -811,7 +812,7 @@ function Results({ result }: { result: RecommendationResult }) {
                       </Badge>
                       {c.country && (
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <span>{c.country.flagEmoji}</span>
+                          <CountryFlag code={c.country.code} name={c.country.name} size="xs" />
                           {c.country.name}
                         </span>
                       )}
@@ -982,7 +983,8 @@ function UniversityCard({ uni, index }: { uni: RecommendedUni; index: number }) 
                 {uni.country && (
                   <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                     <MapPin className="size-3" />
-                    {uni.country.flagEmoji} {uni.city ? `${uni.city}, ` : ""}
+                    {uni.country && <CountryFlag code={uni.country.code} name={uni.country.name} size="xs" />}
+                    {uni.city ? `${uni.city}, ` : ""}
                     {uni.country.name}
                   </p>
                 )}

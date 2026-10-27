@@ -4,6 +4,7 @@ import * as React from "react"
 import { Check, ChevronsUpDown, Globe2, Search } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { CountryFlag } from "@/components/country-flag"
 import {
   Command,
   CommandEmpty,
@@ -100,9 +101,7 @@ export function CountryCombobox({
           <span className="flex items-center gap-1.5 truncate">
             {selected ? (
               <>
-                <span className="text-base leading-none">
-                  {selected.flagEmoji || "🌍"}
-                </span>
+                <CountryFlag code={selected.code} name={selected.name} size="sm" />
                 <span className="truncate">{selected.name}</span>
               </>
             ) : (
@@ -152,9 +151,7 @@ export function CountryCombobox({
                   onSelect={() => handleSelect(c.id)}
                   className="cursor-pointer"
                 >
-                  <span className="text-base leading-none">
-                    {c.flagEmoji || "🌍"}
-                  </span>
+                  <CountryFlag code={c.code} name={c.name} size="sm" />
                   <span className="flex-1 truncate">{c.name}</span>
                   {c.region && (
                     <span className="text-xs text-muted-foreground">

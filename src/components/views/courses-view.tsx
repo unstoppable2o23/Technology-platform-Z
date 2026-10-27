@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { CountryCombobox } from "@/components/country-combobox"
+import { CountryFlag } from "@/components/country-flag"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import {
@@ -478,9 +479,7 @@ export function CoursesView() {
                     {course.country && (
                       <CardDescription className="flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5" />
-                        <span className="mr-1">
-                          {course.country.flagEmoji || "🌍"}
-                        </span>
+                        <CountryFlag code={course.country.code} name={course.country.name} size="xs" className="mr-1" />
                         {course.country.name}
                       </CardDescription>
                     )}
@@ -552,9 +551,7 @@ export function CoursesView() {
                   )}
                   {selected.country && (
                     <Badge variant="outline">
-                      <span className="mr-1">
-                        {selected.country.flagEmoji || "🌍"}
-                      </span>
+                      <CountryFlag code={selected.country.code} name={selected.country.name} size="xs" className="mr-1" />
                       {selected.country.name}
                     </Badge>
                   )}
@@ -605,8 +602,9 @@ export function CoursesView() {
                       <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                         <MapPin className="h-3.5 w-3.5" /> Country
                       </div>
-                      <p className="mt-1 text-sm font-semibold">
-                        {selected.country.flagEmoji} {selected.country.name}
+                      <p className="mt-1 inline-flex items-center gap-1 text-sm font-semibold">
+                        <CountryFlag code={selected.country.code} name={selected.country.name} size="sm" />
+                        {selected.country.name}
                       </p>
                     </div>
                   )}

@@ -39,6 +39,7 @@ import {
   TabsTrigger,
   TabsContent,
 } from "@/components/ui/tabs"
+import { CountryFlag } from "@/components/country-flag"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
@@ -166,9 +167,7 @@ export function AbroadView() {
                           : "hover:border-primary/30"
                       )}
                     >
-                      <span className="text-3xl leading-none" aria-hidden>
-                        {c.flagEmoji ?? "🌍"}
-                      </span>
+                      <CountryFlag code={c.code} name={c.name} size="lg" className="rounded-md shadow-sm" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">
                           {c.name}
@@ -213,9 +212,7 @@ export function AbroadView() {
                   <div className="relative bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-6 sm:p-8">
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-4">
-                        <span className="text-6xl leading-none" aria-hidden>
-                          {detail.flagEmoji ?? "🌍"}
-                        </span>
+                        <CountryFlag code={detail.code} name={detail.name} size="xl" className="rounded-lg shadow-sm" />
                         <div>
                           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
                             {detail.name}
