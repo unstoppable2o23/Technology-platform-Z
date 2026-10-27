@@ -1,0 +1,523 @@
+     1→// Extra countries for the EduCompass database.
+     2→// Shape mirrors the Country create input. Array fields (documentsRequired,
+     3→// popularCourses, intakeMonths) are kept as real JS arrays — the seed script
+     4→// will JSON.stringify them before writing to SQLite.
+     5→
+     6→export interface CountrySeed {
+     7→  name: string
+     8→  code: string
+     9→  flagEmoji: string
+    10→  region: string
+    11→  capital: string
+    12→  currency: string
+    13→  language: string
+    14→  about: string
+    15→  educationSystem: string
+    16→  visaProcess: string
+    17→  postStudyWork: string
+    18→  costOfLiving: string
+    19→  tuitionRange: string
+    20→  admissionCycle: string
+    21→  documentsRequired: string[]
+    22→  popularCourses: string[]
+    23→  intakeMonths: string[]
+    24→  workWhileStudy: string
+    25→}
+    26→
+    27→export const extraCountries: CountrySeed[] = [
+    28→  {
+    29→    name: "France",
+    30→    code: "FR",
+    31→    flagEmoji: "🇫🇷",
+    32→    region: "Europe",
+    33→    capital: "Paris",
+    34→    currency: "EUR (€)",
+    35→    language: "French, English",
+    36→    about: "France combines academic excellence with rich culture and relatively low public-university tuition. It is a global hub for business, fashion, and engineering education.",
+    37→    educationSystem:
+    38→      "Bachelor's degrees (Licence) take 3 years; Master's 2 years; PhDs 3-5 years. Public universities charge low tuition for EU students and capped rates for non-EU students, with many English-taught master's programs available.",
+    39→    visaProcess:
+    40→      "Apply for a long-stay student visa (VLS-TS) after receiving an admission letter from a French institution. Proof of funds (~EUR 615/month), health insurance, and a Campus France registration (for some countries) are required. Processing takes 2-4 weeks.",
+    41→    postStudyWork:
+    42→      "Graduates may apply for the APS (Autorisation Provisoire de Séjour) — a 12-month residence permit to seek work. A change-of-status to a talent passport or work permit is possible once employed.",
+    43→    costOfLiving: "EUR 10,000-15,000 per year (Paris is significantly more expensive).",
+    44→    tuitionRange:
+    45→      "EUR 2,770/year (UG) and EUR 3,770/year (PG) for non-EU at public universities; business schools charge EUR 10,000-50,000/year.",
+    46→    admissionCycle:
+    47→      "Primary intake September; applications via Études en France (for some countries) or directly via Parcoursup/university portals. Deadlines: Dec-Apr.",
+    48→    documentsRequired: [
+    49→      "Valid passport",
+    50→      "Admission letter",
+    51→      "Proof of funds (blocked account or sponsor)",
+    52→      "Health insurance (CPAM)",
+    53→      "Campus France registration",
+    54→      "Academic transcripts (translated)",
+    55→      "French/English proficiency (TCF/DELF/IELTS/TOEFL)",
+    56→      "Proof of accommodation",
+    57→    ],
+    58→    popularCourses: ["Business (MBA/MIM)", "Luxury Management", "Engineering", "Fashion Design", "Political Science"],
+    59→    intakeMonths: ["September", "January"],
+    60→    workWhileStudy: "Up to 964 hours/year (~20 hours/week) for international students.",
+    61→  },
+    62→  {
+    63→    name: "Netherlands",
+    64→    code: "NL",
+    65→    flagEmoji: "🇳🇱",
+    66→    region: "Europe",
+    67→    capital: "Amsterdam",
+    68→    currency: "EUR (€)",
+    69→    language: "Dutch, English",
+    70→    about: "The Netherlands offers a high quality of life, English-taught programs at all levels, and a strong international outlook, making it a popular European study destination.",
+    71→    educationSystem:
+    72→      "Bachelor's degrees take 3 years; Master's 1-2 years; PhDs 4 years. Over 2,100 programs are taught in English. Research universities and universities of applied sciences form the dual system.",
+    73→    visaProcess:
+    74→      "The host university applies for the Entry Visa (MVV) and residence permit (VVR) on the student's behalf. Proof of funds (~EUR 14,476/year) and tuberculosis tests (for some nationalities) are required. Processing takes 2-4 weeks.",
+    75→    postStudyWork:
+    76→      "The Orientation Year (Zoekjaar) permit allows graduates to stay for one year to find a job or start a business. Skilled work leads to a highly skilled migrant residence permit.",
+    77→    costOfLiving: "EUR 10,000-15,000 per year.",
+    78→    tuitionRange:
+    79→      "EUR 8,000-15,000/year for EU/EEA; EUR 10,000-20,000/year for non-EU at research universities; university colleges may charge more.",
+    80→    admissionCycle:
+    81→      "Primary intake September; a smaller February intake at some universities. Deadlines: Jan 15 (numerus fixus), Apr-May (rolling).",
+    82→    documentsRequired: [
+    83→      "Valid passport",
+    84→      "Admission letter",
+    85→      "Proof of funds (EUR 14,476/year)",
+    86→      "Health insurance",
+    87→      "Academic transcripts",
+    88→      "English proficiency (IELTS/TOEFL)",
+    89→      "MVV/VVR application via university",
+    90→    ],
+    91→    popularCourses: ["Computer Science", "Business Administration", "Engineering", "Data Science", "International Relations"],
+    92→    intakeMonths: ["September", "February"],
+    93→    workWhileStudy: "Up to 16 hours/week with a work permit; full-time in summer (Jun-Aug).",
+    94→  },
+    95→  {
+    96→    name: "Singapore",
+    97→    code: "SG",
+    98→    flagEmoji: "🇸🇬",
+    99→    region: "Asia",
+   100→    capital: "Singapore",
+   101→    currency: "SGD (S$)",
+   102→    language: "English",
+   103→    about: "Singapore is Asia's premier education hub with world-class universities, strong industry-academia links, and a safe, multicultural environment.",
+   104→    educationSystem:
+   105→      "Bachelor's degrees take 3-4 years; Master's 1-2 years; PhDs 4-5 years. Universities offer broad-based curricula with honors tracks, and polytechnics offer 3-year diplomas.",
+   106→    visaProcess:
+   107→      "The university applies for a Student's Pass on the student's behalf via the SOLAR system after enrollment confirmation. An in-principle approval letter is issued before arrival. Processing takes 2-4 weeks.",
+   108→    postStudyWork:
+   109→      "Graduates may apply for a Long-Term Visit Pass (LTVP, up to 1 year) to seek employment. An Employment Pass (EP) is required once employed; tech and finance sectors are major recruiters.",
+   110→    costOfLiving: "SGD 14,000-24,000 per year.",
+   111→    tuitionRange:
+   112→      "SGD 31,000-40,000/year (international, non-subsidized); tuition grants reduce fees in exchange for a 3-year work bond.",
+   113→    admissionCycle:
+   114→      "Primary intake August; some universities offer a January intake. Deadlines: Oct-Mar for August intake.",
+   115→    documentsRequired: [
+   116→      "Valid passport",
+   117→      "Admission letter",
+   118→      "SOLAR Student's Pass application",
+   119→      "Proof of funds",
+   120→      "Academic transcripts",
+   121→      "English proficiency (IELTS/TOEFL)",
+   122→      "Medical insurance",
+   123→    ],
+   124→    popularCourses: ["Computer Science", "Business", "Engineering", "Data Science", "Finance"],
+   125→    intakeMonths: ["August", "January"],
+   126→    workWhileStudy: "Up to 16 hours/week during term; full-time during vacations (with approval).",
+   127→  },
+   128→  {
+   129→    name: "Ireland",
+   130→    code: "IE",
+   131→    flagEmoji: "🇮🇪",
+   132→    region: "Europe",
+   133→    capital: "Dublin",
+   134→    currency: "EUR (€)",
+   135→    language: "English, Irish",
+   136→    about: "Ireland offers English-medium education, a friendly culture, and is home to European headquarters of major tech and pharma companies — strong pathways to post-study work.",
+   137→    educationSystem:
+   138→      "Bachelor's degrees take 3-4 years; Master's 1-2 years; PhDs 3-4 years. The National Framework of Qualifications (NFQ) standardizes levels across universities, institutes of technology, and technological universities.",
+   139→    visaProcess:
+   140→      "Apply for a Long Stay 'D' visa after receiving an offer and paying fees. Proof of funds (EUR 7,000-10,000), private medical insurance, and a letter of enrollment are required. Processing takes 4-8 weeks.",
+   141→    postStudyWork:
+   142→      "The Third Level Graduate Scheme allows graduates with a Level 8+ qualification to stay for 1-2 years to seek employment. A Critical Skills Employment Permit is available for in-demand roles.",
+   143→    costOfLiving: "EUR 10,000-15,000 per year (Dublin is notably more expensive).",
+   144→    tuitionRange:
+   145→      "EUR 9,000-25,000/year for EU; EUR 10,000-35,000/year for non-EU (higher for medicine/business).",
+   146→    admissionCycle:
+   147→      "Primary intake September; some institutions offer a January/February intake. Applications via CAO for UG or directly to institutions for PG.",
+   148→    documentsRequired: [
+   149→      "Valid passport",
+   150→      "Admission letter",
+   151→      "Proof of fees paid",
+   152→      "Proof of funds",
+   153→      "Private medical insurance",
+   154→      "Academic transcripts",
+   155→      "English proficiency (IELTS/TOEFL)",
+   156→    ],
+   157→    popularCourses: ["Computer Science", "Business", "Pharma & Biotech", "Data Analytics", "Engineering"],
+   158→    intakeMonths: ["September", "January"],
+   159→    workWhileStudy: "Up to 20 hours/week during term; 40 hours/week during vacations.",
+   160→  },
+   161→  {
+   162→    name: "New Zealand",
+   163→    code: "NZ",
+   164→    flagEmoji: "🇳🇿",
+   165→    region: "Oceania",
+   166→    capital: "Wellington",
+   167→    currency: "NZD (NZ$)",
+   168→    language: "English",
+   169→    about: "New Zealand offers high-quality education in a safe, scenic environment with strong post-study work rights and a clear path to residency.",
+   170→    educationSystem:
+   171→      "Bachelor's degrees take 3 years (4 for honours); Master's 1-2 years; PhDs 3-4 years. Eight universities form a unified system; institutes of technology offer vocational and applied degrees.",
+   172→    visaProcess:
+   173→      "Apply for a Student Visa after receiving an Offer of Place. Proof of funds (NZD 20,000/year living + tuition), health insurance, and a chest X-ray (for some) are required. Processing takes 4-6 weeks.",
+   174→    postStudyWork:
+   175→      "The Post-Study Work Visa allows 1-3 years of work depending on the qualification level and study location. Doctoral graduates may work for 3 years. A pathway to skilled migrant residency.",
+   176→    costOfLiving: "NZD 18,000-25,000 per year.",
+   177→    tuitionRange:
+   178→      "NZD 22,000-40,000/year for UG; NZD 26,000-50,000/year for PG (higher for medicine/veterinary).",
+   179→    admissionCycle:
+   180→      "Primary intakes February and July; some institutions offer November intake. Deadlines: Oct-Nov (Feb), Apr-May (Jul).",
+   181→    documentsRequired: [
+   182→      "Valid passport",
+   183→      "Offer of Place",
+   184→      "Proof of funds (NZD 20,000/year + tuition)",
+   185→      "Health insurance",
+   186→      "Chest X-ray (for some nationalities)",
+   187→      "Academic transcripts",
+   188→      "English proficiency (IELTS/PTE)",
+   189→    ],
+   190→    popularCourses: ["Agriculture & Forestry", "Nursing", "Engineering", "IT", "Hospitality"],
+   191→    intakeMonths: ["February", "July", "November"],
+   192→    workWhileStudy: "Up to 20 hours/week during term; full-time during holidays.",
+   193→  },
+   194→  {
+   195→    name: "United Arab Emirates",
+   196→    code: "AE",
+   197→    flagEmoji: "🇦🇪",
+   198→    region: "Asia",
+   199→    capital: "Abu Dhabi",
+   200→    currency: "AED (د.إ)",
+   201→    language: "Arabic, English",
+   202→    about: "The UAE has rapidly built a global education hub in Dubai and Abu Dhabi with branch campuses of leading universities, English-medium instruction, and tax-free post-study work opportunities.",
+   203→    educationSystem:
+   204→      "Bachelor's degrees take 3-4 years; Master's 1-2 years; PhDs 3-5 years. Both local institutions and international branch campuses (US, UK, Australian, French) operate, often following their parent curriculum.",
+   205→    visaProcess:
+   206→      "Apply for a Student Residence Visa sponsored by the university after admission. A medical fitness test and health insurance are required. Processing takes 2-4 weeks after arrival on an entry permit.",
+   207→    postStudyWork:
+   208→      "Graduates can apply for a job exploration visa (6-12 months) or transition to an employment residence visa sponsored by an employer. Free zones like DIFC and DWTC host many graduate employers.",
+   209→    costOfLiving: "AED 30,000-60,000 per year (Sharjah cheaper than Dubai/Abu Dhabi).",
+   210→    tuitionRange:
+   211→      "AED 40,000-100,000/year (UG); AED 50,000-120,000/year (PG) depending on institution and program.",
+   212→    admissionCycle:
+   213→      "Primary intake September; many universities offer January/February and May intakes. Rolling applications at most private institutions.",
+   214→    documentsRequired: [
+   215→      "Valid passport",
+   216→      "Admission letter",
+   217→      "Visa sponsorship form from university",
+   218→      "Medical fitness test",
+   219→      "Health insurance",
+   220→      "Academic transcripts (attested)",
+   221→      "English proficiency (IELTS/TOEFL)",
+   222→    ],
+   223→    popularCourses: ["Business (MBA)", "Engineering", "Computer Science", "Architecture", "Hospitality"],
+   224→    intakeMonths: ["September", "January", "May"],
+   225→    workWhileStudy: "Part-time work permitted on-campus and at approved locations with a labor permit.",
+   226→  },
+   227→  {
+   228→    name: "Japan",
+   229→    code: "JP",
+   230→    flagEmoji: "🇯🇵",
+   231→    region: "Asia",
+   232→    capital: "Tokyo",
+   233→    currency: "JPY (¥)",
+   234→    language: "Japanese, English",
+   235→    about: "Japan blends tradition with cutting-edge technology. It offers research-strong universities, generous MEXT scholarships, and growing numbers of English-taught programs.",
+   236→    educationSystem:
+   237→      "Bachelor's degrees take 4 years (6 for medicine); Master's 2 years; PhDs 3-5 years. Top national universities (former Imperial Universities) lead research output. Many graduate programs are taught in English.",
+   238→    visaProcess:
+   239→      "Apply for a College Student Visa after receiving a Certificate of Eligibility (CoE) from the university. Proof of funds (~JPY 1.5-2 million/year) and a sponsor are required. Processing takes 1-3 months.",
+   240→    postStudyWork:
+   241→      "Graduates may switch to a Designated Activities visa for up to 1 year of job hunting. A work visa (Engineer/Humanities/International Services) is the typical next step. Recent policy favors STEM graduates.",
+   242→    costOfLiving: "JPY 1.2-2 million per year (Tokyo highest; regional cities cheaper).",
+   243→    tuitionRange:
+   244→      "JPY 535,800-820,000/year at national universities (same for all students); private universities charge JPY 1-1.5 million/year.",
+   245→    admissionCycle:
+   246→      "Primary intake April; many graduate programs offer October (fall) intake. Applications: Aug-Jan for April, Mar-Jul for October.",
+   247→    documentsRequired: [
+   248→      "Valid passport",
+   249→      "Certificate of Eligibility (CoE)",
+   250→      "Admission letter",
+   251→      "Proof of funds / sponsor",
+   252→      "Academic transcripts",
+   253→      "Japanese (JLPT) or English proficiency",
+   254→      "Health certificate (some)",
+   255→    ],
+   256→    popularCourses: ["Engineering", "Computer Science", "Robotics", "Business", "Life Sciences"],
+   257→    intakeMonths: ["April", "October"],
+   258→    workWhileStudy: "Up to 28 hours/week during term; up to 8 hours/day during breaks (with permission).",
+   259→  },
+   260→  {
+   261→    name: "China",
+   262→    code: "CN",
+   263→    flagEmoji: "🇨🇳",
+   264→    region: "Asia",
+   265→    capital: "Beijing",
+   266→    currency: "CNY (¥)",
+   267→    language: "Chinese, English",
+   268→    about: "China invests heavily in higher education, with Project 985/211 and Double First-Class universities now ranked among the world's best. English-taught MBBS and engineering programs attract many international students.",
+   269→    educationSystem:
+   270→      "Bachelor's degrees take 4 years (5-6 for medicine); Master's 2-3 years; PhDs 3-4 years. Top institutions are research-intensive; growing number of English-medium programs across disciplines.",
+   271→    visaProcess:
+   272→      "Apply for an X1 visa (long study) or X2 visa (short study) after receiving a JW201/JW202 form and admission letter from the university. Processing takes 2-4 weeks; residence permit applied for after arrival.",
+   273→    postStudyWork:
+   274→      "Graduates can apply for a 2-year work permit to seek employment, especially in free trade zones. Z visa (work visa) is the standard employment route. STEM and language graduates are in demand.",
+   275→    costOfLiving: "CNY 30,000-60,000 per year (Beijing/Shanghai higher; smaller cities lower).",
+   276→    tuitionRange:
+   277→      "CNY 22,000-45,000/year (UG, non-medical); CNY 30,000-50,000/year (PG); MBBS in English CNY 30,000-50,000/year.",
+   278→    admissionCycle:
+   279→      "Primary intake September; some universities offer a March intake. Applications: Nov-Jun for September, Sep-Jan for March.",
+   280→    documentsRequired: [
+   281→      "Valid passport",
+   282→      "JW201/JW202 form",
+   283→      "Admission letter",
+   284→      "Physical examination form",
+   285→      "Proof of funds",
+   286→      "Academic transcripts (notarized)",
+   287→      "HSK (Chinese) or English proficiency",
+   288→    ],
+   289→    popularCourses: ["Engineering", "Medicine (MBBS)", "Computer Science", "Business", "Chinese Language"],
+   290→    intakeMonths: ["September", "March"],
+   291→    workWhileStudy: "Limited; off-campus work requires permission. On-campus assistantships are common.",
+   292→  },
+   293→  {
+   294→    name: "South Korea",
+   295→    code: "KR",
+   296→    flagEmoji: "🇰🇷",
+   297→    region: "Asia",
+   298→    capital: "Seoul",
+   299→    currency: "KRW (₩)",
+   300→    language: "Korean, English",
+   301→    about: "South Korea is a leader in technology, media, and engineering education, with strong government scholarship programs (KGSP/GKS) and a growing number of English-taught programs.",
+   302→    educationSystem:
+   303→      "Bachelor's degrees take 4 years (6 for medicine); Master's 2 years; PhDs 3-4 years. Universities follow a 2-semester system; SKY universities (Seoul National, Korea, Yonsei) are highly prestigious.",
+   304→    visaProcess:
+   305→      "Apply for a D-2 student visa after receiving admission and a CAS-like confirmation from the university. Proof of funds (~KRW 20 million/year) and a sponsor are required. Processing takes 2-4 weeks.",
+   306→    postStudyWork:
+   307→      "Graduates can switch to a D-10 job-seeker visa (up to 6 months, extendable to 2 years), then an E-7 work visa. Korea offers a points-based permanent residency route for high-skilled workers.",
+   308→    costOfLiving: "KRW 8-15 million per year (Seoul highest).",
+   309→    tuitionRange:
+   310→      "KRW 4-7 million/year (national universities); KRW 7-12 million/year (private, UG); higher for medicine and business.",
+   311→    admissionCycle:
+   312→      "Primary intakes March and September; some universities offer September-only for international programs. Deadlines: Sep-Nov (Mar), Apr-May (Sep).",
+   313→    documentsRequired: [
+   314→      "Valid passport",
+   315→      "Admission letter",
+   316→      "Proof of funds (KRW 20 million/year)",
+   317→      "Academic transcripts (apostilled)",
+   318→      "Korean (TOPIK) or English proficiency",
+   319→      "Self-introduction & study plan",
+   320→    ],
+   321→    popularCourses: ["Engineering", "Computer Science", "Business", "Korean Studies", "Media & Communications"],
+   322→    intakeMonths: ["March", "September"],
+   323→    workWhileStudy: "Up to 20 hours/week (undergrad) or 30 hours/week (grad) with permission; full-time in breaks.",
+   324→  },
+   325→  {
+   326→    name: "Switzerland",
+   327→    code: "CH",
+   328→    flagEmoji: "🇨🇭",
+   329→    region: "Europe",
+   330→    capital: "Bern",
+   331→    currency: "CHF (Fr)",
+   332→    language: "German, French, English",
+   333→    about: "Switzerland is home to ETH Zurich and EPFL — world leaders in STEM — and offers high salaries, low tuition at public universities, and a multilingual European experience.",
+   334→    educationSystem:
+   335→      "Bachelor's degrees take 3 years; Master's 1.5-2 years; PhDs 3-5 years (often treated as employment). Public universities charge low tuition; programs offered in German, French, Italian, and English.",
+   336→    visaProcess:
+   337→      "EU/EFTA students do not need a visa. Others apply for a long-stay visa at the Swiss embassy after receiving admission. Proof of funds (~CHF 21,000/year) and health insurance are required. Processing takes 6-12 weeks.",
+   338→    postStudyWork:
+   339→      "Graduates get a 6-month extension to seek employment. Work permits are subject to quota for non-EU nationals but favored for STEM graduates. PhD holders often transition directly to employment.",
+   340→    costOfLiving: "CHF 18,000-28,000 per year (highest in Europe).",
+   341→    tuitionRange:
+   342→      "CHF 500-1,500/semester at public universities (ETH, EPFL, etc.); private institutions may charge CHF 30,000-80,000/year.",
+   343→    admissionCycle:
+   344→      "Primary intakes September (autumn) and February (spring) at most institutions. Deadlines: Feb-Apr (autumn), Sep-Nov (spring).",
+   345→    documentsRequired: [
+   346→      "Valid passport",
+   347→      "Admission letter",
+   348→      "Proof of funds (CHF 21,000/year)",
+   349→      "Health insurance",
+   350→      "Academic transcripts (translated)",
+   351→      "Language proficiency (German/French/English)",
+   352→    ],
+   353→    popularCourses: ["Engineering", "Hospitality & Tourism", "Computer Science", "Finance", "Pharma & Life Sciences"],
+   354→    intakeMonths: ["September", "February"],
+   355→    workWhileStudy: "Up to 15 hours/week during term; full-time during holidays (EU/EFTA unrestricted).",
+   356→  },
+   357→  {
+   358→    name: "Sweden",
+   359→    code: "SE",
+   360→    flagEmoji: "🇸🇪",
+   361→    region: "Europe",
+   362→    capital: "Stockholm",
+   363→    currency: "SEK (kr)",
+   364→    language: "Swedish, English",
+   365→    about: "Sweden is known for sustainability, innovation, and student-centric learning. Universities offer many English-taught master's programs and a relaxed, eco-conscious lifestyle.",
+   366→    educationSystem:
+   367→      "Bachelor's degrees take 3 years; Master's 1-2 years; PhDs 4 years (usually salaried). The Bologna system applies; English-taught master's programs are abundant across disciplines.",
+   368→    visaProcess:
+   369→      "Non-EU students apply for a residence permit for higher education after paying the first tuition installment. Proof of funds (SEK 10,584/month) and health insurance are required. Processing takes 1-3 months.",
+   370→    postStudyWork:
+   371→      "Graduates can apply for a 6-month permit to look for work or start a business. A work permit is the next step; Sweden offers a clear path to permanent residency after 4 years of work.",
+   372→    costOfLiving: "SEK 95,000-110,000 per year.",
+   373→    tuitionRange:
+   374→      "Free for EU/EEA/Swiss citizens; SEK 80,000-295,000/year for non-EU (varies by program; medicine and design higher).",
+   375→    admissionCycle:
+   376→      "Primary intake autumn (August); a smaller spring (January) intake. Applications via universityadmissions.se. Deadlines: mid-Jan (autumn), mid-Aug (spring).",
+   377→    documentsRequired: [
+   378→      "Valid passport",
+   379→      "Admission letter",
+   380→      "Proof of first tuition payment",
+   381→      "Proof of funds (SEK 10,584/month)",
+   382→      "Health insurance",
+   383→      "Academic transcripts",
+   384→      "English proficiency (IELTS/TOEFL)",
+   385→    ],
+   386→    popularCourses: ["Sustainability", "Computer Science", "Engineering", "Design", "Business"],
+   387→    intakeMonths: ["August", "January"],
+   388→    workWhileStudy: "No hour limit (with a residence permit); realistically part-time during term.",
+   389→  },
+   390→  {
+   391→    name: "Italy",
+   392→    code: "IT",
+   393→    flagEmoji: "🇮🇹",
+   394→    region: "Europe",
+   395→    capital: "Rome",
+   396→    currency: "EUR (€)",
+   397→    language: "Italian, English",
+   398→    about: "Italy is the birthplace of the modern university (Bologna) and offers affordable public education, world-class design and architecture schools, and rich cultural heritage.",
+   399→    educationSystem:
+   400→      "Bachelor's degrees (Laurea) take 3 years; Master's (Laurea Magistrale) 2 years; PhDs 3-4 years. Public universities charge low income-based tuition; many English-taught programs available at all levels.",
+   401→    visaProcess:
+   402→      "Apply for a Type D long-stay visa after pre-enrollment at an Italian university. Proof of funds (~EUR 5,829/year), health insurance, and a Declaration of Value of prior qualifications are required. Processing takes 3-8 weeks.",
+   403→    postStudyWork:
+   404→      "Graduates can convert their student permit to a residence permit for job seeking (up to 12 months). Once employed, a work permit (Permesso per Motivi di Lavoro) is issued.",
+   405→    costOfLiving: "EUR 8,000-14,000 per year (Northern cities and Rome higher than the South).",
+   406→    tuitionRange:
+   407→      "EUR 0-3,000/year at public universities (income-based); private and design schools (Bocconi, Polimi) EUR 12,000-20,000/year.",
+   408→    admissionCycle:
+   409→      "Primary intake September/October; some universities offer February intake. Pre-enrollment via Universitaly: Feb-Jul.",
+   410→    documentsRequired: [
+   411→      "Valid passport",
+   412→      "Pre-enrollment letter",
+   413→      "Declaration of Value of qualifications",
+   414→      "Proof of funds (EUR 5,829/year)",
+   415→      "Health insurance",
+   416→      "Academic transcripts (legalized)",
+   417→      "Italian/English proficiency (CILS/IELTS)",
+   418→    ],
+   419→    popularCourses: ["Design & Architecture", "Business", "Engineering", "Fashion", "Arts & Humanities"],
+   420→    intakeMonths: ["September", "February"],
+   421→    workWhileStudy: "Up to 20 hours/week with a work permit; 1,040 hours/year maximum.",
+   422→  },
+   423→  {
+   424→    name: "Spain",
+   425→    code: "ES",
+   426→    flagEmoji: "🇪🇸",
+   427→    region: "Europe",
+   428→    capital: "Madrid",
+   429→    currency: "EUR (€)",
+   430→    language: "Spanish, English",
+   431→    about: "Spain offers affordable education, sunny climate, and strong business, hospitality, and engineering programs. Several Spanish universities rank among Europe's best.",
+   432→    educationSystem:
+   433→      "Bachelor's degrees (Grado) take 4 years; Master's 1-2 years; PhDs 3-5 years. Public universities charge regulated fees; many English-taught programs especially in business and STEM.",
+   434→    visaProcess:
+   435→      "Apply for a long-stay student visa at the Spanish consulate after admission. Proof of funds (~EUR 6,000/year), health insurance, and a clean criminal record certificate are required. Processing takes 4-8 weeks.",
+   436→    postStudyWork:
+   437→      "Graduates can apply for a residence permit to look for work or start a business for up to 12 months (recent 'Ley de Startups'). A work permit is required once employed.",
+   438→    costOfLiving: "EUR 8,000-13,000 per year (Madrid and Barcelona higher).",
+   439→    tuitionRange:
+   440→      "EUR 700-2,000/year for EU at public universities; EUR 6,000-15,000/year for non-EU at public; private EUR 10,000-25,000/year.",
+   441→    admissionCycle:
+   442→      "Primary intake September; some universities offer a February intake. Deadlines: Jan-Jun (September), Sep-Nov (February).",
+   443→    documentsRequired: [
+   444→      "Valid passport",
+   445→      "Admission letter",
+   446→      "Proof of funds (EUR 6,000/year)",
+   447→      "Health insurance",
+   448→      "Criminal record certificate",
+   449→      "Academic transcripts (homologated)",
+   450→      "Spanish (DELE) or English proficiency",
+   451→    ],
+   452→    popularCourses: ["Business", "Engineering", "Tourism & Hospitality", "Architecture", "Renewable Energy"],
+   453→    intakeMonths: ["September", "February"],
+   454→    workWhileStudy: "Up to 20 hours/week with a work permit; full-time during holidays with approval.",
+   455→  },
+   456→  {
+   457→    name: "Malaysia",
+   458→    code: "MY",
+   459→    flagEmoji: "🇲🇾",
+   460→    region: "Asia",
+   461→    capital: "Kuala Lumpur",
+   462→    currency: "MYR (RM)",
+   463→    language: "Malay, English",
+   464→    about: "Malaysia is an affordable Asian education hub with branch campuses of UK, Australian, and US universities alongside top public institutions. English-medium instruction is widespread.",
+   465→    educationSystem:
+   466→      "Bachelor's degrees take 3-4 years; Master's 1-2 years; PhDs 3-5 years. Public universities, private universities, and foreign branch campuses all operate; many programs offer dual UK/Australian degrees.",
+   467→    visaProcess:
+   468→      "Apply for a Student Pass via the EMGS (Education Malaysia Global Services) portal after admission. Medical screening and health insurance are required. Processing takes 4-8 weeks.",
+   469→    postStudyWork:
+   470→      "Graduates can apply for an Employment Pass sponsored by a Malaysian employer. Recent policies allow skilled graduates to stay up to 1 year to seek work in selected sectors.",
+   471→    costOfLiving: "MYR 14,000-24,000 per year (Kuala Lumpur higher).",
+   472→    tuitionRange:
+   473→      "MYR 10,000-25,000/year (public); MYR 25,000-60,000/year (private & branch campuses, UG); PG higher.",
+   474→    admissionCycle:
+   475→      "Primary intakes February, July, and September; private institutions often have rolling intakes.",
+   476→    documentsRequired: [
+   477→      "Valid passport",
+   478→      "Admission letter",
+   479→      "EMGS Student Pass application",
+   480→      "Medical screening report",
+   481→      "Health insurance",
+   482→      "Academic transcripts",
+   483→      "English proficiency (IELTS/TOEFL/MUET)",
+   484→    ],
+   485→    popularCourses: ["Business", "Engineering", "Computer Science", "Medicine", "Hospitality & Tourism"],
+   486→    intakeMonths: ["February", "July", "September"],
+   487→    workWhileStudy: "Up to 20 hours/week during term in selected sectors (with approval).",
+   488→  },
+   489→  {
+   490→    name: "Hong Kong",
+   491→    code: "HK",
+   492→    flagEmoji: "🇭🇰",
+   493→    region: "Asia",
+   494→    capital: "Hong Kong",
+   495→    currency: "HKD (HK$)",
+   496→    language: "Chinese, English",
+   497→    about: "Hong Kong hosts several world top-100 universities with English-medium instruction, strong links to mainland China, and a vibrant international finance sector.",
+   498→    educationSystem:
+   499→      "Bachelor's degrees take 4 years; Master's 1-2 years; PhDs 3-4 years. Eight publicly funded universities (UGC-funded) follow a credit-based system; English is the primary medium of instruction.",
+   500→    visaProcess:
+   501→      "The university sponsors the student visa/entry permit application after admission. Proof of funds and a local sponsor (often the university) are required. Processing takes 4-6 weeks.",
+   502→    postStudyWork:
+   503→      "Graduates of UGC-funded institutions may stay for 24 months under the Immigration Arrangements for Non-local Graduates (IANG) to work or start a business, freely changeable between employers.",
+   504→    costOfLiving: "HKD 80,000-130,000 per year (housing is the largest cost).",
+   505→    tuitionRange:
+   506→      "HKD 145,000-182,000/year (UG, non-local); HKD 150,000-300,000/year (PG) depending on program.",
+   507→    admissionCycle:
+   508→      "Primary intake September; some universities offer a January intake for select programs. Deadlines: Oct-Jan (Sep), Jul-Sep (Jan).",
+   509→    documentsRequired: [
+   510→      "Valid passport",
+   511→      "Admission letter",
+   512→      "Visa sponsorship by university",
+   513→      "Proof of funds",
+   514→      "Academic transcripts",
+   515→      "English proficiency (IELTS/TOEFL)",
+   516→      "Local sponsor form",
+   517→    ],
+   518→    popularCourses: ["Business & Finance", "Computer Science", "Engineering", "Law", "Medicine"],
+   519→    intakeMonths: ["September", "January"],
+   520→    workWhileStudy: "Up to 20 hours/week during term; full-time during summer (Jun-Aug) with permission.",
+   521→  },
+   522→]
+   523→

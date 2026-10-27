@@ -29,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { CountryCombobox } from "@/components/country-combobox"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import {
@@ -53,6 +54,7 @@ type Country = {
   name: string
   code: string
   flagEmoji: string | null
+  region?: string | null
 }
 
 type Course = {
@@ -389,21 +391,19 @@ export function CoursesView() {
                 </SelectContent>
               </Select>
 
-              {/* Country */}
-              <Select value={countryId} onValueChange={setCountryId}>
-                <SelectTrigger className="w-full lg:w-[200px]" aria-label="Country">
-                  <SelectValue placeholder="Country" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All countries</SelectItem>
-                  {countries.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      <span className="mr-1">{c.flagEmoji || "🌍"}</span>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Country (searchable combobox — closes on selection) */}
+              <CountryCombobox
+                value={countryId}
+                onChange={setCountryId}
+                countries={countries.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  code: c.code,
+                  flagEmoji: c.flagEmoji,
+                  region: c.region,
+                }))}
+                ariaLabel="Filter by country"
+              />
 
               {hasFilters && (
                 <Button

@@ -1,0 +1,202 @@
+   200→    })
+   201→  }
+   202→  console.log("Extra countries created:", extraCountries.length)
+   203→
+   204→  // ---------- Courses ----------
+   205→  const usCountry = await db.country.findUnique({ where: { code: "US" } })
+   206→  const gbCountry = await db.country.findUnique({ where: { code: "GB" } })
+   207→  const caCountry = await db.country.findUnique({ where: { code: "CA" } })
+   208→  const auCountry = await db.country.findUnique({ where: { code: "AU" } })
+   209→  const deCountry = await db.country.findUnique({ where: { code: "DE" } })
+   210→  const inCountry = await db.country.findUnique({ where: { code: "IN" } })
+   211→
+   212→  const coursesData = [
+   213→    { title: "B.Tech in Computer Science Engineering", level: "UG", field: "Engineering", countryId: inCountry?.id, description: "A 4-year undergraduate program covering algorithms, programming, data structures, AI, and software engineering.", duration: "4 years", mode: "Full-time", avgFees: "INR 2-10 Lakhs/year", eligibility: "10+2 with Physics, Chemistry, Mathematics; JEE Main/Advanced scores", careerProspects: ["Software Engineer", "Data Scientist", "Product Manager", "Cloud Architect", "AI/ML Engineer"] },
+   214→    { title: "Bachelor of Science in Computer Science", level: "UG", field: "Computer Science", countryId: usCountry?.id, description: "A 4-year program covering programming, algorithms, systems, and AI with hands-on projects and internships.", duration: "4 years", mode: "Full-time", avgFees: "USD 25,000-55,000/year", eligibility: "High school diploma; SAT scores; TOEFL/IELTS for international students", careerProspects: ["Software Developer", "Systems Analyst", "DevOps Engineer", "Data Engineer", "Cybersecurity Specialist"] },
+   215→    { title: "Master of Science in Data Science", level: "PG", field: "Data Science", countryId: usCountry?.id, description: "Advanced program in statistics, machine learning, data visualization, and big data technologies.", duration: "1.5-2 years", mode: "Full-time", avgFees: "USD 30,000-50,000/year", eligibility: "Bachelor's degree in CS/Stats/Math; GRE; programming knowledge", careerProspects: ["Data Scientist", "ML Engineer", "Data Analyst", "Business Intelligence Developer", "AI Researcher"] },
+   216→    { title: "Master of Business Administration (MBA)", level: "PG", field: "Business", countryId: gbCountry?.id, description: "A prestigious 1-year intensive MBA developing leadership, strategy, and management skills.", duration: "1 year", mode: "Full-time", avgFees: "GBP 30,000-70,000/year", eligibility: "Bachelor's degree; 2-5 years work experience; GMAT/GRE; IELTS", careerProspects: ["Management Consultant", "Investment Banker", "Product Manager", "Entrepreneur", "Operations Director"] },
+   217→    { title: "B.Tech in Mechanical Engineering", level: "UG", field: "Engineering", countryId: deCountry?.id, description: "A program covering thermodynamics, manufacturing, robotics, and automotive engineering.", duration: "3.5-4 years", mode: "Full-time", avgFees: "EUR 150-350/semester (public)", eligibility: "10+2 with PCM; IELTS/TestDaF; APS certificate for Indian students", careerProspects: ["Design Engineer", "Automotive Engineer", "Manufacturing Manager", "R&D Engineer", "Project Manager"] },
+   218→    { title: "Bachelor of Nursing", level: "UG", field: "Health Sciences", countryId: auCountry?.id, description: "A program preparing registered nurses with clinical placements and evidence-based practice.", duration: "3 years", mode: "Full-time", avgFees: "AUD 30,000-42,000/year", eligibility: "High school with science; IELTS 7.0; immunization records", careerProspects: ["Registered Nurse", "Nurse Practitioner", "Clinical Coordinator", "Public Health Nurse", "Nurse Educator"] },
+   219→    { title: "Master of Engineering in Electrical & Computer", level: "PG", field: "Engineering", countryId: caCountry?.id, description: "Coursework and research in circuits, signals, embedded systems, and communications.", duration: "1.5-2 years", mode: "Full-time", avgFees: "CAD 20,000-35,000/year", eligibility: "Bachelor's in EE/ECE; IELTS 6.5; statement of purpose", careerProspects: ["Electrical Engineer", "Embedded Systems Engineer", "Power Systems Engineer", "Hardware Developer", "Telecommunications Specialist"] },
+   220→    { title: "Doctor of Philosophy (PhD) in Biological Sciences", level: "DOCTORAL", field: "Sciences", countryId: usCountry?.id, description: "Research-focused doctoral program with funded assistantships in cutting-edge biology labs.", duration: "4-6 years", mode: "Full-time", avgFees: "Often fully funded", eligibility: "Master's or Bachelor's with research; GRE; strong SOP and references", careerProspects: ["Research Scientist", "University Professor", "Biotech R&D Lead", "Clinical Research Director", "Science Policy Advisor"] },
+   221→    { title: "Diploma in Hospitality Management", level: "DIPLOMA", field: "Hospitality", countryId: caCountry?.id, description: "A practical diploma with co-op work terms in hotel, tourism, and event management.", duration: "2 years", mode: "Full-time", avgFees: "CAD 14,000-20,000/year", eligibility: "10+2; IELTS 6.0; basic English proficiency", careerProspects: ["Hotel Manager", "Event Coordinator", "Restaurant Manager", "Tourism Officer", "Cruise Director"] },
+   222→    { title: "MBBS (Bachelor of Medicine)", level: "UG", field: "Medicine", countryId: inCountry?.id, description: "A 5.5-year program (including internship) to become a medical doctor.", duration: "5.5 years", mode: "Full-time", avgFees: "INR 1-20 Lakhs/year", eligibility: "10+2 with PCB; NEET qualification; minimum 50% marks", careerProspects: ["General Physician", "Surgeon", "Medical Specialist", "Public Health Officer", "Medical Researcher"] },
+   223→    { title: "Bachelor of Laws (LLB)", level: "UG", field: "Law", countryId: gbCountry?.id, description: "A qualifying law degree covering constitutional, criminal, and contract law.", duration: "3 years", mode: "Full-time", avgFees: "GBP 18,000-25,000/year", eligibility: "High school qualifications; IELTS 6.5; personal statement", careerProspects: ["Solicitor", "Barrister", "Legal Advisor", "Corporate Counsel", "Judge"] },
+   224→    { title: "Master of Science in Renewable Energy", level: "PG", field: "Engineering", countryId: deCountry?.id, description: "Specialized program in solar, wind, biomass, and energy systems engineering.", duration: "1.5-2 years", mode: "Full-time", avgFees: "EUR 150-350/semester (public)", eligibility: "Bachelor's in engineering/science; IELTS 6.5; SOP", careerProspects: ["Renewable Energy Engineer", "Sustainability Consultant", "Energy Analyst", "Project Developer", "Policy Advisor"] },
+   225→    { title: "Bachelor of Information Technology", level: "UG", field: "Computer Science", countryId: auCountry?.id, description: "Covers networking, databases, web technologies, and cybersecurity.", duration: "3 years", mode: "Full-time", avgFees: "AUD 32,000-40,000/year", eligibility: "High school with maths; IELTS 6.5", careerProspects: ["IT Consultant", "Network Administrator", "Cybersecurity Analyst", "Web Developer", "Systems Architect"] },
+   226→    { title: "Chartered Accountancy (CA)", level: "PROFESSIONAL", field: "Commerce", countryId: inCountry?.id, description: "A professional accounting qualification with three levels: Foundation, Intermediate, and Final.", duration: "4-5 years", mode: "Distance + Articleship", avgFees: "INR 3-4 Lakhs total", eligibility: "10+2 (any stream) or graduation; CA Foundation registration", careerProspects: ["Chartered Accountant", "Auditor", "Financial Controller", "CFO", "Tax Consultant"] },
+   227→    { title: "Master of Science in Artificial Intelligence", level: "PG", field: "Computer Science", countryId: caCountry?.id, description: "Advanced study in machine learning, deep learning, NLP, and computer vision.", duration: "1.5-2 years", mode: "Full-time", avgFees: "CAD 25,000-40,000/year", eligibility: "Bachelor's in CS/Math; programming skills; IELTS 6.5", careerProspects: ["AI Engineer", "ML Researcher", "NLP Specialist", "Computer Vision Engineer", "AI Product Manager"] },
+   228→  ]
+   229→
+   230→  for (const c of coursesData) {
+   231→    const existing = await db.course.findFirst({ where: { title: c.title } })
+   232→    if (!existing) {
+   233→      await db.course.create({
+   234→        data: {
+   235→          ...c,
+   236→          careerProspects: JSON.stringify(c.careerProspects),
+   237→        },
+   238→      })
+   239→    }
+   240→  }
+   241→  console.log("Courses created:", coursesData.length)
+   242→
+   243→  // ---------- Universities ----------
+   244→  // Task 7: We seed from the comprehensive `allUniversities` dataset
+   245→  // (from prisma/data/universities-data.ts). For each entry, we resolve the
+   246→  // countryCode to a countryId at runtime. Seeding is idempotent — we use
+   247→  // findFirst by name; if the university already exists we skip creating it
+   248→  // but update its countryId if it differs (this corrects any legacy
+   249→  // miscategorization, e.g. ETH Zurich which was previously linked to DE).
+   250→  let universitiesCreated = 0
+   251→  let universitiesUpdated = 0
+   252→  let universitiesSkipped = 0
+   253→
+   254→  // Cache country lookups by code to avoid N+1 queries.
+   255→  const countryCodeCache = new Map<string, string | null>()
+   256→  async function getCountryId(code: string): Promise<string | null> {
+   257→    if (countryCodeCache.has(code)) return countryCodeCache.get(code) ?? null
+   258→    const country = await db.country.findUnique({ where: { code } })
+   259→    const id = country?.id ?? null
+   260→    countryCodeCache.set(code, id)
+   261→    return id
+   262→  }
+   263→
+   264→  for (const u of allUniversities) {
+   265→    const countryId = await getCountryId(u.countryCode)
+   266→    const existing = await db.university.findFirst({ where: { name: u.name } })
+   267→    if (!existing) {
+   268→      await db.university.create({
+   269→        data: {
+   270→          name: u.name,
+   271→          countryId,
+   272→          city: u.city,
+   273→          website: u.website,
+   274→          qsRanking: u.qsRanking ?? null,
+   275→          ranking: u.ranking,
+   276→          about: u.about,
+   277→          establishedYear: u.establishedYear,
+   278→          type: u.type,
+   279→          tuitionFeeRange: u.tuitionFeeRange,
+   280→          admissionRequirements: null,
+   281→          popularCourses: JSON.stringify(u.popularCourses),
+   282→          acceptanceRate: u.acceptanceRate ?? null,
+   283→        },
+   284→      })
+   285→      universitiesCreated++
+   286→    } else {
+   287→      // Idempotent: update countryId if it differs (corrects legacy miscategorizations).
+   288→      if (countryId && existing.countryId !== countryId) {
+   289→        await db.university.update({
+   290→          where: { id: existing.id },
+   291→          data: { countryId },
+   292→        })
+   293→        universitiesUpdated++
+   294→      } else {
+   295→        universitiesSkipped++
+   296→      }
+   297→    }
+   298→  }
+   299→  console.log(
+   300→    `Universities — created: ${universitiesCreated}, updated (countryId fixed): ${universitiesUpdated}, skipped: ${universitiesSkipped}, total in dataset: ${allUniversities.length}`
+   301→  )
+   302→
+   303→  // ---------- Exams ----------
+   304→  const examsData = [
+   305→    { name: "JEE Main", category: "Engineering", conductingBody: "National Testing Agency (NTA)", description: "Joint Entrance Examination Main is the gateway for admission to NITs, IIITs, and other engineering colleges, and a qualifier for JEE Advanced.", eligibility: "10+2 with Physics, Chemistry, and Mathematics; no age limit; 3 attempts allowed.", examPattern: "Computer-based test; 90 questions (30 each in Physics, Chemistry, Maths); 300 marks; 3 hours; +4 for correct, -1 for wrong.", syllabus: "Class 11 & 12 syllabus of Physics, Chemistry, Mathematics (CBSE).", applicationProcess: "Register online at jeemain.nta.nic.in; upload documents; pay fee (INR 1000 boys/INR 800 girls); download admit card.", frequency: "Twice a year (January & April sessions).", officialWebsite: "https://jeemain.nta.nic.in", importantDates: [{ event: "Session 1 Registration", date: "November" }, { event: "Session 1 Exam", date: "January" }, { event: "Session 2 Exam", date: "April" }], preparationTips: "Master NCERT thoroughly; practice previous year papers; take mock tests; focus on time management and accuracy.", avgDifficulty: "Hard" },
+   306→    { name: "JEE Advanced", category: "Engineering", conductingBody: "IIT (rotating zones)", description: "The entrance exam for admission to the Indian Institutes of Technology (IITs), considered one of the toughest exams globally.", eligibility: "Top 2.5 lakh JEE Main rank holders; 10+2 with PCM; two consecutive attempts.", examPattern: "Two papers (3 hours each); objective + numerical problems; 360 marks total; negative marking; covers PCM.", syllabus: "Advanced level Class 11-12 Physics, Chemistry, Mathematics.", applicationProcess: "Register at jeeadv.ac.in after JEE Main results; pay fee; choose exam center.", frequency: "Once a year (May/June).", officialWebsite: "https://jeeadv.ac.in", importantDates: [{ event: "Registration", date: "April" }, { event: "Exam", date: "May/June" }, { event: "Result", date: "June" }], preparationTips: "Deep conceptual understanding; solve Irodov, HC Verma; regular mock tests; analyze mistakes thoroughly.", avgDifficulty: "Hard" },
+   307→    { name: "NEET (UG)", category: "Medical", conductingBody: "National Testing Agency (NTA)", description: "National Eligibility cum Entrance Test for admission to MBBS, BDS, and other medical courses in India.", eligibility: "10+2 with Physics, Chemistry, Biology/Biotechnology; minimum 50% (40% for reserved); 17 years age.", examPattern: "Pen-and-paper; 200 questions (50 each Physics, Chemistry, Botany, Zoology); 180 to attempt; 720 marks; 3 hours; +4/-1.", syllabus: "Class 11-12 Physics, Chemistry, Biology (NCERT).", applicationProcess: "Register at neet.nta.nic.in; upload documents; pay fee (INR 1700 general); download admit card.", frequency: "Once a year (May).", officialWebsite: "https://neet.nta.nic.in", importantDates: [{ event: "Registration", date: "March" }, { event: "Exam", date: "May" }, { event: "Result", date: "June" }], preparationTips: "Master NCERT Biology; regular revision; practice MCQs; focus on Biology (50% weightage); take full mock tests.", avgDifficulty: "Hard" },
+   308→    { name: "CAT (Common Admission Test)", category: "Management", conductingBody: "IIMs (rotating)", description: "The entrance exam for admission to the Indian Institutes of Management and 1000+ B-schools in India.", eligibility: "Bachelor's degree with 50% (45% for reserved); final-year students eligible; no age limit.", examPattern: "Computer-based; 66 questions; 198 marks; 2 hours; 3 sections (VARL, DILR, QA); +3/-1.", syllabus: "Verbal Ability & Reading Comprehension; Data Interpretation & Logical Reasoning; Quantitative Ability.", applicationProcess: "Register at iimcat.ac.in; pay fee (INR 2400 general); schedule test slot; download admit card.", frequency: "Once a year (November).", officialWebsite: "https://iimcat.ac.in", importantDates: [{ event: "Registration", date: "August-September" }, { event: "Exam", date: "November" }, { event: "Result", date: "January" }], preparationTips: "Build strong fundamentals in QA; daily reading for VARC; practice DILR puzzles; take 40+ mock tests; analyze each thoroughly.", avgDifficulty: "Hard" },
+   309→    { name: "GRE (Graduate Record Examinations)", category: "Language/Aptitude", conductingBody: "ETS", description: "A standardized test for admission to graduate programs worldwide, especially in the US, for master's and doctoral programs.", eligibility: "No formal eligibility; typically taken by graduates aiming for master's/PhD abroad.", examPattern: "Computer-based; ~1h 58min; Analytical Writing, Verbal Reasoning, Quantitative Reasoning; scored 260-340.", syllabus: "Analytical Writing (essay); Verbal (reading, vocabulary); Quant (arithmetic, algebra, geometry, data analysis).", applicationProcess: "Create ETS account; select test date/center; pay USD 220; take test; send scores to 4 free schools.", frequency: "Multiple times a year (computer-based, year-round).", officialWebsite: "https://www.ets.org/gre", importantDates: [{ event: "Available", date: "Year-round" }], preparationTips: "Build vocabulary daily; practice timed sections; use official ETS material; focus on quantitative fundamentals; write practice essays.", avgDifficulty: "Moderate" },
+   310→    { name: "IELTS (International English Language Testing System)", category: "Language", conductingBody: "British Council, IDP, Cambridge", description: "The world's most popular English proficiency test for study, work, and migration to English-speaking countries.", eligibility: "Open to all; no minimum age (16+ recommended); valid for 2 years.", examPattern: "Four sections: Listening (30 min), Reading (60 min), Writing (60 min), Speaking (11-14 min); band score 0-9.", syllabus: "Listening: 4 recordings; Reading: 3 passages; Writing: 2 tasks; Speaking: 3-part interview.", applicationProcess: "Register at ieltsidp.com or britishcouncil.org; pay INR 17,000; select test date/location.", frequency: "Multiple dates per month (48 days/year for paper-based).", officialWebsite: "https://www.ielts.org", importantDates: [{ event: "Test dates", date: "Multiple per month" }], preparationTips: "Practice all four skills daily; use Cambridge IELTS books; record yourself speaking; learn time management for reading; get feedback on writing.", avgDifficulty: "Moderate" },
+   311→    { name: "TOEFL (Test of English as a Foreign Language)", category: "Language", conductingBody: "ETS", description: "An English proficiency test accepted by 11,000+ universities worldwide, primarily for US admissions.", eligibility: "Open to all non-native English speakers; valid for 2 years.", examPattern: "Internet-based (iBT): Reading, Listening, Speaking, Writing; ~2 hours; scored 0-120.", syllabus: "Reading: 3-4 passages; Listening: lectures/conversations; Speaking: 4 tasks; Writing: 2 tasks.", applicationProcess: "Create ETS account; register for a test date; pay USD 185-265; choose test center or home edition.", frequency: "More than 60 dates per year.", officialWebsite: "https://www.ets.org/toefl", importantDates: [{ event: "Test dates", date: "Multiple per week" }], preparationTips: "Practice note-taking for listening; type essays under time limits; use official TPO tests; build academic vocabulary; speak clearly with structure.", avgDifficulty: "Moderate" },
+   312→    { name: "GMAT (Graduate Management Admission Test)", category: "Management", conductingBody: "GMAC", description: "A standardized test for admission to global MBA and business master's programs.", eligibility: "Open to all; typically taken by graduates with work experience aiming for MBA.", examPattern: "Computer-adaptive; 2h 15min; Quantitative, Verbal, Data Insights; scored 205-805.", syllabus: "Quant: problem-solving; Verbal: reading, critical reasoning, sentence correction; Data Insights: data sufficiency, multi-source reasoning.", applicationProcess: "Create mba.com account; schedule test; pay USD 275; take at center or online.", frequency: "Year-round (5 attempts/year max).", officialWebsite: "https://www.mba.com", importantDates: [{ event: "Available", date: "Year-round" }], preparationTips: "Master data sufficiency; practice with official guides; build endurance with full mocks; focus on time management; analyze mistakes.", avgDifficulty: "Hard" },
+   313→    { name: "SAT (Scholastic Assessment Test)", category: "Aptitude", conductingBody: "College Board", description: "A standardized test for undergraduate admissions, primarily to US colleges and universities.", eligibility: "Open to high school students; typically taken in Class 11-12.", examPattern: "Digital; ~2h 14min; Reading & Writing + Math; scored 400-1600; adaptive.", syllabus: "Reading & Writing: comprehension, grammar, vocabulary; Math: algebra, advanced math, problem-solving, data analysis.", applicationProcess: "Create College Board account; register at sat.org; pay USD 60 (USD 103 for India); choose test date/center.", frequency: "7 times a year (March, May, June, August, October, November, December).", officialWebsite: "https://satsuite.collegeboard.org", importantDates: [{ event: "Test dates", date: "7 times/year" }], preparationTips: "Use Khan Academy Official SAT Practice; master calculator use; practice with Bluebook app; focus on algebra; read widely.", avgDifficulty: "Moderate" },
+   314→    { name: "GATE (Graduate Aptitude Test in Engineering)", category: "Engineering", conductingBody: "IISc Bangalore & IITs", description: "An entrance exam for M.Tech/ME admissions in India and recruitment in PSUs; also accepted by some foreign universities.", eligibility: "Bachelor's/Master's in relevant engineering/science field; no age limit.", examPattern: "Computer-based; 3 hours; 65 questions; 100 marks; MCQs, MSQs, NAT; +1/+2 correct, -1/3 for wrong MCQs.", syllabus: "Subject-specific (23 papers) + General Aptitude (15%).", applicationProcess: "Register at gate.iitk.ac.in (or rotating institute); pay fee (INR 1850 general); download admit card.", frequency: "Once a year (February).", officialWebsite: "https://gate.iitk.ac.in", importantDates: [{ event: "Registration", date: "August-September" }, { event: "Exam", date: "February" }, { event: "Result", date: "March" }], preparationTips: "Understand the syllabus and weightage; practice previous 15 years' papers; focus on core concepts; use standard textbooks; take mock tests.", avgDifficulty: "Hard" },
+   315→  ]
+   316→
+   317→  for (const e of examsData) {
+   318→    const existing = await db.exam.findFirst({ where: { name: e.name } })
+   319→    if (!existing) {
+   320→      await db.exam.create({
+   321→        data: {
+   322→          ...e,
+   323→          importantDates: JSON.stringify(e.importantDates),
+   324→        },
+   325→      })
+   326→    }
+   327→  }
+   328→  console.log("Exams created:", examsData.length)
+   329→
+   330→  // ---------- Scholarships ----------
+   331→  const scholarshipsData = [
+   332→    { name: "Fulbright-Nehru Master's Fellowships", provider: "USIEF", countryId: usCountry?.id, amount: "Full tuition + living stipend + travel", eligibility: "Indian citizens with bachelor's; 3+ years experience; admission to US master's program; 50% minimum.", deadline: "May (annual)", description: "Prestigious fellowship for outstanding Indians to pursue master's degrees at US institutions.", type: "Government", level: "PG", officialLink: "https://www.usief.org.in" },
+   333→    { name: "Chevening Scholarships", provider: "UK Government (FCDO)", countryId: gbCountry?.id, amount: "Full tuition + living allowance + travel", eligibility: "Citizens of eligible countries; 2+ years work experience; leadership potential; admission to UK master's.", deadline: "November (annual)", description: "The UK government's global scholarship program funding one-year master's degrees at any UK university.", type: "Government", level: "PG", officialLink: "https://www.chevening.org" },
+   334→    { name: "Vanier Canada Graduate Scholarships", provider: "Government of Canada", countryId: caCountry?.id, amount: "CAD 50,000/year for 3 years", eligibility: "Doctoral applicants; demonstrated leadership; high scholarly achievement; nominated by Canadian institution.", deadline: "November (annual)", description: "Attracts world-class doctoral students to Canadian institutions with substantial funding.", type: "Government", level: "DOCTORAL", officialLink: "https://vanier.gc.ca" },
+   335→    { name: "DAAD Scholarship", provider: "Deutscher Akademischer Austauschdienst", countryId: deCountry?.id, amount: "EUR 861-1,200/month + tuition + travel", eligibility: "Bachelor's degree; 2+ years experience; admission to German university; English/German proficiency.", deadline: "Varies by program (Oct-Jan)", description: "Germany's leading scholarship for international students pursuing postgraduate degrees in Germany.", type: "Government", level: "PG", officialLink: "https://www.daad.de" },
+   336→    { name: "Australia Awards Scholarships", provider: "Australian Government", countryId: auCountry?.id, amount: "Full tuition + living + travel + health", eligibility: "Citizens of eligible countries; admission to participating Australian university; return to home country post-study.", deadline: "April (annual)", description: "Long-term awards for study at Australian universities, building skills and knowledge for development.", type: "Government", level: "All", officialLink: "https://www.australiaawards.gov.au" },
+   337→    { name: "Commonwealth Scholarships", provider: "UK Government", countryId: gbCountry?.id, amount: "Full tuition + living allowance + travel", eligibility: "Citizens of Commonwealth countries; bachelor's with upper second class; admission to UK master's/PhD.", deadline: "October (annual)", description: "Scholarships for students from Commonwealth countries to pursue master's and doctoral study in the UK.", type: "Government", level: "All", officialLink: "https://cscuk.fcdo.gov.uk" },
+   338→    { name: "Stanford Knight-Hennessy Scholars", provider: "Stanford University", countryId: usCountry?.id, amount: "Full funding for graduate study + living stipend", eligibility: "Any nationality; bachelor's within 7 years; admission to Stanford graduate program; leadership qualities.", deadline: "October (annual)", description: "A premier scholarship program developing a community of scholars to solve global challenges at Stanford.", type: "University", level: "All", officialLink: "https://knight-hennessy.stanford.edu" },
+   339→    { name: "Rhodes Scholarship", provider: "University of Oxford", countryId: gbCountry?.id, amount: "Full Oxford tuition + stipend + travel", eligibility: "Outstanding young leaders worldwide; age 18-24; admission to Oxford; exceptional academic record.", deadline: "October (annual)", description: "The world's oldest and most prestigious international scholarship, funding study at the University of Oxford.", type: "University", level: "All", officialLink: "https://www.rhodeshouse.ox.ac.uk" },
+   340→    { name: "Central Sector Scheme of Scholarships", provider: "Government of India", countryId: inCountry?.id, amount: "INR 12,000/year (UG), INR 20,000/year (PG)", eligibility: "Indian students; 80+ percentile in 12th; family income < INR 8 lakhs; not receiving other scholarships.", deadline: "September (annual)", description: "National scholarship for meritorious students from lower income groups pursuing higher education in India.", type: "Government", level: "All", officialLink: "https://scholarships.gov.in" },
+   341→    { name: "Inlaks Shivdasani Foundation Scholarships", provider: "Inlaks Shivdasani Foundation", countryId: usCountry?.id, amount: "Up to USD 100,000", eligibility: "Indian citizens; below 30; admission to top US/UK/Europe institution; exceptional talent.", deadline: "March (annual)", description: "Scholarships for exceptional Indian students to study at top institutions in North America or Europe.", type: "Private", level: "All", officialLink: "https://www.inlaksfoundation.org" },
+   342→  ]
+   343→
+   344→  for (const s of scholarshipsData) {
+   345→    const existing = await db.scholarship.findFirst({ where: { name: s.name } })
+   346→    if (!existing) {
+   347→      await db.scholarship.create({ data: s })
+   348→    }
+   349→  }
+   350→  console.log("Scholarships created:", scholarshipsData.length)
+   351→
+   352→  // ---------- Psychometric Tests ----------
+   353→  await createPsychometricTests()
+   354→
+   355→  console.log("Seed complete!")
+   356→}
+   357→
+   358→async function createPsychometricTests() {
+   359→  // Test 1: Career Interest Assessment (RIASEC/Holland based)
+   360→  const interestTest = {
+   361→    name: "Career Interest Assessment",
+   362→    description: "Discover your career interests based on the proven Holland (RIASEC) model. This 24-question assessment identifies your dominant interest types—Realistic, Investigative, Artistic, Social, Enterprising, and Conventional—and matches them to suitable careers and courses.",
+   363→    category: "Interest",
+   364→    price: 499,
+   365→    currency: "INR",
+   366→    duration: 20,
+   367→    totalQuestions: 24,
+   368→    reportIntro: "Based on John Holland's RIASEC theory, your results reveal which of six interest types resonate most with you. People with similar interest profiles tend to thrive in related careers. Use these insights alongside your skills and values to make informed educational and career decisions.",
+   369→    scoringLogic: JSON.stringify({
+   370→      type: "dimensional",
+   371→      dimensions: ["R", "I", "A", "S", "E", "C"],
+   372→      labels: {
+   373→        R: "Realistic — Doers who enjoy hands-on, mechanical, and outdoor activities",
+   374→        I: "Investigative — Thinkers who love analysis, research, and problem-solving",
+   375→        A: "Artistic — Creators who value self-expression, creativity, and originality",
+   376→        S: "Social — Helpers who thrive on teaching, guiding, and supporting others",
+   377→        E: "Enterprising — Persuaders who lead, influence, and drive business",
+   378→        C: "Conventional — Organizers who excel at structure, data, and detail",
+   379→      },
+   380→      careers: {
+   381→        R: ["Mechanical Engineer", "Civil Engineer", "Pilot", "Architect", "Electrician", "Automotive Engineer"],
+   382→        I: ["Data Scientist", "Research Scientist", "Doctor", "Software Engineer", "Economist", "Biotechnologist"],
+   383→        A: ["Graphic Designer", "UX Designer", "Writer", "Architect", "Filmmaker", "Musician"],
+   384→        S: ["Teacher", "Counselor", "Nurse", "HR Manager", "Social Worker", "Speech Therapist"],
+   385→        E: ["Business Manager", "Marketing Executive", "Lawyer", "Entrepreneur", "Sales Director", "Politician"],
+   386→        C: ["Accountant", "Financial Analyst", "Bank Officer", "Operations Manager", "Auditor", "Logistics Coordinator"],
+   387→      },
+   388→    }),
+   389→    questions: JSON.stringify([
+   390→      { id: "q1", text: "Operating machinery, tools, or equipment", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+   391→      { id: "q2", text: "Investigating how things work scientifically", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+   392→      { id: "q3", text: "Creating art, music, or creative writing", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+   393→      { id: "q4", text: "Teaching or mentoring others", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+   394→      { id: "q5", text: "Leading a team or persuading others", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+   395→      { id: "q6", text: "Organizing data, records, or schedules", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+   396→      { id: "q7", text: "Building or repairing physical structures", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+   397→      { id: "q8", text: "Solving complex mathematical or logical problems", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+   398→      { id: "q9", text: "Designing visual concepts or layouts", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+   399→      { id: "q10", text: "Helping people solve personal problems", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+
+[showing lines 200-399 of 577; use offset=400 with limit to continue reading]

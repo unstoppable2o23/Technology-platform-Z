@@ -1,7 +1,12 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { useAppStore } from "@/lib/store"
 import {
   Card,
@@ -15,6 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -30,6 +36,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  CountryCombobox,
+  type CountryOption,
+} from "@/components/country-combobox"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import {
@@ -48,6 +58,9 @@ import {
   ExternalLink,
   Compass,
   BookOpen,
+  GitCompare,
+  Loader2,
+  Trophy as TrophyIcon,
 } from "lucide-react"
 
 type Country = {
@@ -55,6 +68,7 @@ type Country = {
   name: string
   code: string
   flagEmoji: string | null
+  region?: string | null
 }
 
 type University = {
@@ -72,9 +86,14 @@ type University = {
   type: string | null
   tuitionFeeRange: string | null
   admissionRequirements: string | null
-  acceptanceRate: string | null
   popularCourses: string[]
-  country: Country | null
+  acceptanceRate: string | null
+  country: {
+    id: string
+    name: string
+    code: string
+    flagEmoji: string | null
+  } | null
 }
 
 type SavedItem = {
@@ -87,6 +106,9 @@ type SavedItem = {
   meta: string | null
   createdAt: string
 }
+
+const PAGE_SIZE = 24
+const MAX_COMPARE = 3
 
 function initialsOf(name: string) {
   return name
@@ -148,12 +170,14 @@ export function UniversitiesView() {
 
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
-  // Pre-filter from store params (e.g. when navigating from abroad view)
   const [countryId, setCountryId] = useState(
     params?.countryId ? String(params.countryId) : "all"
   )
   const [sort, setSort] = useState("ranking")
   const [selected, setSelected] = useState<University | null>(null)
+  // Compare feature
+  const [compareIds, setCompareIds] = useState<string[]>([])
+  const [compareOpen, setCompareOpen] = useState(false)
 
   // Debounce search input
   useEffect(() => {
@@ -161,7 +185,7 @@ export function UniversitiesView() {
     return () => clearTimeout(t)
   }, [q])
 
-  // Fetch countries for filter dropdown
+  // Fetch countries for the combobox
   const { data: countries = [] } = useQuery<Country[]>({
     queryKey: ["countries"],
     queryFn: async () => {
@@ -170,6 +194,18 @@ export function UniversitiesView() {
       return r.json()
     },
   })
+
+  const countryOptions: CountryOption[] = useMemo(
+    () =>
+      countries.map((c) => ({
+        id: c.id,
+        name: c.name,
+        code: c.code,
+        flagEmoji: c.flagEmoji,
+        region: c.region,
+      })),
+    [countries]
+  )
 
   // Fetch saved items (only if logged in)
   const { data: savedItems = [] } = useQuery<SavedItem[]>({
@@ -189,20 +225,54 @@ export function UniversitiesView() {
     if (debouncedQ) p.set("q", debouncedQ)
     if (countryId && countryId !== "all") p.set("countryId", countryId)
     if (sort) p.set("sort", sort)
+    p.set("limit", String(PAGE_SIZE))
     return p.toString()
   }, [debouncedQ, countryId, sort])
 
-  // Fetch universities with filters
-  const { data: universities = [], isLoading } = useQuery<University[]>({
+  // Infinite query for pagination
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+    isError,
+    refetch,
+  } = useInfiniteQuery<{
+    items: University[]
+    total: number
+    hasMore: boolean
+  }>({
     queryKey: ["universities", queryString],
-    queryFn: async () => {
-      const r = await fetch(`/api/universities?${queryString}`)
+    queryFn: async ({ pageParam = 0 }) => {
+      const r = await fetch(
+        `/api/universities?${queryString}&offset=${pageParam}`
+      )
       if (!r.ok) throw new Error("Failed to load universities")
       return r.json()
     },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.hasMore ? allPages.length * PAGE_SIZE : undefined,
   })
 
-  // Save / unsave mutation with optimistic UI
+  // Flatten pages, de-duplicate by id (defensive)
+  const universities = useMemo(() => {
+    const seen = new Set<string>()
+    const out: University[] = []
+    for (const page of data?.pages || []) {
+      for (const u of page.items) {
+        if (seen.has(u.id)) continue
+        seen.add(u.id)
+        out.push(u)
+      }
+    }
+    return out
+  }, [data])
+
+  const totalCount = data?.pages[0]?.total ?? 0
+
+  // Save / unsave mutation
   const saveMutation = useMutation({
     mutationFn: async ({
       action,
@@ -319,6 +389,29 @@ export function UniversitiesView() {
   const hasFilters =
     q.trim() !== "" || countryId !== "all" || sort !== "ranking"
 
+  // Compare handlers
+  const toggleCompare = (id: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id)
+      if (prev.length >= MAX_COMPARE) {
+        toast.message(`You can compare up to ${MAX_COMPARE} universities`, {
+          description: "Remove one to add another.",
+        })
+        return prev
+      }
+      return [...prev, id]
+    })
+  }
+
+  const compareUniversities = universities.filter((u) =>
+    compareIds.includes(u.id)
+  )
+
+  const clearCompare = () => {
+    setCompareIds([])
+    setCompareOpen(false)
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       {/* Header */}
@@ -363,24 +456,13 @@ export function UniversitiesView() {
                 )}
               </div>
 
-              {/* Country */}
-              <Select value={countryId} onValueChange={setCountryId}>
-                <SelectTrigger
-                  className="w-full lg:w-[210px]"
-                  aria-label="Country"
-                >
-                  <SelectValue placeholder="Country" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All countries</SelectItem>
-                  {countries.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      <span className="mr-1">{c.flagEmoji || "🌍"}</span>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Country (searchable combobox — closes on selection) */}
+              <CountryCombobox
+                value={countryId}
+                onChange={setCountryId}
+                countries={countryOptions}
+                ariaLabel="Filter by country"
+              />
 
               {/* Sort */}
               <Select value={sort} onValueChange={setSort}>
@@ -412,23 +494,57 @@ export function UniversitiesView() {
         </Card>
       </div>
 
-      {/* Result count */}
-      <div className="mb-5 flex items-center justify-between">
+      {/* Result count + compare bar */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           {isLoading ? (
             <span className="inline-flex items-center gap-2">
               <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-primary" />
               Loading universities...
             </span>
+          ) : isError ? (
+            <span className="text-destructive">
+              Failed to load.{" "}
+              <button
+                onClick={() => refetch()}
+                className="underline hover:no-underline"
+              >
+                Retry
+              </button>
+            </span>
           ) : (
             <>
               <span className="font-semibold text-foreground">
-                {universities.length}
+                {totalCount}
               </span>{" "}
-              universit{universities.length === 1 ? "y" : "ies"} found
+              universit{totalCount === 1 ? "y" : "ies"} found
+              {universities.length < totalCount && (
+                <span className="ml-1 text-muted-foreground/70">
+                  · showing {universities.length}
+                </span>
+              )}
             </>
           )}
         </p>
+
+        {compareIds.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary" className="gap-1">
+              <GitCompare className="h-3.5 w-3.5" />
+              {compareIds.length}/{MAX_COMPARE} selected
+            </Badge>
+            <Button
+              size="sm"
+              onClick={() => setCompareOpen(true)}
+              disabled={compareIds.length < 2}
+            >
+              <GitCompare className="mr-1 h-4 w-4" /> Compare
+            </Button>
+            <Button size="sm" variant="ghost" onClick={clearCompare}>
+              Clear
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Results */}
@@ -438,124 +554,163 @@ export function UniversitiesView() {
             <UniversityCardSkeleton key={i} />
           ))}
         </div>
+      ) : isError ? (
+        <EmptyState onReset={clearFilters} />
       ) : universities.length === 0 ? (
         <EmptyState onReset={clearFilters} />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {universities.map((uni, idx) => {
-            const saved = isSaved(uni.id)
-            return (
-              <motion.div
-                key={uni.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: Math.min(idx * 0.03, 0.3) }}
-              >
-                <Card
-                  className="card-hover group relative h-full cursor-pointer rounded-2xl"
-                  onClick={() => setSelected(uni)}
+        <>
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {universities.map((uni, idx) => {
+              const saved = isSaved(uni.id)
+              const isChecked = compareIds.includes(uni.id)
+              return (
+                <motion.div
+                  key={uni.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, delay: Math.min(idx * 0.02, 0.25) }}
                 >
-                  <CardHeader>
-                    {/* QS ranking badge */}
-                    {uni.qsRanking && (
-                      <div className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
-                        <Trophy className="h-3.5 w-3.5" />
-                        QS #{uni.qsRanking}
-                      </div>
-                    )}
-                    <div className="flex items-start gap-3">
-                      <Avatar className="h-12 w-12 shrink-0 border border-border bg-primary/10">
-                        <AvatarFallback className="bg-transparent text-sm font-bold text-primary">
-                          {initialsOf(uni.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0 flex-1">
-                        <CardTitle className="line-clamp-2 text-base leading-snug">
-                          {uni.name}
-                        </CardTitle>
-                        <CardDescription className="mt-1 flex items-center gap-1">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">
-                            {uni.country?.flagEmoji
-                              ? `${uni.country.flagEmoji} `
-                              : ""}
-                            {[uni.city, uni.country?.name]
-                              .filter(Boolean)
-                              .join(", ")}
-                          </span>
-                        </CardDescription>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {uni.type && (
-                        <Badge
-                          variant="outline"
-                          className="bg-accent/40"
-                        >
-                          {uni.type}
-                        </Badge>
-                      )}
-                      {uni.establishedYear && (
-                        <Badge variant="outline">
-                          <Calendar className="mr-1 h-3 w-3" /> Est.{" "}
-                          {uni.establishedYear}
-                        </Badge>
-                      )}
-                      {uni.acceptanceRate && (
-                        <Badge variant="outline">
-                          <Percent className="mr-1 h-3 w-3" />{" "}
-                          {uni.acceptanceRate}
-                        </Badge>
-                      )}
-                    </div>
-
-                    {uni.popularCourses.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {uni.popularCourses.slice(0, 3).map((c, i) => (
-                          <Badge
-                            key={i}
-                            variant="secondary"
-                            className="bg-primary/10 text-primary"
-                          >
-                            {c}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-
-                    {uni.tuitionFeeRange && (
-                      <p className="text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground/80">
-                          Tuition:
-                        </span>{" "}
-                        {uni.tuitionFeeRange}
-                      </p>
-                    )}
-                  </CardContent>
-
-                  {/* Save button */}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleSaveToggle(uni)
-                    }}
-                    className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
-                    aria-label={saved ? "Unsave university" : "Save university"}
-                    aria-pressed={saved}
+                  <Card
+                    className={`card-hover group relative h-full cursor-pointer rounded-2xl ${
+                      isChecked ? "ring-2 ring-primary" : ""
+                    }`}
+                    onClick={() => setSelected(uni)}
                   >
-                    {saved ? (
-                      <BookmarkCheck className="h-5 w-5 text-primary" />
-                    ) : (
-                      <Bookmark className="h-5 w-5" />
-                    )}
-                  </button>
-                </Card>
-              </motion.div>
-            )
-          })}
-        </div>
+                    <CardHeader>
+                      {/* QS ranking badge */}
+                      {uni.qsRanking && (
+                        <div className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
+                          <Trophy className="h-3.5 w-3.5" />
+                          QS #{uni.qsRanking}
+                        </div>
+                      )}
+                      {/* Compare checkbox (top-right, above save) */}
+                      <div
+                        className="absolute right-3 top-3 z-10"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <label className="flex cursor-pointer items-center gap-1 rounded-md bg-background/80 px-1.5 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur hover:text-foreground">
+                          <Checkbox
+                            checked={isChecked}
+                            onCheckedChange={() => toggleCompare(uni.id)}
+                            aria-label={`Compare ${uni.name}`}
+                          />
+                          Compare
+                        </label>
+                      </div>
+                      <div className="flex items-start gap-3">
+                        <Avatar className="h-12 w-12 shrink-0 border border-border bg-primary/10">
+                          <AvatarFallback className="bg-transparent text-sm font-bold text-primary">
+                            {initialsOf(uni.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0 flex-1">
+                          <CardTitle className="line-clamp-2 pr-16 text-base leading-snug">
+                            {uni.name}
+                          </CardTitle>
+                          <CardDescription className="mt-1 flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">
+                              {uni.country?.flagEmoji
+                                ? `${uni.country.flagEmoji} `
+                                : ""}
+                              {[uni.city, uni.country?.name]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </span>
+                          </CardDescription>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {uni.type && (
+                          <Badge variant="outline" className="bg-accent/40">
+                            {uni.type}
+                          </Badge>
+                        )}
+                        {uni.establishedYear && (
+                          <Badge variant="outline">
+                            <Calendar className="mr-1 h-3 w-3" /> Est.{" "}
+                            {uni.establishedYear}
+                          </Badge>
+                        )}
+                        {uni.acceptanceRate && (
+                          <Badge variant="outline">
+                            <Percent className="mr-1 h-3 w-3" />{" "}
+                            {uni.acceptanceRate}
+                          </Badge>
+                        )}
+                      </div>
+
+                      {uni.popularCourses.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {uni.popularCourses.slice(0, 3).map((c, i) => (
+                            <Badge
+                              key={i}
+                              variant="secondary"
+                              className="bg-primary/10 text-primary"
+                            >
+                              {c}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+
+                      {uni.tuitionFeeRange && (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground/80">
+                            Tuition:
+                          </span>{" "}
+                          {uni.tuitionFeeRange}
+                        </p>
+                      )}
+                    </CardContent>
+
+                    {/* Save button */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleSaveToggle(uni)
+                      }}
+                      className="absolute bottom-3 right-3 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
+                      aria-label={saved ? "Unsave university" : "Save university"}
+                      aria-pressed={saved}
+                    >
+                      {saved ? (
+                        <BookmarkCheck className="h-5 w-5 text-primary" />
+                      ) : (
+                        <Bookmark className="h-5 w-5" />
+                      )}
+                    </button>
+                  </Card>
+                </motion.div>
+              )
+            })}
+          </div>
+
+          {/* Load more */}
+          {hasNextPage && (
+            <div className="mt-8 flex justify-center">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+              >
+                {isFetchingNextPage ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Loading...
+                  </>
+                ) : (
+                  <>Load more universities</>
+                )}
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       {/* University detail dialog */}
@@ -766,6 +921,130 @@ export function UniversitiesView() {
         </DialogContent>
       </Dialog>
 
+      {/* Compare dialog */}
+      <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto scroll-thin sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <GitCompare className="h-5 w-5 text-primary" />
+              Compare Universities
+            </DialogTitle>
+            <DialogDescription>
+              Side-by-side comparison of {compareUniversities.length}{" "}
+              universit{compareUniversities.length === 1 ? "y" : "ies"}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {compareUniversities.length < 2 ? (
+            <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+              Select at least 2 universities to compare.
+            </div>
+          ) : (
+            <div className="overflow-x-auto scroll-thin">
+              <table className="w-full border-collapse text-sm">
+                <tbody>
+                  <CompareRow
+                    label="University"
+                    icon={Building2}
+                    render={(u) => (
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-9 w-9 border border-border bg-primary/10">
+                          <AvatarFallback className="bg-transparent text-xs font-bold text-primary">
+                            {initialsOf(u.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span className="font-semibold leading-tight">
+                          {u.name}
+                        </span>
+                      </div>
+                    )}
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Location"
+                    icon={MapPin}
+                    render={(u) =>
+                      `${u.country?.flagEmoji || ""} ${[u.city, u.country?.name]
+                        .filter(Boolean)
+                        .join(", ")}`
+                    }
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="QS Ranking"
+                    icon={TrophyIcon}
+                    render={(u) =>
+                      u.qsRanking ? `#${u.qsRanking}` : "—"
+                    }
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Type"
+                    icon={Building2}
+                    render={(u) => u.type || "—"}
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Established"
+                    icon={Calendar}
+                    render={(u) => (u.establishedYear ? String(u.establishedYear) : "—")}
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Acceptance"
+                    icon={Percent}
+                    render={(u) => u.acceptanceRate || "—"}
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Tuition"
+                    icon={GraduationCap}
+                    render={(u) => u.tuitionFeeRange || "—"}
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Popular Courses"
+                    icon={BookOpen}
+                    render={(u) =>
+                      u.popularCourses.length > 0
+                        ? u.popularCourses.join(", ")
+                        : "—"
+                    }
+                    items={compareUniversities}
+                  />
+                  <CompareRow
+                    label="Website"
+                    icon={Globe}
+                    render={(u) =>
+                      u.website ? (
+                        <a
+                          href={u.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-primary hover:underline"
+                        >
+                          Visit <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        "—"
+                      )
+                    }
+                    items={compareUniversities}
+                  />
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={clearCompare}>
+              Clear selection
+            </Button>
+            <Button onClick={() => setCompareOpen(false)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Helper note for first-time visitors */}
       {!session && (
         <div className="mt-12 flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
@@ -773,10 +1052,39 @@ export function UniversitiesView() {
           <p className="text-sm text-muted-foreground">
             <span className="font-medium text-foreground">Tip:</span> Log in to
             save universities to your shortlist and review them anytime from
-            your dashboard.
+            your dashboard. Use the compare checkbox to shortlist up to{" "}
+            {MAX_COMPARE} institutions side by side.
           </p>
         </div>
       )}
     </div>
+  )
+}
+
+function CompareRow({
+  label,
+  icon: Icon,
+  render,
+  items,
+}: {
+  label: string
+  icon: React.ElementType
+  render: (u: University) => React.ReactNode
+  items: University[]
+}) {
+  return (
+    <tr className="border-b border-border last:border-0">
+      <td className="sticky left-0 z-10 bg-background p-3 align-top">
+        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <Icon className="h-3.5 w-3.5" />
+          {label}
+        </div>
+      </td>
+      {items.map((u) => (
+        <td key={u.id} className="min-w-[180px] p-3 align-top">
+          {render(u)}
+        </td>
+      ))}
+    </tr>
   )
 }

@@ -1,0 +1,852 @@
+     1→"use client"
+     2→
+     3→import * as React from "react"
+     4→import { useQuery, useMutation } from "@tanstack/react-query"
+     5→import { motion } from "framer-motion"
+     6→import { toast } from "sonner"
+     7→import {
+     8→  ArrowRight,
+     9→  BookOpen,
+    10→  Building2,
+    11→  Compass,
+    12→  Globe2,
+    13→  GraduationCap,
+    14→  Info,
+    15→  Lightbulb,
+    16→  Loader2,
+    17→  MapPin,
+    18→  Save,
+    19→  School,
+    20→  Sparkles,
+    21→  Target,
+    22→  TrendingUp,
+    23→  Trophy,
+    24→} from "lucide-react"
+    25→
+    26→import { useAppStore } from "@/lib/store"
+    27→import { Button } from "@/components/ui/button"
+    28→import { Badge } from "@/components/ui/badge"
+    29→import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+    30→import { Skeleton } from "@/components/ui/skeleton"
+    31→import { Input } from "@/components/ui/input"
+    32→import { Label } from "@/components/ui/label"
+    33→import { Textarea } from "@/components/ui/textarea"
+    34→import {
+    35→  Select,
+    36→  SelectContent,
+    37→  SelectItem,
+    38→  SelectTrigger,
+    39→  SelectValue,
+    40→} from "@/components/ui/select"
+    41→import {
+    42→  RadioGroup,
+    43→  RadioGroupItem,
+    44→} from "@/components/ui/radio-group"
+    45→import { cn } from "@/lib/utils"
+    46→
+    47→// ---------------- Types ----------------
+    48→
+    49→type Profile = {
+    50→  id?: string
+    51→  userId?: string
+    52→  educationLevel: string | null
+    53→  currentQualification: string | null
+    54→  fieldOfInterest: string | null
+    55→  preferredCountries: string | null
+    56→  budgetRange: string | null
+    57→  careerGoals: string | null
+    58→}
+    59→
+    60→type MyData = {
+    61→  purchases: any[]
+    62→  attempts: Array<{
+    63→    id: string
+    64→    testId: string
+    65→    score: number | null
+    66→    status: string
+    67→    completedAt: string | null
+    68→    test: { id: string; name: string; category: string }
+    69→    results: any
+    70→  }>
+    71→}
+    72→
+    73→type RecommendedCourse = {
+    74→  id: string
+    75→  title: string
+    76→  level: string
+    77→  field: string | null
+    78→  description: string
+    79→  duration: string | null
+    80→  mode: string | null
+    81→  avgFees: string | null
+    82→  country: { id: string; name: string; code: string; flagEmoji: string | null } | null
+    83→  careerProspects: string[]
+    84→}
+    85→
+    86→type RecommendedUni = {
+    87→  id: string
+    88→  name: string
+    89→  city: string | null
+    90→  qsRanking: number | null
+    91→  ranking: string | null
+    92→  type: string | null
+    93→  tuitionFeeRange: string | null
+    94→  popularCourses: string[]
+    95→  country: { id: string; name: string; code: string; flagEmoji: string | null } | null
+    96→}
+    97→
+    98→type RecommendationResult = {
+    99→  courses: RecommendedCourse[]
+   100→  universities: RecommendedUni[]
+   101→  careers: string[]
+   102→  rationale: string
+   103→  personalized: boolean
+   104→}
+   105→
+   106→// ---------------- Helpers ----------------
+   107→
+   108→const LEVELS = [
+   109→  { value: "10th", label: "Class 10th / O-Level" },
+   110→  { value: "12th", label: "Class 12th / A-Level" },
+   111→  { value: "UG", label: "Undergraduate" },
+   112→  { value: "PG", label: "Postgraduate" },
+   113→  { value: "Other", label: "Other" },
+   114→]
+   115→
+   116→const FIELDS = [
+   117→  "Engineering",
+   118→  "Computer Science / IT",
+   119→  "Medicine & Health",
+   120→  "Business & Management",
+   121→  "Law",
+   122→  "Design & Arts",
+   123→  "Sciences",
+   124→  "Humanities & Social Sciences",
+   125→  "Hospitality & Tourism",
+   126→  "Architecture",
+   127→]
+   128→
+   129→function emptyProfile(): Profile {
+   130→  return {
+   131→    educationLevel: null,
+   132→    currentQualification: null,
+   133→    fieldOfInterest: null,
+   134→    preferredCountries: null,
+   135→    budgetRange: null,
+   136→    careerGoals: null,
+   137→  }
+   138→}
+   139→
+   140→// ---------------- Main ----------------
+   141→
+   142→export function RecommendationsView() {
+   143→  const params = useAppStore((s) => s.params)
+   144→  const session = useAppStore((s) => s.session)
+   145→  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
+   146→  const setView = useAppStore((s) => s.setView)
+   147→
+   148→  const [profile, setProfile] = React.useState<Profile>(emptyProfile())
+   149→  const [selectedAttemptId, setSelectedAttemptId] = React.useState<string>("")
+   150→  const [useTestResults, setUseTestResults] = React.useState(true)
+   151→  const [result, setResult] = React.useState<RecommendationResult | null>(null)
+   152→
+   153→  // Load profile (auth only)
+   154→  const { data: profileData, isLoading: profileLoading } = useQuery<{ profile: Profile | null }>({
+   155→    queryKey: ["profile", session?.id],
+   156→    queryFn: async () => {
+   157→      const r = await fetch("/api/profile")
+   158→      if (r.status === 401) return { profile: null }
+   159→      if (!r.ok) throw new Error("Failed to load profile")
+   160→      return r.json()
+   161→    },
+   162→    enabled: !!session,
+   163→  })
+   164→
+   165→  React.useEffect(() => {
+   166→    if (profileData?.profile) {
+   167→      setProfile({
+   168→        educationLevel: profileData.profile.educationLevel || null,
+   169→        currentQualification: profileData.profile.currentQualification || null,
+   170→        fieldOfInterest: profileData.profile.fieldOfInterest || null,
+   171→        preferredCountries: profileData.profile.preferredCountries || null,
+   172→        budgetRange: profileData.profile.budgetRange || null,
+   173→        careerGoals: profileData.profile.careerGoals || null,
+   174→      })
+   175→    }
+   176→  }, [profileData])
+   177→
+   178→  // Load test attempts (auth only)
+   179→  const { data: myData } = useQuery<MyData>({
+   180→    queryKey: ["tests-my", session?.id],
+   181→    queryFn: async () => {
+   182→      const r = await fetch("/api/tests/my")
+   183→      if (!r.ok) throw new Error("Failed to load tests")
+   184→      return r.json()
+   185→    },
+   186→    enabled: !!session,
+   187→  })
+   188→
+   189→  const completedAttempts = React.useMemo(
+   190→    () => (myData?.attempts || []).filter((a) => a.status === "COMPLETED"),
+   191→    [myData?.attempts]
+   192→  )
+   193→
+   194→  const selectedAttempt = React.useMemo(
+   195→    () => completedAttempts.find((a) => a.id === selectedAttemptId) || completedAttempts[0],
+   196→    [completedAttempts, selectedAttemptId]
+   197→  )
+   198→
+   199→  // Auto-select latest attempt if available
+   200→  React.useEffect(() => {
+   201→    if (completedAttempts.length > 0 && !selectedAttemptId) {
+   202→      setSelectedAttemptId(completedAttempts[0].id)
+   203→    }
+   204→  }, [completedAttempts, selectedAttemptId])
+   205→
+   206→  // Auto-run recommendations if arrived with `dims` param (from test report)
+   207→  const autoRanRef = React.useRef(false)
+   208→  React.useEffect(() => {
+   209→    if (autoRanRef.current) return
+   210→    if (params?.dims && Array.isArray(params.dims) && params.dims.length > 0) {
+   211→      autoRanRef.current = true
+   212→      // Fire a public GET with interest dims
+   213→      runPublic(params.dims)
+   214→    }
+   215→     
+   216→  }, [params?.dims])
+   217→
+   218→  // Mutations
+   219→  const saveProfileMutation = useMutation({
+   220→    mutationFn: async (p: Profile) => {
+   221→      const r = await fetch("/api/profile", {
+   222→        method: "PUT",
+   223→        headers: { "Content-Type": "application/json" },
+   224→        body: JSON.stringify(p),
+   225→      })
+   226→      if (!r.ok) throw new Error("Failed to save profile")
+   227→      return r.json()
+   228→    },
+   229→    onSuccess: () => toast.success("Profile saved"),
+   230→    onError: () => toast.error("Failed to save profile"),
+   231→  })
+   232→
+   233→  const recommendMutation = useMutation({
+   234→    mutationFn: async () => {
+   235→      // If logged in, save profile + POST to /api/recommendations
+   236→      // Otherwise, GET /api/recommendations with query params
+   237→      if (session) {
+   238→        await fetch("/api/profile", {
+   239→          method: "PUT",
+   240→          headers: { "Content-Type": "application/json" },
+   241→          body: JSON.stringify(profile),
+   242→        })
+   243→        const topDims =
+   244→          useTestResults && selectedAttempt?.results?.topDimensions
+   245→            ? selectedAttempt.results.topDimensions
+   246→            : []
+   247→        const r = await fetch("/api/recommendations", {
+   248→          method: "POST",
+   249→          headers: { "Content-Type": "application/json" },
+   250→          body: JSON.stringify({ profile, topDimensions: topDims }),
+   251→        })
+   252→        if (!r.ok) throw new Error("Failed to fetch recommendations")
+   253→        return r.json() as Promise<RecommendationResult>
+   254→      } else {
+   255→        // Public path
+   256→        const search = new URLSearchParams()
+   257→        if (profile.fieldOfInterest) search.set("field", profile.fieldOfInterest)
+   258→        if (profile.educationLevel) {
+   259→          const lvl =
+   260→            profile.educationLevel === "10th" || profile.educationLevel === "12th"
+   261→              ? "UG"
+   262→              : profile.educationLevel === "UG"
+   263→              ? "PG"
+   264→              : profile.educationLevel === "PG"
+   265→              ? "DOCTORAL"
+   266→              : ""
+   267→          if (lvl) search.set("level", lvl)
+   268→        }
+   269→        const r = await fetch(`/api/recommendations?${search.toString()}`)
+   270→        if (!r.ok) throw new Error("Failed to fetch recommendations")
+   271→        return r.json() as Promise<RecommendationResult>
+   272→      }
+   273→    },
+   274→    onSuccess: (data) => {
+   275→      setResult(data)
+   276→      toast.success("Recommendations ready")
+   277→    },
+   278→    onError: (e: any) => toast.error(e.message || "Failed to get recommendations"),
+   279→  })
+   280→
+   281→  async function runPublic(dims: string[]) {
+   282→    const search = new URLSearchParams()
+   283→    if (profile.fieldOfInterest) search.set("field", profile.fieldOfInterest)
+   284→    search.set("interests", dims.join(","))
+   285→    try {
+   286→      const r = await fetch(`/api/recommendations?${search.toString()}`)
+   287→      if (!r.ok) throw new Error("Failed")
+   288→      const data = await r.json()
+   289→      setResult(data)
+   290→    } catch {
+   291→      // ignore — user can retry
+   292→    }
+   293→  }
+   294→
+   295→  function handleGetRecommendations() {
+   296→    if (!session) {
+   297→      // Allow guest browsing, but if no field specified, prompt login
+   298→      if (!profile.fieldOfInterest) {
+   299→        toast.info("Sign up for personalized recommendations, or enter a field of interest")
+   300→        setAuthOpen(true, "signup")
+   301→        return
+   302→      }
+   303→    }
+   304→    recommendMutation.mutate()
+   305→  }
+   306→
+   307→  const loading = profileLoading && !!session
+   308→  const running = recommendMutation.isPending
+   309→
+   310→  return (
+   311→    <div className="mx-auto max-w-7xl px-4 py-12 sm:py-16">
+   312→      {/* Header */}
+   313→      <div className="mb-8 text-center">
+   314→        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+   315→          <Compass className="size-3.5" />
+   316→          Smart matching engine
+   317→        </div>
+   318→        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+   319→          Career & Course <span className="gradient-text">Recommendations</span>
+   320→        </h1>
+   321→        <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
+   322→          Tell us about yourself and we'll match you to courses, universities, and careers tailored
+   323→          to your profile and psychometric results.
+   324→        </p>
+   325→      </div>
+   326→
+   327→      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+   328→        {/* Profile form */}
+   329→        <div className="space-y-4">
+   330→          {loading ? (
+   331→            <Card className="p-6">
+   332→              <Skeleton className="h-6 w-40" />
+   333→              <div className="mt-4 space-y-3">
+   334→                <Skeleton className="h-9 w-full" />
+   335→                <Skeleton className="h-9 w-full" />
+   336→                <Skeleton className="h-9 w-full" />
+   337→                <Skeleton className="h-20 w-full" />
+   338→              </div>
+   339→            </Card>
+   340→          ) : (
+   341→            <Card>
+   342→              <CardHeader>
+   343→                <CardTitle className="flex items-center gap-2">
+   344→                  <GraduationCap className="size-5 text-emerald-600 dark:text-emerald-400" />
+   345→                  Your Profile
+   346→                </CardTitle>
+   347→                <CardDescription>
+   348→                  {session
+   349→                    ? "We'll save this to your account and refine recommendations over time."
+   350→                    : "Sign in to save your profile and get personalized results."}
+   351→                </CardDescription>
+   352→              </CardHeader>
+   353→              <CardContent className="space-y-4">
+   354→                <div className="space-y-1.5">
+   355→                  <Label htmlFor="edu-level">Education level</Label>
+   356→                  <Select
+   357→                    value={profile.educationLevel || ""}
+   358→                    onValueChange={(v) => setProfile((p) => ({ ...p, educationLevel: v }))}
+   359→                  >
+   360→                    <SelectTrigger id="edu-level" className="w-full">
+   361→                      <SelectValue placeholder="Select level" />
+   362→                    </SelectTrigger>
+   363→                    <SelectContent>
+   364→                      {LEVELS.map((l) => (
+   365→                        <SelectItem key={l.value} value={l.value}>
+   366→                          {l.label}
+   367→                        </SelectItem>
+   368→                      ))}
+   369→                    </SelectContent>
+   370→                  </Select>
+   371→                </div>
+   372→
+   373→                <div className="space-y-1.5">
+   374→                  <Label htmlFor="qual">Current qualification</Label>
+   375→                  <Input
+   376→                    id="qual"
+   377→                    placeholder="e.g. Science (PCM), B.Tech CSE"
+   378→                    value={profile.currentQualification || ""}
+   379→                    onChange={(e) => setProfile((p) => ({ ...p, currentQualification: e.target.value }))}
+   380→                  />
+   381→                </div>
+   382→
+   383→                <div className="space-y-1.5">
+   384→                  <Label htmlFor="field">Field of interest</Label>
+   385→                  <Select
+   386→                    value={profile.fieldOfInterest || ""}
+   387→                    onValueChange={(v) => setProfile((p) => ({ ...p, fieldOfInterest: v }))}
+   388→                  >
+   389→                    <SelectTrigger id="field" className="w-full">
+   390→                      <SelectValue placeholder="Select a field" />
+   391→                    </SelectTrigger>
+   392→                    <SelectContent>
+   393→                      {FIELDS.map((f) => (
+   394→                        <SelectItem key={f} value={f}>
+   395→                          {f}
+   396→                        </SelectItem>
+   397→                      ))}
+   398→                    </SelectContent>
+   399→                  </Select>
+   400→                </div>
+   401→
+   402→                <div className="space-y-1.5">
+   403→                  <Label htmlFor="countries">Preferred countries (comma-separated)</Label>
+   404→                  <Input
+   405→                    id="countries"
+   406→                    placeholder="e.g. USA, Germany, Canada"
+   407→                    value={profile.preferredCountries || ""}
+   408→                    onChange={(e) => setProfile((p) => ({ ...p, preferredCountries: e.target.value }))}
+   409→                  />
+   410→                </div>
+   411→
+   412→                <div className="space-y-1.5">
+   413→                  <Label htmlFor="budget">Budget range</Label>
+   414→                  <Input
+   415→                    id="budget"
+   416→                    placeholder="e.g. 20-40 Lakhs INR/year"
+   417→                    value={profile.budgetRange || ""}
+   418→                    onChange={(e) => setProfile((p) => ({ ...p, budgetRange: e.target.value }))}
+   419→                  />
+   420→                </div>
+   421→
+   422→                <div className="space-y-1.5">
+   423→                  <Label htmlFor="goals">Career goals</Label>
+   424→                  <Textarea
+   425→                    id="goals"
+   426→                    rows={3}
+   427→                    placeholder="e.g. Software Engineer / Data Scientist"
+   428→                    value={profile.careerGoals || ""}
+   429→                    onChange={(e) => setProfile((p) => ({ ...p, careerGoals: e.target.value }))}
+   430→                  />
+   431→                </div>
+   432→              </CardContent>
+   433→              <CardFooter className="flex flex-col gap-2.5 sm:flex-row">
+   434→                <Button
+   435→                  className="w-full bg-emerald-600 hover:bg-emerald-700"
+   436→                  onClick={handleGetRecommendations}
+   437→                  disabled={running}
+   438→                >
+   439→                  {running ? (
+   440→                    <>
+   441→                      <Loader2 className="size-4 animate-spin" /> Matching...
+   442→                    </>
+   443→                  ) : (
+   444→                    <>
+   445→                      <Sparkles className="size-4" /> Get Recommendations
+   446→                    </>
+   447→                  )}
+   448→                </Button>
+   449→                {session && (
+   450→                  <Button
+   451→                    variant="outline"
+   452→                    onClick={() => saveProfileMutation.mutate(profile)}
+   453→                    disabled={saveProfileMutation.isPending}
+   454→                  >
+   455→                    <Save className="size-4" /> Save
+   456→                  </Button>
+   457→                )}
+   458→              </CardFooter>
+   459→            </Card>
+   460→          )}
+   461→
+   462→          {/* Test results integration */}
+   463→          {session && (
+   464→            <Card>
+   465→              <CardHeader>
+   466→                <CardTitle className="flex items-center gap-2 text-base">
+   467→                  <Trophy className="size-4 text-amber-500" />
+   468→                  Use my test results
+   469→                </CardTitle>
+   470→                <CardDescription>
+   471→                  Incorporate your psychometric assessment dimensions.
+   472→                </CardDescription>
+   473→              </CardHeader>
+   474→              <CardContent>
+   475→                {completedAttempts.length === 0 ? (
+   476→                  <div className="rounded-lg border border-dashed p-4 text-sm">
+   477→                    <p className="text-muted-foreground">
+   478→                      You haven't taken any assessments yet.
+   479→                    </p>
+   480→                    <Button
+   481→                      variant="link"
+   482→                      className="mt-1 h-auto p-0 text-emerald-600 dark:text-emerald-400"
+   483→                      onClick={() => setView("tests")}
+   484→                    >
+   485→                      Take a psychometric test for personalized results →
+   486→                    </Button>
+   487→                  </div>
+   488→                ) : (
+   489→                  <div className="space-y-3">
+   490→                    <RadioGroup
+   491→                      value={useTestResults ? "yes" : "no"}
+   492→                      onValueChange={(v) => setUseTestResults(v === "yes")}
+   493→                      className="flex flex-row gap-4"
+   494→                    >
+   495→                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+   496→                        <RadioGroupItem value="yes" /> Use my latest results
+   497→                      </label>
+   498→                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+   499→                        <RadioGroupItem value="no" /> Skip
+   500→                      </label>
+   501→                    </RadioGroup>
+   502→
+   503→                    {useTestResults && (
+   504→                      <div className="space-y-1.5">
+   505→                        <Label htmlFor="attempt">Select assessment</Label>
+   506→                        <Select
+   507→                          value={selectedAttemptId}
+   508→                          onValueChange={setSelectedAttemptId}
+   509→                        >
+   510→                          <SelectTrigger id="attempt" className="w-full">
+   511→                            <SelectValue placeholder="Choose an assessment" />
+   512→                          </SelectTrigger>
+   513→                          <SelectContent>
+   514→                            {completedAttempts.map((a) => (
+   515→                              <SelectItem key={a.id} value={a.id}>
+   516→                                {a.test.name} ·{" "}
+   517→                                {a.completedAt
+   518→                                  ? new Date(a.completedAt).toLocaleDateString()
+   519→                                  : "—"}{" "}
+   520→                                · {a.score ?? 0}%
+   521→                              </SelectItem>
+   522→                            ))}
+   523→                          </SelectContent>
+   524→                        </Select>
+   525→                        {selectedAttempt?.results?.topDimensions && (
+   526→                          <div className="mt-2 flex flex-wrap gap-1.5">
+   527→                            {selectedAttempt.results.topDimensions.map((d: string) => (
+   528→                              <Badge
+   529→                                key={d}
+   530→                                variant="outline"
+   531→                                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+   532→                              >
+   533→                                {d}
+   534→                              </Badge>
+   535→                            ))}
+   536→                          </div>
+   537→                        )}
+   538→                      </div>
+   539→                    )}
+   540→                  </div>
+   541→                )}
+   542→              </CardContent>
+   543→            </Card>
+   544→          )}
+   545→
+   546→          {!session && (
+   547→            <Card className="border-emerald-500/30 bg-emerald-500/5">
+   548→              <CardContent className="flex items-start gap-3 p-4">
+   549→                <Info className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+   550→                <div className="text-sm">
+   551→                  <p className="font-medium">Get personalized recommendations</p>
+   552→                  <p className="mt-0.5 text-muted-foreground">
+   553→                    Create an account to save your profile, take assessments, and unlock tailored
+   554→                    course and university matches.
+   555→                  </p>
+   556→                  <Button
+   557→                    variant="link"
+   558→                    className="mt-1 h-auto p-0 text-emerald-600 dark:text-emerald-400"
+   559→                    onClick={() => setAuthOpen(true, "signup")}
+   560→                  >
+   561→                    Sign up free →
+   562→                  </Button>
+   563→                </div>
+   564→              </CardContent>
+   565→            </Card>
+   566→          )}
+   567→        </div>
+   568→
+   569→        {/* Results */}
+   570→        <div>
+   571→          {running ? (
+   572→            <ResultsSkeleton />
+   573→          ) : !result ? (
+   574→            <EmptyResults />
+   575→          ) : (
+   576→            <Results result={result} />
+   577→          )}
+   578→        </div>
+   579→      </div>
+   580→    </div>
+   581→  )
+   582→}
+   583→
+   584→// ---------------- Results ----------------
+   585→
+   586→function Results({ result }: { result: RecommendationResult }) {
+   587→  const setView = useAppStore((s) => s.setView)
+   588→
+   589→  return (
+   590→    <div className="space-y-5">
+   591→      {/* Rationale */}
+   592→      <Card className="card-hover">
+   593→        <CardHeader>
+   594→          <CardTitle className="flex items-center gap-2 text-base">
+   595→            <Lightbulb className="size-5 text-amber-500" />
+   596→            How we matched you
+   597→          </CardTitle>
+   598→        </CardHeader>
+   599→        <CardContent>
+   600→          <p className="text-sm leading-relaxed text-foreground/80">{result.rationale}</p>
+   601→        </CardContent>
+   602→      </Card>
+   603→
+   604→      {/* Careers */}
+   605→      {result.careers.length > 0 && (
+   606→        <Card>
+   607→          <CardHeader>
+   608→            <CardTitle className="flex items-center gap-2 text-base">
+   609→              <Target className="size-5 text-emerald-600 dark:text-emerald-400" />
+   610→              Recommended careers
+   611→            </CardTitle>
+   612→            <CardDescription>Career paths that align with your inputs.</CardDescription>
+   613→          </CardHeader>
+   614→          <CardContent>
+   615→            <div className="flex flex-wrap gap-2">
+   616→              {result.careers.map((c) => (
+   617→                <span
+   618→                  key={c}
+   619→                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-sm font-medium text-emerald-800 dark:text-emerald-200"
+   620→                >
+   621→                  <Sparkles className="size-3.5" />
+   622→                  {c}
+   623→                </span>
+   624→              ))}
+   625→            </div>
+   626→          </CardContent>
+   627→        </Card>
+   628→      )}
+   629→
+   630→      {/* Courses */}
+   631→      <div>
+   632→        <div className="mb-3 flex items-center gap-2">
+   633→          <BookOpen className="size-5 text-emerald-600 dark:text-emerald-400" />
+   634→          <h3 className="text-lg font-semibold">Recommended courses</h3>
+   635→          <Badge variant="secondary" className="ml-1">
+   636→            {result.courses.length}
+   637→          </Badge>
+   638→        </div>
+   639→        {result.courses.length === 0 ? (
+   640→          <Card className="p-6 text-center text-sm text-muted-foreground">
+   641→            No courses matched your filters. Try widening your preferences.
+   642→          </Card>
+   643→        ) : (
+   644→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   645→            {result.courses.map((c, i) => (
+   646→              <motion.div
+   647→                key={c.id}
+   648→                initial={{ opacity: 0, y: 8 }}
+   649→                animate={{ opacity: 1, y: 0 }}
+   650→                transition={{ duration: 0.25, delay: i * 0.04 }}
+   651→              >
+   652→                <Card className="card-hover h-full">
+   653→                  <CardHeader>
+   654→                    <div className="flex items-center justify-between gap-2">
+   655→                      <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+   656→                        {c.level}
+   657→                      </Badge>
+   658→                      {c.country && (
+   659→                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+   660→                          <span>{c.country.flagEmoji}</span>
+   661→                          {c.country.name}
+   662→                        </span>
+   663→                      )}
+   664→                    </div>
+   665→                    <CardTitle className="mt-2 text-base leading-snug">{c.title}</CardTitle>
+   666→                    {c.field && <CardDescription>{c.field}</CardDescription>}
+   667→                  </CardHeader>
+   668→                  <CardContent>
+   669→                    <p className="line-clamp-2 text-sm text-muted-foreground">{c.description}</p>
+   670→                    {c.careerProspects.length > 0 && (
+   671→                      <div className="mt-3 flex flex-wrap gap-1.5">
+   672→                        {c.careerProspects.slice(0, 3).map((cp) => (
+   673→                          <span
+   674→                            key={cp}
+   675→                            className="rounded-md bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
+   676→                          >
+   677→                            {cp}
+   678→                          </span>
+   679→                        ))}
+   680→                      </div>
+   681→                    )}
+   682→                  </CardContent>
+   683→                  <CardFooter>
+   684→                    <Button
+   685→                      variant="outline"
+   686→                      size="sm"
+   687→                      className="w-full"
+   688→                      onClick={() => setView("courses")}
+   689→                    >
+   690→                      Explore course <ArrowRight className="size-4" />
+   691→                    </Button>
+   692→                  </CardFooter>
+   693→                </Card>
+   694→              </motion.div>
+   695→            ))}
+   696→          </div>
+   697→        )}
+   698→      </div>
+   699→
+   700→      {/* Universities */}
+   701→      <div>
+   702→        <div className="mb-3 flex items-center gap-2">
+   703→          <Building2 className="size-5 text-emerald-600 dark:text-emerald-400" />
+   704→          <h3 className="text-lg font-semibold">Recommended universities</h3>
+   705→          <Badge variant="secondary" className="ml-1">
+   706→            {result.universities.length}
+   707→          </Badge>
+   708→        </div>
+   709→        {result.universities.length === 0 ? (
+   710→          <Card className="p-6 text-center text-sm text-muted-foreground">
+   711→            No universities matched your filters.
+   712→          </Card>
+   713→        ) : (
+   714→          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   715→            {result.universities.map((u, i) => (
+   716→              <motion.div
+   717→                key={u.id}
+   718→                initial={{ opacity: 0, y: 8 }}
+   719→                animate={{ opacity: 1, y: 0 }}
+   720→                transition={{ duration: 0.25, delay: i * 0.04 }}
+   721→              >
+   722→                <Card className="card-hover h-full">
+   723→                  <CardHeader>
+   724→                    <div className="flex items-start justify-between gap-2">
+   725→                      <div className="flex items-center gap-2">
+   726→                        <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+   727→                          <School className="size-5" />
+   728→                        </div>
+   729→                        <div>
+   730→                          <CardTitle className="text-base leading-snug">{u.name}</CardTitle>
+   731→                          {u.country && (
+   732→                            <CardDescription className="flex items-center gap-1">
+   733→                              <MapPin className="size-3" />
+   734→                              {u.country.flagEmoji} {u.city ? `${u.city}, ` : ""}
+   735→                              {u.country.name}
+   736→                            </CardDescription>
+   737→                          )}
+   738→                        </div>
+   739→                      </div>
+   740→                      {u.qsRanking && (
+   741→                        <Badge className="bg-emerald-600 text-white">QS #{u.qsRanking}</Badge>
+   742→                      )}
+   743→                    </div>
+   744→                  </CardHeader>
+   745→                  <CardContent>
+   746→                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+   747→                      {u.type && (
+   748→                        <span className="flex items-center gap-1">
+   749→                          <Building2 className="size-3" /> {u.type}
+   750→                        </span>
+   751→                      )}
+   752→                      {u.tuitionFeeRange && (
+   753→                        <span className="flex items-center gap-1">
+   754→                          <GraduationCap className="size-3" /> {u.tuitionFeeRange}
+   755→                        </span>
+   756→                      )}
+   757→                    </div>
+   758→                  </CardContent>
+   759→                  <CardFooter>
+   760→                    <Button
+   761→                      variant="outline"
+   762→                      size="sm"
+   763→                      className="w-full"
+   764→                      onClick={() => setView("universities")}
+   765→                    >
+   766→                      View universities <ArrowRight className="size-4" />
+   767→                    </Button>
+   768→                  </CardFooter>
+   769→                </Card>
+   770→              </motion.div>
+   771→            ))}
+   772→          </div>
+   773→        )}
+   774→      </div>
+   775→
+   776→      {/* Next steps */}
+   777→      <Card className="bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-transparent">
+   778→        <CardContent className="flex flex-col items-start justify-between gap-3 p-5 sm:flex-row sm:items-center">
+   779→          <div>
+   780→            <h4 className="flex items-center gap-2 font-semibold">
+   781→              <TrendingUp className="size-4 text-emerald-600 dark:text-emerald-400" />
+   782→              Next steps
+   783→            </h4>
+   784→            <p className="mt-0.5 text-sm text-muted-foreground">
+   785→              Browse the full catalog of courses & universities, or explore scholarships.
+   786→            </p>
+   787→          </div>
+   788→          <div className="flex flex-wrap gap-2">
+   789→            <Button variant="outline" size="sm" onClick={() => useAppStore.getState().setView("courses")}>
+   790→              <BookOpen className="size-4" /> Courses
+   791→            </Button>
+   792→            <Button variant="outline" size="sm" onClick={() => useAppStore.getState().setView("universities")}>
+   793→              <Building2 className="size-4" /> Universities
+   794→            </Button>
+   795→            <Button variant="outline" size="sm" onClick={() => useAppStore.getState().setView("scholarships")}>
+   796→              <Globe2 className="size-4" /> Scholarships
+   797→            </Button>
+   798→          </div>
+   799→        </CardContent>
+   800→      </Card>
+   801→    </div>
+   802→  )
+   803→}
+   804→
+   805→// ---------------- Skeletons / Empty ----------------
+   806→
+   807→function ResultsSkeleton() {
+   808→  return (
+   809→    <div className="space-y-4">
+   810→      <Card className="p-5">
+   811→        <Skeleton className="h-5 w-40" />
+   812→        <Skeleton className="mt-3 h-4 w-full" />
+   813→        <Skeleton className="mt-1.5 h-4 w-5/6" />
+   814→      </Card>
+   815→      <Skeleton className="h-24 w-full" />
+   816→      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+   817→        {Array.from({ length: 4 }).map((_, i) => (
+   818→          <Card key={i} className="p-5">
+   819→            <Skeleton className="h-5 w-1/3" />
+   820→            <Skeleton className="mt-3 h-5 w-3/4" />
+   821→            <Skeleton className="mt-2 h-4 w-full" />
+   822→            <Skeleton className="mt-1 h-4 w-2/3" />
+   823→          </Card>
+   824→        ))}
+   825→      </div>
+   826→    </div>
+   827→  )
+   828→}
+   829→
+   830→function EmptyResults() {
+   831→  const setView = useAppStore((s) => s.setView)
+   832→  return (
+   833→    <Card className="card-hover flex h-full min-h-[400px] flex-col items-center justify-center p-8 text-center">
+   834→      <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+   835→        <Compass className="size-7" />
+   836→      </div>
+   837→      <h3 className="text-lg font-semibold">Your recommendations will appear here</h3>
+   838→      <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+   839→        Fill in your profile on the left and click <span className="font-medium text-foreground">Get Recommendations</span> to see matched courses, universities, and careers.
+   840→      </p>
+   841→      <div className="mt-5 flex flex-wrap justify-center gap-2">
+   842→        <Button variant="outline" size="sm" onClick={() => setView("tests")}>
+   843→          <Trophy className="size-4" /> Take an assessment
+   844→        </Button>
+   845→        <Button variant="outline" size="sm" onClick={() => setView("courses")}>
+   846→          <BookOpen className="size-4" /> Browse courses
+   847→        </Button>
+   848→      </div>
+   849→    </Card>
+   850→  )
+   851→}
+   852→

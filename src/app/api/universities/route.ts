@@ -33,14 +33,22 @@ function safeParseArray(value: string | null | undefined): string[] {
 }
 
 // GET /api/universities
-// Query params: countryId, q (search name/city), sort (ranking|name|year)
-// Default sort: ranking (qsRanking asc, nulls last).
+// Query params: countryId, q (search name/city), sort (ranking|name|year), limit (max 120, default 24), offset (default 0)
+// Returns: { items: University[], total: number, hasMore: boolean }
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const countryId = searchParams.get("countryId")?.trim()
     const q = searchParams.get("q")?.trim()
     const sort = searchParams.get("sort")?.trim() || "ranking"
+    const limit = Math.min(
+      Math.max(parseInt(searchParams.get("limit") || "24", 10) || 24, 1),
+      120
+    )
+    const offset = Math.max(
+      parseInt(searchParams.get("offset") || "0", 10) || 0,
+      0
+    )
 
     const where: {
       countryId?: string
@@ -49,17 +57,21 @@ export async function GET(req: Request) {
 
     if (countryId && countryId !== "all") where.countryId = countryId
     if (q) {
-      where.OR = [
-        { name: { contains: q } },
-        { city: { contains: q } },
-      ]
+      where.OR = [{ name: { contains: q } }, { city: { contains: q } }]
     }
 
-    const universities = (await db.university.findMany({
-      where,
-      include: { country: true },
-      take: 100,
-    })) as unknown as (RawUniversity & {
+    // Fetch ALL matching universities (cap at 2000 for safety) so that
+    // client-side sorting is consistent across paginated requests, then slice.
+    const [all, total] = await Promise.all([
+      db.university.findMany({
+        where,
+        include: { country: true },
+        take: 2000,
+      }),
+      db.university.count({ where }),
+    ])
+
+    const rows = all as unknown as (RawUniversity & {
       country: {
         id: string
         name: string
@@ -69,7 +81,7 @@ export async function GET(req: Request) {
     })[]
 
     // Sort client-side to safely handle nulls
-    const sorted = [...universities]
+    const sorted = [...rows]
     if (sort === "name") {
       sorted.sort((a, b) => a.name.localeCompare(b.name))
     } else if (sort === "year") {
@@ -79,16 +91,28 @@ export async function GET(req: Request) {
         return ay - by
       })
     } else {
-      // ranking (default): qsRanking asc, nulls last
+      // ranking (default): qsRanking asc, nulls last; tie-break by name
       sorted.sort((a, b) => {
         const ar = a.qsRanking ?? Number.MAX_SAFE_INTEGER
         const br = b.qsRanking ?? Number.MAX_SAFE_INTEGER
-        return ar - br
+        if (ar !== br) return ar - br
+        return a.name.localeCompare(b.name)
       })
     }
 
-    return NextResponse.json(
-      sorted.map((u) => ({
+    // Apply offset AFTER sorting for stable pagination.
+    const paged = sorted.slice(offset, offset + limit)
+
+    // De-duplicate by id (defensive).
+    const seen = new Set<string>()
+    const items = paged.filter((u) => {
+      if (seen.has(u.id)) return false
+      seen.add(u.id)
+      return true
+    })
+
+    return NextResponse.json({
+      items: items.map((u) => ({
         id: u.id,
         name: u.name,
         countryId: u.countryId,
@@ -113,8 +137,10 @@ export async function GET(req: Request) {
               flagEmoji: u.country.flagEmoji,
             }
           : null,
-      }))
-    )
+      })),
+      total,
+      hasMore: offset + items.length < total,
+    })
   } catch (e) {
     console.error("Universities GET error:", e)
     return NextResponse.json(

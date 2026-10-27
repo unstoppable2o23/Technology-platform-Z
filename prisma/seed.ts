@@ -1,5 +1,7 @@
 import { db } from "../src/lib/db"
 import { hashPassword } from "../src/lib/password"
+import { extraCountries } from "./data/countries-extra"
+import { allUniversities } from "./data/universities-data"
 
 async function main() {
   console.log("Seeding database...")
@@ -152,6 +154,53 @@ async function main() {
   }
   console.log("Countries created:", countriesData.length)
 
+  // ---------- Extra Countries (Task 7: 15 new countries) ----------
+  for (const c of extraCountries) {
+    await db.country.upsert({
+      where: { code: c.code },
+      update: {
+        name: c.name,
+        flagEmoji: c.flagEmoji,
+        region: c.region,
+        capital: c.capital,
+        currency: c.currency,
+        language: c.language,
+        about: c.about,
+        educationSystem: c.educationSystem,
+        visaProcess: c.visaProcess,
+        postStudyWork: c.postStudyWork,
+        costOfLiving: c.costOfLiving,
+        tuitionRange: c.tuitionRange,
+        admissionCycle: c.admissionCycle,
+        documentsRequired: JSON.stringify(c.documentsRequired),
+        popularCourses: JSON.stringify(c.popularCourses),
+        intakeMonths: JSON.stringify(c.intakeMonths),
+        workWhileStudy: c.workWhileStudy,
+      },
+      create: {
+        name: c.name,
+        code: c.code,
+        flagEmoji: c.flagEmoji,
+        region: c.region,
+        capital: c.capital,
+        currency: c.currency,
+        language: c.language,
+        about: c.about,
+        educationSystem: c.educationSystem,
+        visaProcess: c.visaProcess,
+        postStudyWork: c.postStudyWork,
+        costOfLiving: c.costOfLiving,
+        tuitionRange: c.tuitionRange,
+        admissionCycle: c.admissionCycle,
+        documentsRequired: JSON.stringify(c.documentsRequired),
+        popularCourses: JSON.stringify(c.popularCourses),
+        intakeMonths: JSON.stringify(c.intakeMonths),
+        workWhileStudy: c.workWhileStudy,
+      },
+    })
+  }
+  console.log("Extra countries created:", extraCountries.length)
+
   // ---------- Courses ----------
   const usCountry = await db.country.findUnique({ where: { code: "US" } })
   const gbCountry = await db.country.findUnique({ where: { code: "GB" } })
@@ -192,33 +241,64 @@ async function main() {
   console.log("Courses created:", coursesData.length)
 
   // ---------- Universities ----------
-  const universitiesData = [
-    { name: "Massachusetts Institute of Technology (MIT)", countryId: usCountry?.id, city: "Cambridge, MA", website: "https://www.mit.edu", qsRanking: 1, ranking: "#1 globally", about: "MIT is a world-leading private research university renowned for science, engineering, and innovation, with 98 Nobel laureates among its alumni and faculty.", establishedYear: 1861, type: "Private", tuitionFeeRange: "USD 57,986/year", admissionRequirements: "Exceptional academic record; SAT/ACT; strong essays and recommendations; competitive acceptance ~4%", popularCourses: ["Computer Science", "Electrical Engineering", "Mechanical Engineering", "Mathematics", "Physics"], acceptanceRate: "4.1%" },
-    { name: "Stanford University", countryId: usCountry?.id, city: "Stanford, CA", website: "https://www.stanford.edu", qsRanking: 6, ranking: "Top 5 globally", about: "Stanford is a leading research university in Silicon Valley, known for entrepreneurship, engineering, and business programs.", establishedYear: 1885, type: "Private", tuitionFeeRange: "USD 57,693/year", admissionRequirements: "Top academics; SAT/ACT; compelling essays; demonstrated leadership", popularCourses: ["Computer Science", "Engineering", "Business (MBA)", "Human Biology", "Economics"], acceptanceRate: "3.7%" },
-    { name: "University of Oxford", countryId: gbCountry?.id, city: "Oxford", website: "https://www.ox.ac.uk", qsRanking: 3, ranking: "#3 globally", about: "The oldest university in the English-speaking world, Oxford offers rigorous tutorial-based education across all disciplines.", establishedYear: 1096, type: "Public", tuitionFeeRange: "GBP 27,840-39,010/year", admissionRequirements: "Outstanding academics; admissions tests; interview; written work", popularCourses: ["PPE", "Mathematics", "Law", "Medicine", "Computer Science"], acceptanceRate: "17.5%" },
-    { name: "University of Cambridge", countryId: gbCountry?.id, city: "Cambridge", website: "https://www.cam.ac.uk", qsRanking: 5, ranking: "Top 5 globally", about: "Cambridge is a historic collegiate university renowned for science, mathematics, and technology with 121 Nobel laureates.", establishedYear: 1209, type: "Public", tuitionFeeRange: "GBP 24,504-37,293/year", admissionRequirements: "Top grades; admissions assessments; interview; personal statement", popularCourses: ["Natural Sciences", "Engineering", "Mathematics", "Computer Science", "Economics"], acceptanceRate: "21%" },
-    { name: "University of Toronto", countryId: caCountry?.id, city: "Toronto, ON", website: "https://www.utoronto.ca", qsRanking: 25, ranking: "#1 in Canada", about: "Canada's leading research university, known for innovation, diverse programs, and a vibrant international community.", establishedYear: 1827, type: "Public", tuitionFeeRange: "CAD 27,000-60,000/year (international)", admissionRequirements: "Strong academics; English proficiency; supplementary application for some programs", popularCourses: ["Computer Science", "Engineering", "Rotman Commerce", "Life Sciences", "Architecture"], acceptanceRate: "43%" },
-    { name: "University of Melbourne", countryId: auCountry?.id, city: "Melbourne", website: "https://www.unimelb.edu.au", qsRanking: 13, ranking: "#1 in Australia", about: "Australia's top-ranked university, offering a Melbourne Model curriculum with broad undergraduate and specialized graduate degrees.", establishedYear: 1853, type: "Public", tuitionFeeRange: "AUD 30,000-50,000/year", admissionRequirements: "Strong academics; English proficiency; prerequisite subjects", popularCourses: ["Arts", "Science", "Engineering", "Business", "Biomedicine"], acceptanceRate: "70-80%" },
-    { name: "Technical University of Munich (TUM)", countryId: deCountry?.id, city: "Munich", website: "https://www.tum.de", qsRanking: 28, ranking: "#1 in Germany", about: "Germany's top technical university, excelling in engineering, natural sciences, and technology with strong industry connections.", establishedYear: 1868, type: "Public", tuitionFeeRange: "EUR 0-144/semester (public)", admissionRequirements: "Strong academics; APS for Indian students; German/English proficiency; SOP", popularCourses: ["Mechanical Engineering", "Computer Science", "Electrical Engineering", "Aerospace", "Management"], acceptanceRate: "Competitive" },
-    { name: "Indian Institute of Technology Bombay (IITB)", countryId: inCountry?.id, city: "Mumbai", website: "https://www.iitb.ac.in", qsRanking: 118, ranking: "#1 in India", about: "India's premier engineering institution, known for excellence in education, research, and producing top global tech leaders.", establishedYear: 1958, type: "Public", tuitionFeeRange: "INR 2-3 Lakhs/year", admissionRequirements: "JEE Advanced rank (top ~5000); 10+2 with PCM; counseling via JoSAA", popularCourses: ["Computer Science", "Electrical Engineering", "Mechanical Engineering", "Aerospace", "Chemical Engineering"], acceptanceRate: "<1% (via JEE Advanced)" },
-    { name: "Harvard University", countryId: usCountry?.id, city: "Cambridge, MA", website: "https://www.harvard.edu", qsRanking: 4, ranking: "Top 5 globally", about: "America's oldest university, Harvard is a global leader in law, business, medicine, and the arts.", establishedYear: 1636, type: "Private", tuitionFeeRange: "USD 57,261/year", admissionRequirements: "Exceptional academics; SAT/ACT; outstanding essays and recommendations; holistic review", popularCourses: ["Economics", "Government", "Computer Science", "Biology", "Business (HBS)"], acceptanceRate: "3.4%" },
-    { name: "ETH Zurich", countryId: deCountry?.id, city: "Zurich", website: "https://ethz.ch", qsRanking: 7, ranking: "Top 10 globally", about: "Swiss Federal Institute of Technology, one of the world's top science and technology universities with 21 Nobel laureates including Einstein.", establishedYear: 1855, type: "Public", tuitionFeeRange: "CHF 730/semester (low)", admissionRequirements: "Strong academics; entrance exam for some; German/English proficiency", popularCourses: ["Computer Science", "Mechanical Engineering", "Architecture", "Environmental Sciences", "Physics"], acceptanceRate: "27%" },
-    { name: "National University of Singapore (NUS)", countryId: null, city: "Singapore", website: "https://www.nus.edu.sg", qsRanking: 8, ranking: "Top 10 globally", about: "Asia's top university, NUS offers a comprehensive education with strong global partnerships and research output.", establishedYear: 1905, type: "Public", tuitionFeeRange: "SGD 31,000-40,000/year", admissionRequirements: "Strong academics; English proficiency; entrance tests/interview for some", popularCourses: ["Computer Science", "Engineering", "Business", "Medicine", "Law"], acceptanceRate: "5-7%" },
-    { name: "Indian Institute of Management Ahmedabad (IIMA)", countryId: inCountry?.id, city: "Ahmedabad", website: "https://www.iima.ac.in", qsRanking: 53, ranking: "#1 MBA in India", about: "India's premier business school, consistently ranked among the world's best for management education.", establishedYear: 1961, type: "Public", tuitionFeeRange: "INR 25-30 Lakhs (2-year MBA)", admissionRequirements: "CAT score (99+ percentile); bachelor's degree; work experience preferred; interview", popularCourses: ["Post Graduate Programme in Management (MBA)", "Executive MBA", "Fellow Programme in Management"], acceptanceRate: "<0.5% (via CAT)" },
-  ]
+  // Task 7: We seed from the comprehensive `allUniversities` dataset
+  // (from prisma/data/universities-data.ts). For each entry, we resolve the
+  // countryCode to a countryId at runtime. Seeding is idempotent — we use
+  // findFirst by name; if the university already exists we skip creating it
+  // but update its countryId if it differs (this corrects any legacy
+  // miscategorization, e.g. ETH Zurich which was previously linked to DE).
+  let universitiesCreated = 0
+  let universitiesUpdated = 0
+  let universitiesSkipped = 0
 
-  for (const u of universitiesData) {
+  // Cache country lookups by code to avoid N+1 queries.
+  const countryCodeCache = new Map<string, string | null>()
+  async function getCountryId(code: string): Promise<string | null> {
+    if (countryCodeCache.has(code)) return countryCodeCache.get(code) ?? null
+    const country = await db.country.findUnique({ where: { code } })
+    const id = country?.id ?? null
+    countryCodeCache.set(code, id)
+    return id
+  }
+
+  for (const u of allUniversities) {
+    const countryId = await getCountryId(u.countryCode)
     const existing = await db.university.findFirst({ where: { name: u.name } })
     if (!existing) {
       await db.university.create({
         data: {
-          ...u,
+          name: u.name,
+          countryId,
+          city: u.city,
+          website: u.website,
+          qsRanking: u.qsRanking ?? null,
+          ranking: u.ranking,
+          about: u.about,
+          establishedYear: u.establishedYear,
+          type: u.type,
+          tuitionFeeRange: u.tuitionFeeRange,
+          admissionRequirements: null,
           popularCourses: JSON.stringify(u.popularCourses),
+          acceptanceRate: u.acceptanceRate ?? null,
         },
       })
+      universitiesCreated++
+    } else {
+      // Idempotent: update countryId if it differs (corrects legacy miscategorizations).
+      if (countryId && existing.countryId !== countryId) {
+        await db.university.update({
+          where: { id: existing.id },
+          data: { countryId },
+        })
+        universitiesUpdated++
+      } else {
+        universitiesSkipped++
+      }
     }
   }
-  console.log("Universities created:", universitiesData.length)
+  console.log(
+    `Universities — created: ${universitiesCreated}, updated (countryId fixed): ${universitiesUpdated}, skipped: ${universitiesSkipped}, total in dataset: ${allUniversities.length}`
+  )
 
   // ---------- Exams ----------
   const examsData = [

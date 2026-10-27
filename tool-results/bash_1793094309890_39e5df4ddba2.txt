@@ -1,0 +1,297 @@
+    { name: "University of Toronto", countryId: caCountry?.id, city: "Toronto, ON", website: "https://www.utoronto.ca", qsRanking: 25, ranking: "#1 in Canada", about: "Canada's leading research university, known for innovation, diverse programs, and a vibrant international community.", establishedYear: 1827, type: "Public", tuitionFeeRange: "CAD 27,000-60,000/year (international)", admissionRequirements: "Strong academics; English proficiency; supplementary application for some programs", popularCourses: ["Computer Science", "Engineering", "Rotman Commerce", "Life Sciences", "Architecture"], acceptanceRate: "43%" },
+    { name: "University of Melbourne", countryId: auCountry?.id, city: "Melbourne", website: "https://www.unimelb.edu.au", qsRanking: 13, ranking: "#1 in Australia", about: "Australia's top-ranked university, offering a Melbourne Model curriculum with broad undergraduate and specialized graduate degrees.", establishedYear: 1853, type: "Public", tuitionFeeRange: "AUD 30,000-50,000/year", admissionRequirements: "Strong academics; English proficiency; prerequisite subjects", popularCourses: ["Arts", "Science", "Engineering", "Business", "Biomedicine"], acceptanceRate: "70-80%" },
+    { name: "Technical University of Munich (TUM)", countryId: deCountry?.id, city: "Munich", website: "https://www.tum.de", qsRanking: 28, ranking: "#1 in Germany", about: "Germany's top technical university, excelling in engineering, natural sciences, and technology with strong industry connections.", establishedYear: 1868, type: "Public", tuitionFeeRange: "EUR 0-144/semester (public)", admissionRequirements: "Strong academics; APS for Indian students; German/English proficiency; SOP", popularCourses: ["Mechanical Engineering", "Computer Science", "Electrical Engineering", "Aerospace", "Management"], acceptanceRate: "Competitive" },
+    { name: "Indian Institute of Technology Bombay (IITB)", countryId: inCountry?.id, city: "Mumbai", website: "https://www.iitb.ac.in", qsRanking: 118, ranking: "#1 in India", about: "India's premier engineering institution, known for excellence in education, research, and producing top global tech leaders.", establishedYear: 1958, type: "Public", tuitionFeeRange: "INR 2-3 Lakhs/year", admissionRequirements: "JEE Advanced rank (top ~5000); 10+2 with PCM; counseling via JoSAA", popularCourses: ["Computer Science", "Electrical Engineering", "Mechanical Engineering", "Aerospace", "Chemical Engineering"], acceptanceRate: "<1% (via JEE Advanced)" },
+    { name: "Harvard University", countryId: usCountry?.id, city: "Cambridge, MA", website: "https://www.harvard.edu", qsRanking: 4, ranking: "Top 5 globally", about: "America's oldest university, Harvard is a global leader in law, business, medicine, and the arts.", establishedYear: 1636, type: "Private", tuitionFeeRange: "USD 57,261/year", admissionRequirements: "Exceptional academics; SAT/ACT; outstanding essays and recommendations; holistic review", popularCourses: ["Economics", "Government", "Computer Science", "Biology", "Business (HBS)"], acceptanceRate: "3.4%" },
+    { name: "ETH Zurich", countryId: deCountry?.id, city: "Zurich", website: "https://ethz.ch", qsRanking: 7, ranking: "Top 10 globally", about: "Swiss Federal Institute of Technology, one of the world's top science and technology universities with 21 Nobel laureates including Einstein.", establishedYear: 1855, type: "Public", tuitionFeeRange: "CHF 730/semester (low)", admissionRequirements: "Strong academics; entrance exam for some; German/English proficiency", popularCourses: ["Computer Science", "Mechanical Engineering", "Architecture", "Environmental Sciences", "Physics"], acceptanceRate: "27%" },
+    { name: "National University of Singapore (NUS)", countryId: null, city: "Singapore", website: "https://www.nus.edu.sg", qsRanking: 8, ranking: "Top 10 globally", about: "Asia's top university, NUS offers a comprehensive education with strong global partnerships and research output.", establishedYear: 1905, type: "Public", tuitionFeeRange: "SGD 31,000-40,000/year", admissionRequirements: "Strong academics; English proficiency; entrance tests/interview for some", popularCourses: ["Computer Science", "Engineering", "Business", "Medicine", "Law"], acceptanceRate: "5-7%" },
+    { name: "Indian Institute of Management Ahmedabad (IIMA)", countryId: inCountry?.id, city: "Ahmedabad", website: "https://www.iima.ac.in", qsRanking: 53, ranking: "#1 MBA in India", about: "India's premier business school, consistently ranked among the world's best for management education.", establishedYear: 1961, type: "Public", tuitionFeeRange: "INR 25-30 Lakhs (2-year MBA)", admissionRequirements: "CAT score (99+ percentile); bachelor's degree; work experience preferred; interview", popularCourses: ["Post Graduate Programme in Management (MBA)", "Executive MBA", "Fellow Programme in Management"], acceptanceRate: "<0.5% (via CAT)" },
+  ]
+
+  for (const u of universitiesData) {
+    const existing = await db.university.findFirst({ where: { name: u.name } })
+    if (!existing) {
+      await db.university.create({
+        data: {
+          ...u,
+          popularCourses: JSON.stringify(u.popularCourses),
+        },
+      })
+    }
+  }
+  console.log("Universities created:", universitiesData.length)
+
+  // ---------- Exams ----------
+  const examsData = [
+    { name: "JEE Main", category: "Engineering", conductingBody: "National Testing Agency (NTA)", description: "Joint Entrance Examination Main is the gateway for admission to NITs, IIITs, and other engineering colleges, and a qualifier for JEE Advanced.", eligibility: "10+2 with Physics, Chemistry, and Mathematics; no age limit; 3 attempts allowed.", examPattern: "Computer-based test; 90 questions (30 each in Physics, Chemistry, Maths); 300 marks; 3 hours; +4 for correct, -1 for wrong.", syllabus: "Class 11 & 12 syllabus of Physics, Chemistry, Mathematics (CBSE).", applicationProcess: "Register online at jeemain.nta.nic.in; upload documents; pay fee (INR 1000 boys/INR 800 girls); download admit card.", frequency: "Twice a year (January & April sessions).", officialWebsite: "https://jeemain.nta.nic.in", importantDates: [{ event: "Session 1 Registration", date: "November" }, { event: "Session 1 Exam", date: "January" }, { event: "Session 2 Exam", date: "April" }], preparationTips: "Master NCERT thoroughly; practice previous year papers; take mock tests; focus on time management and accuracy.", avgDifficulty: "Hard" },
+    { name: "JEE Advanced", category: "Engineering", conductingBody: "IIT (rotating zones)", description: "The entrance exam for admission to the Indian Institutes of Technology (IITs), considered one of the toughest exams globally.", eligibility: "Top 2.5 lakh JEE Main rank holders; 10+2 with PCM; two consecutive attempts.", examPattern: "Two papers (3 hours each); objective + numerical problems; 360 marks total; negative marking; covers PCM.", syllabus: "Advanced level Class 11-12 Physics, Chemistry, Mathematics.", applicationProcess: "Register at jeeadv.ac.in after JEE Main results; pay fee; choose exam center.", frequency: "Once a year (May/June).", officialWebsite: "https://jeeadv.ac.in", importantDates: [{ event: "Registration", date: "April" }, { event: "Exam", date: "May/June" }, { event: "Result", date: "June" }], preparationTips: "Deep conceptual understanding; solve Irodov, HC Verma; regular mock tests; analyze mistakes thoroughly.", avgDifficulty: "Hard" },
+    { name: "NEET (UG)", category: "Medical", conductingBody: "National Testing Agency (NTA)", description: "National Eligibility cum Entrance Test for admission to MBBS, BDS, and other medical courses in India.", eligibility: "10+2 with Physics, Chemistry, Biology/Biotechnology; minimum 50% (40% for reserved); 17 years age.", examPattern: "Pen-and-paper; 200 questions (50 each Physics, Chemistry, Botany, Zoology); 180 to attempt; 720 marks; 3 hours; +4/-1.", syllabus: "Class 11-12 Physics, Chemistry, Biology (NCERT).", applicationProcess: "Register at neet.nta.nic.in; upload documents; pay fee (INR 1700 general); download admit card.", frequency: "Once a year (May).", officialWebsite: "https://neet.nta.nic.in", importantDates: [{ event: "Registration", date: "March" }, { event: "Exam", date: "May" }, { event: "Result", date: "June" }], preparationTips: "Master NCERT Biology; regular revision; practice MCQs; focus on Biology (50% weightage); take full mock tests.", avgDifficulty: "Hard" },
+    { name: "CAT (Common Admission Test)", category: "Management", conductingBody: "IIMs (rotating)", description: "The entrance exam for admission to the Indian Institutes of Management and 1000+ B-schools in India.", eligibility: "Bachelor's degree with 50% (45% for reserved); final-year students eligible; no age limit.", examPattern: "Computer-based; 66 questions; 198 marks; 2 hours; 3 sections (VARL, DILR, QA); +3/-1.", syllabus: "Verbal Ability & Reading Comprehension; Data Interpretation & Logical Reasoning; Quantitative Ability.", applicationProcess: "Register at iimcat.ac.in; pay fee (INR 2400 general); schedule test slot; download admit card.", frequency: "Once a year (November).", officialWebsite: "https://iimcat.ac.in", importantDates: [{ event: "Registration", date: "August-September" }, { event: "Exam", date: "November" }, { event: "Result", date: "January" }], preparationTips: "Build strong fundamentals in QA; daily reading for VARC; practice DILR puzzles; take 40+ mock tests; analyze each thoroughly.", avgDifficulty: "Hard" },
+    { name: "GRE (Graduate Record Examinations)", category: "Language/Aptitude", conductingBody: "ETS", description: "A standardized test for admission to graduate programs worldwide, especially in the US, for master's and doctoral programs.", eligibility: "No formal eligibility; typically taken by graduates aiming for master's/PhD abroad.", examPattern: "Computer-based; ~1h 58min; Analytical Writing, Verbal Reasoning, Quantitative Reasoning; scored 260-340.", syllabus: "Analytical Writing (essay); Verbal (reading, vocabulary); Quant (arithmetic, algebra, geometry, data analysis).", applicationProcess: "Create ETS account; select test date/center; pay USD 220; take test; send scores to 4 free schools.", frequency: "Multiple times a year (computer-based, year-round).", officialWebsite: "https://www.ets.org/gre", importantDates: [{ event: "Available", date: "Year-round" }], preparationTips: "Build vocabulary daily; practice timed sections; use official ETS material; focus on quantitative fundamentals; write practice essays.", avgDifficulty: "Moderate" },
+    { name: "IELTS (International English Language Testing System)", category: "Language", conductingBody: "British Council, IDP, Cambridge", description: "The world's most popular English proficiency test for study, work, and migration to English-speaking countries.", eligibility: "Open to all; no minimum age (16+ recommended); valid for 2 years.", examPattern: "Four sections: Listening (30 min), Reading (60 min), Writing (60 min), Speaking (11-14 min); band score 0-9.", syllabus: "Listening: 4 recordings; Reading: 3 passages; Writing: 2 tasks; Speaking: 3-part interview.", applicationProcess: "Register at ieltsidp.com or britishcouncil.org; pay INR 17,000; select test date/location.", frequency: "Multiple dates per month (48 days/year for paper-based).", officialWebsite: "https://www.ielts.org", importantDates: [{ event: "Test dates", date: "Multiple per month" }], preparationTips: "Practice all four skills daily; use Cambridge IELTS books; record yourself speaking; learn time management for reading; get feedback on writing.", avgDifficulty: "Moderate" },
+    { name: "TOEFL (Test of English as a Foreign Language)", category: "Language", conductingBody: "ETS", description: "An English proficiency test accepted by 11,000+ universities worldwide, primarily for US admissions.", eligibility: "Open to all non-native English speakers; valid for 2 years.", examPattern: "Internet-based (iBT): Reading, Listening, Speaking, Writing; ~2 hours; scored 0-120.", syllabus: "Reading: 3-4 passages; Listening: lectures/conversations; Speaking: 4 tasks; Writing: 2 tasks.", applicationProcess: "Create ETS account; register for a test date; pay USD 185-265; choose test center or home edition.", frequency: "More than 60 dates per year.", officialWebsite: "https://www.ets.org/toefl", importantDates: [{ event: "Test dates", date: "Multiple per week" }], preparationTips: "Practice note-taking for listening; type essays under time limits; use official TPO tests; build academic vocabulary; speak clearly with structure.", avgDifficulty: "Moderate" },
+    { name: "GMAT (Graduate Management Admission Test)", category: "Management", conductingBody: "GMAC", description: "A standardized test for admission to global MBA and business master's programs.", eligibility: "Open to all; typically taken by graduates with work experience aiming for MBA.", examPattern: "Computer-adaptive; 2h 15min; Quantitative, Verbal, Data Insights; scored 205-805.", syllabus: "Quant: problem-solving; Verbal: reading, critical reasoning, sentence correction; Data Insights: data sufficiency, multi-source reasoning.", applicationProcess: "Create mba.com account; schedule test; pay USD 275; take at center or online.", frequency: "Year-round (5 attempts/year max).", officialWebsite: "https://www.mba.com", importantDates: [{ event: "Available", date: "Year-round" }], preparationTips: "Master data sufficiency; practice with official guides; build endurance with full mocks; focus on time management; analyze mistakes.", avgDifficulty: "Hard" },
+    { name: "SAT (Scholastic Assessment Test)", category: "Aptitude", conductingBody: "College Board", description: "A standardized test for undergraduate admissions, primarily to US colleges and universities.", eligibility: "Open to high school students; typically taken in Class 11-12.", examPattern: "Digital; ~2h 14min; Reading & Writing + Math; scored 400-1600; adaptive.", syllabus: "Reading & Writing: comprehension, grammar, vocabulary; Math: algebra, advanced math, problem-solving, data analysis.", applicationProcess: "Create College Board account; register at sat.org; pay USD 60 (USD 103 for India); choose test date/center.", frequency: "7 times a year (March, May, June, August, October, November, December).", officialWebsite: "https://satsuite.collegeboard.org", importantDates: [{ event: "Test dates", date: "7 times/year" }], preparationTips: "Use Khan Academy Official SAT Practice; master calculator use; practice with Bluebook app; focus on algebra; read widely.", avgDifficulty: "Moderate" },
+    { name: "GATE (Graduate Aptitude Test in Engineering)", category: "Engineering", conductingBody: "IISc Bangalore & IITs", description: "An entrance exam for M.Tech/ME admissions in India and recruitment in PSUs; also accepted by some foreign universities.", eligibility: "Bachelor's/Master's in relevant engineering/science field; no age limit.", examPattern: "Computer-based; 3 hours; 65 questions; 100 marks; MCQs, MSQs, NAT; +1/+2 correct, -1/3 for wrong MCQs.", syllabus: "Subject-specific (23 papers) + General Aptitude (15%).", applicationProcess: "Register at gate.iitk.ac.in (or rotating institute); pay fee (INR 1850 general); download admit card.", frequency: "Once a year (February).", officialWebsite: "https://gate.iitk.ac.in", importantDates: [{ event: "Registration", date: "August-September" }, { event: "Exam", date: "February" }, { event: "Result", date: "March" }], preparationTips: "Understand the syllabus and weightage; practice previous 15 years' papers; focus on core concepts; use standard textbooks; take mock tests.", avgDifficulty: "Hard" },
+  ]
+
+  for (const e of examsData) {
+    const existing = await db.exam.findFirst({ where: { name: e.name } })
+    if (!existing) {
+      await db.exam.create({
+        data: {
+          ...e,
+          importantDates: JSON.stringify(e.importantDates),
+        },
+      })
+    }
+  }
+  console.log("Exams created:", examsData.length)
+
+  // ---------- Scholarships ----------
+  const scholarshipsData = [
+    { name: "Fulbright-Nehru Master's Fellowships", provider: "USIEF", countryId: usCountry?.id, amount: "Full tuition + living stipend + travel", eligibility: "Indian citizens with bachelor's; 3+ years experience; admission to US master's program; 50% minimum.", deadline: "May (annual)", description: "Prestigious fellowship for outstanding Indians to pursue master's degrees at US institutions.", type: "Government", level: "PG", officialLink: "https://www.usief.org.in" },
+    { name: "Chevening Scholarships", provider: "UK Government (FCDO)", countryId: gbCountry?.id, amount: "Full tuition + living allowance + travel", eligibility: "Citizens of eligible countries; 2+ years work experience; leadership potential; admission to UK master's.", deadline: "November (annual)", description: "The UK government's global scholarship program funding one-year master's degrees at any UK university.", type: "Government", level: "PG", officialLink: "https://www.chevening.org" },
+    { name: "Vanier Canada Graduate Scholarships", provider: "Government of Canada", countryId: caCountry?.id, amount: "CAD 50,000/year for 3 years", eligibility: "Doctoral applicants; demonstrated leadership; high scholarly achievement; nominated by Canadian institution.", deadline: "November (annual)", description: "Attracts world-class doctoral students to Canadian institutions with substantial funding.", type: "Government", level: "DOCTORAL", officialLink: "https://vanier.gc.ca" },
+    { name: "DAAD Scholarship", provider: "Deutscher Akademischer Austauschdienst", countryId: deCountry?.id, amount: "EUR 861-1,200/month + tuition + travel", eligibility: "Bachelor's degree; 2+ years experience; admission to German university; English/German proficiency.", deadline: "Varies by program (Oct-Jan)", description: "Germany's leading scholarship for international students pursuing postgraduate degrees in Germany.", type: "Government", level: "PG", officialLink: "https://www.daad.de" },
+    { name: "Australia Awards Scholarships", provider: "Australian Government", countryId: auCountry?.id, amount: "Full tuition + living + travel + health", eligibility: "Citizens of eligible countries; admission to participating Australian university; return to home country post-study.", deadline: "April (annual)", description: "Long-term awards for study at Australian universities, building skills and knowledge for development.", type: "Government", level: "All", officialLink: "https://www.australiaawards.gov.au" },
+    { name: "Commonwealth Scholarships", provider: "UK Government", countryId: gbCountry?.id, amount: "Full tuition + living allowance + travel", eligibility: "Citizens of Commonwealth countries; bachelor's with upper second class; admission to UK master's/PhD.", deadline: "October (annual)", description: "Scholarships for students from Commonwealth countries to pursue master's and doctoral study in the UK.", type: "Government", level: "All", officialLink: "https://cscuk.fcdo.gov.uk" },
+    { name: "Stanford Knight-Hennessy Scholars", provider: "Stanford University", countryId: usCountry?.id, amount: "Full funding for graduate study + living stipend", eligibility: "Any nationality; bachelor's within 7 years; admission to Stanford graduate program; leadership qualities.", deadline: "October (annual)", description: "A premier scholarship program developing a community of scholars to solve global challenges at Stanford.", type: "University", level: "All", officialLink: "https://knight-hennessy.stanford.edu" },
+    { name: "Rhodes Scholarship", provider: "University of Oxford", countryId: gbCountry?.id, amount: "Full Oxford tuition + stipend + travel", eligibility: "Outstanding young leaders worldwide; age 18-24; admission to Oxford; exceptional academic record.", deadline: "October (annual)", description: "The world's oldest and most prestigious international scholarship, funding study at the University of Oxford.", type: "University", level: "All", officialLink: "https://www.rhodeshouse.ox.ac.uk" },
+    { name: "Central Sector Scheme of Scholarships", provider: "Government of India", countryId: inCountry?.id, amount: "INR 12,000/year (UG), INR 20,000/year (PG)", eligibility: "Indian students; 80+ percentile in 12th; family income < INR 8 lakhs; not receiving other scholarships.", deadline: "September (annual)", description: "National scholarship for meritorious students from lower income groups pursuing higher education in India.", type: "Government", level: "All", officialLink: "https://scholarships.gov.in" },
+    { name: "Inlaks Shivdasani Foundation Scholarships", provider: "Inlaks Shivdasani Foundation", countryId: usCountry?.id, amount: "Up to USD 100,000", eligibility: "Indian citizens; below 30; admission to top US/UK/Europe institution; exceptional talent.", deadline: "March (annual)", description: "Scholarships for exceptional Indian students to study at top institutions in North America or Europe.", type: "Private", level: "All", officialLink: "https://www.inlaksfoundation.org" },
+  ]
+
+  for (const s of scholarshipsData) {
+    const existing = await db.scholarship.findFirst({ where: { name: s.name } })
+    if (!existing) {
+      await db.scholarship.create({ data: s })
+    }
+  }
+  console.log("Scholarships created:", scholarshipsData.length)
+
+  // ---------- Psychometric Tests ----------
+  await createPsychometricTests()
+
+  console.log("Seed complete!")
+}
+
+async function createPsychometricTests() {
+  // Test 1: Career Interest Assessment (RIASEC/Holland based)
+  const interestTest = {
+    name: "Career Interest Assessment",
+    description: "Discover your career interests based on the proven Holland (RIASEC) model. This 24-question assessment identifies your dominant interest types—Realistic, Investigative, Artistic, Social, Enterprising, and Conventional—and matches them to suitable careers and courses.",
+    category: "Interest",
+    price: 499,
+    currency: "INR",
+    duration: 20,
+    totalQuestions: 24,
+    reportIntro: "Based on John Holland's RIASEC theory, your results reveal which of six interest types resonate most with you. People with similar interest profiles tend to thrive in related careers. Use these insights alongside your skills and values to make informed educational and career decisions.",
+    scoringLogic: JSON.stringify({
+      type: "dimensional",
+      dimensions: ["R", "I", "A", "S", "E", "C"],
+      labels: {
+        R: "Realistic — Doers who enjoy hands-on, mechanical, and outdoor activities",
+        I: "Investigative — Thinkers who love analysis, research, and problem-solving",
+        A: "Artistic — Creators who value self-expression, creativity, and originality",
+        S: "Social — Helpers who thrive on teaching, guiding, and supporting others",
+        E: "Enterprising — Persuaders who lead, influence, and drive business",
+        C: "Conventional — Organizers who excel at structure, data, and detail",
+      },
+      careers: {
+        R: ["Mechanical Engineer", "Civil Engineer", "Pilot", "Architect", "Electrician", "Automotive Engineer"],
+        I: ["Data Scientist", "Research Scientist", "Doctor", "Software Engineer", "Economist", "Biotechnologist"],
+        A: ["Graphic Designer", "UX Designer", "Writer", "Architect", "Filmmaker", "Musician"],
+        S: ["Teacher", "Counselor", "Nurse", "HR Manager", "Social Worker", "Speech Therapist"],
+        E: ["Business Manager", "Marketing Executive", "Lawyer", "Entrepreneur", "Sales Director", "Politician"],
+        C: ["Accountant", "Financial Analyst", "Bank Officer", "Operations Manager", "Auditor", "Logistics Coordinator"],
+      },
+    }),
+    questions: JSON.stringify([
+      { id: "q1", text: "Operating machinery, tools, or equipment", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+      { id: "q2", text: "Investigating how things work scientifically", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+      { id: "q3", text: "Creating art, music, or creative writing", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+      { id: "q4", text: "Teaching or mentoring others", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+      { id: "q5", text: "Leading a team or persuading others", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+      { id: "q6", text: "Organizing data, records, or schedules", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+      { id: "q7", text: "Building or repairing physical structures", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+      { id: "q8", text: "Solving complex mathematical or logical problems", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+      { id: "q9", text: "Designing visual concepts or layouts", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+      { id: "q10", text: "Helping people solve personal problems", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+      { id: "q11", text: "Selling products or promoting ideas", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+      { id: "q12", text: "Managing budgets or financial accounts", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+      { id: "q13", text: "Working outdoors or with nature", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+      { id: "q14", text: "Conducting experiments or research", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+      { id: "q15", text: "Performing in front of audiences", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+      { id: "q16", text: "Volunteering for community service", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+      { id: "q17", text: "Starting your own business venture", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+      { id: "q18", text: "Following established procedures and rules", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+      { id: "q19", text: "Working with electronics or computers (hardware)", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+      { id: "q20", text: "Analyzing data to find patterns", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+      { id: "q21", text: "Writing stories, poems, or articles", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+      { id: "q22", text: "Caring for the sick or elderly", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+      { id: "q23", text: "Negotiating deals or contracts", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+      { id: "q24", text: "Maintaining detailed records and files", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+    ]),
+  }
+
+  // Test 2: Personality Assessment (Big Five based)
+  const personalityTest = {
+    name: "Personality Profile Assessment",
+    description: "Understand your personality through the scientifically validated Big Five (OCEAN) model. This 20-question assessment measures Openness, Conscientiousness, Extraversion, Agreeableness, and Neuroticism to reveal how your traits shape your ideal work environment and career fit.",
+    category: "Personality",
+    price: 399,
+    currency: "INR",
+    duration: 15,
+    totalQuestions: 20,
+    reportIntro: "The Big Five personality model is the most scientifically validated framework for understanding personality. Your scores across five dimensions—Openness, Conscientiousness, Extraversion, Agreeableness, and Emotional Stability—reveal your natural tendencies and the work environments where you'll flourish.",
+    scoringLogic: JSON.stringify({
+      type: "dimensional",
+      dimensions: ["O", "C", "E", "A", "N"],
+      labels: {
+        O: "Openness — Curiosity, imagination, and openness to new experiences",
+        C: "Conscientiousness — Organization, discipline, and dependability",
+        E: "Extraversion — Sociability, energy, and assertiveness",
+        A: "Agreeableness — Warmth, cooperation, and compassion",
+        N: "Emotional Sensitivity — Responsiveness to stress (lower = more resilient)",
+      },
+      careers: {
+        O: ["Researcher", "Designer", "Entrepreneur", "Writer", "Innovation Lead", "Architect"],
+        C: ["Project Manager", "Accountant", "Surgeon", "Quality Analyst", "Auditor", "Operations Head"],
+        E: ["Sales Manager", "Event Planner", "PR Executive", "Teacher", "Politician", "Hospitality Manager"],
+        A: ["Counselor", "Nurse", "HR Professional", "Social Worker", "Therapist", "Customer Success Manager"],
+        N: ["Crisis Manager", "Air Traffic Controller", "Emergency Responder", "Stock Trader", "Journalist"],
+      },
+    }),
+    questions: JSON.stringify([
+      { id: "p1", text: "I have a vivid imagination and rich ideas.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+      { id: "p2", text: "I keep things organized and follow plans.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+      { id: "p3", text: "I feel energized around other people.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+      { id: "p4", text: "I genuinely care about others' feelings.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+      { id: "p5", text: "I often feel stressed or worried.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+      { id: "p6", text: "I love exploring new ideas and concepts.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+      { id: "p7", text: "I pay attention to details and finish tasks.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+      { id: "p8", text: "I enjoy being the center of attention.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+      { id: "p9", text: "I try to understand others' perspectives.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+      { id: "p10", text: "I stay calm under pressure.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+      { id: "p11", text: "I enjoy thinking about abstract ideas.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+      { id: "p12", text: "I work hard to achieve my goals.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+      { id: "p13", text: "I start conversations with strangers.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+      { id: "p14", text: "I trust people easily.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+      { id: "p15", text: "My moods change frequently.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+      { id: "p16", text: "I prefer variety over routine.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+      { id: "p17", text: "I plan ahead rather than improvise.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+      { id: "p18", text: "I take charge in group situations.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+      { id: "p19", text: "I go out of my way to help others.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+      { id: "p20", text: "I handle setbacks with resilience.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+    ]),
+  }
+
+  // Test 3: Aptitude Assessment
+  const aptitudeTest = {
+    name: "Career Aptitude Assessment",
+    description: "Measure your natural aptitudes across verbal, numerical, and logical reasoning domains. This 15-question timed assessment helps identify your cognitive strengths and matches them to career fields where you're likely to excel.",
+    category: "Aptitude",
+    price: 599,
+    currency: "INR",
+    duration: 15,
+    totalQuestions: 15,
+    reportIntro: "Aptitude refers to your natural potential to learn and perform specific tasks. Your scores across verbal, numerical, and logical reasoning reveal where your cognitive strengths lie. Strong aptitude in an area often means faster learning and greater satisfaction in related careers.",
+    scoringLogic: JSON.stringify({
+      type: "correctness",
+      dimensions: ["V", "N", "L"],
+      labels: {
+        V: "Verbal Reasoning — Understanding, analyzing, and using language effectively",
+        N: "Numerical Reasoning — Working with numbers, data, and quantitative patterns",
+        L: "Logical Reasoning — Identifying patterns, deducing conclusions, and solving problems",
+      },
+      careers: {
+        V: ["Lawyer", "Journalist", "Content Strategist", "Public Relations", "Teacher", "Editor"],
+        N: ["Data Analyst", "Accountant", "Financial Analyst", "Actuary", "Statistician", "Economist"],
+        L: ["Software Engineer", "Systems Analyst", "Operations Researcher", "Logistics Manager", "Research Scientist", "Detective"],
+      },
+    }),
+    questions: JSON.stringify([
+      { id: "a1", dimension: "V", text: "Choose the word most similar to 'BENEVOLENT':", options: [{ text: "Hostile", scores: {}, correct: false }, { text: "Kind", scores: {}, correct: true }, { text: "Greedy", scores: {}, correct: false }, { text: "Lazy", scores: {}, correct: false }] },
+      { id: "a2", dimension: "N", text: "If a shirt costs ₹800 after a 20% discount, what was the original price?", options: [{ text: "₹960", scores: {}, correct: false }, { text: "₹1,000", scores: {}, correct: true }, { text: "₹1,200", scores: {}, correct: false }, { text: "₹820", scores: {}, correct: false }] },
+      { id: "a3", dimension: "L", text: "Find the next number: 2, 6, 12, 20, 30, ?", options: [{ text: "40", scores: {}, correct: false }, { text: "42", scores: {}, correct: true }, { text: "44", scores: {}, correct: false }, { text: "36", scores: {}, correct: false }] },
+      { id: "a4", dimension: "V", text: "'EPHEMERAL' means most nearly:", options: [{ text: "Eternal", scores: {}, correct: false }, { text: "Short-lived", scores: {}, correct: true }, { text: "Bright", scores: {}, correct: false }, { text: "Heavy", scores: {}, correct: false }] },
+      { id: "a5", dimension: "N", text: "What is 15% of 240?", options: [{ text: "30", scores: {}, correct: false }, { text: "36", scores: {}, correct: true }, { text: "40", scores: {}, correct: false }, { text: "24", scores: {}, correct: false }] },
+      { id: "a6", dimension: "L", text: "If CAT = 24, DOG = 26, then FOX = ?", options: [{ text: "42", scores: {}, correct: false }, { text: "45", scores: {}, correct: true }, { text: "48", scores: {}, correct: false }, { text: "50", scores: {}, correct: false }] },
+      { id: "a7", dimension: "V", text: "Choose the antonym of 'VERBOSE':", options: [{ text: "Talkative", scores: {}, correct: false }, { text: "Concise", scores: {}, correct: true }, { text: "Loud", scores: {}, correct: false }, { text: "Wordy", scores: {}, correct: false }] },
+      { id: "a8", dimension: "N", text: "A train travels 360 km in 4 hours. What is its speed in km/h?", options: [{ text: "80", scores: {}, correct: false }, { text: "90", scores: {}, correct: true }, { text: "100", scores: {}, correct: false }, { text: "120", scores: {}, correct: false }] },
+      { id: "a9", dimension: "L", text: "Which shape does not belong: Circle, Sphere, Square, Cylinder?", options: [{ text: "Circle", scores: {}, correct: false }, { text: "Sphere", scores: {}, correct: false }, { text: "Square", scores: {}, correct: true }, { text: "Cylinder", scores: {}, correct: false }] },
+      { id: "a10", dimension: "V", text: "Rearrange 'LISTEN' to form another meaningful word:", options: [{ text: "TINSEL", scores: {}, correct: false }, { text: "SILENT", scores: {}, correct: true }, { text: "ENLIST", scores: {}, correct: false }, { text: "Both SILENT and ENLIST", scores: {}, correct: false }] },
+      { id: "a11", dimension: "N", text: "If 3 workers complete a job in 12 days, how many days will 4 workers take?", options: [{ text: "8", scores: {}, correct: false }, { text: "9", scores: {}, correct: true }, { text: "10", scores: {}, correct: false }, { text: "16", scores: {}, correct: false }] },
+      { id: "a12", dimension: "L", text: "Complete the analogy: Book : Author :: Painting : ?", options: [{ text: "Canvas", scores: {}, correct: false }, { text: "Artist", scores: {}, correct: true }, { text: "Brush", scores: {}, correct: false }, { text: "Gallery", scores: {}, correct: false }] },
+      { id: "a13", dimension: "V", text: "Choose the correctly spelled word:", options: [{ text: "Accomodation", scores: {}, correct: false }, { text: "Accommodation", scores: {}, correct: true }, { text: "Acommodation", scores: {}, correct: false }, { text: "Acomodation", scores: {}, correct: false }] },
+      { id: "a14", dimension: "N", text: "The average of 5 numbers is 18. If one number is removed, the average becomes 16. What is the removed number?", options: [{ text: "22", scores: {}, correct: false }, { text: "24", scores: {}, correct: true }, { text: "26", scores: {}, correct: false }, { text: "20", scores: {}, correct: false }] },
+      { id: "a15", dimension: "L", text: "If all Bloops are Razzies and some Razzies are Lazzies, then:", options: [{ text: "All Bloops are Lazzies", scores: {}, correct: false }, { text: "Some Bloops may be Lazzies", scores: {}, correct: true }, { text: "No Bloops are Lazzies", scores: {}, correct: false }, { text: "All Razzies are Bloops", scores: {}, correct: false }] },
+    ]),
+  }
+
+  // Test 4: Career Direction Test
+  const directionTest = {
+    name: "Career Direction Compass",
+    description: "A holistic assessment combining your work-style preferences, values, and motivations to recommend a clear career direction. This 16-question test is perfect for students unsure about which field to pursue after 10th or 12th.",
+    category: "Career",
+    price: 349,
+    currency: "INR",
+    duration: 12,
+    totalQuestions: 16,
+    reportIntro: "This assessment blends your preferred work environment, core values, and motivational drivers to suggest broad career directions. Think of it as a compass—it points you toward fields worth exploring, which you can refine with the Interest and Aptitude assessments.",
+    scoringLogic: JSON.stringify({
+      type: "dimensional",
+      dimensions: ["TECH", "BIZ", "CARE", "CREATE", "STUDY"],
+      labels: {
+        TECH: "Technology & Engineering — Building systems, solving technical problems",
+        BIZ: "Business & Commerce — Leading, managing, and driving enterprise",
+        CARE: "People & Care — Helping, healing, and supporting others",
+        CREATE: "Creative & Design — Expressing ideas through art and innovation",
+        STUDY: "Research & Academia — Discovering knowledge and teaching",
+      },
+      careers: {
+        TECH: ["Software Engineer", "Mechanical Engineer", "Data Scientist", "Architect", "Electronics Engineer"],
+        BIZ: ["Business Manager", "Chartered Accountant", "Marketing Professional", "Entrepreneur", "Investment Banker"],
+        CARE: ["Doctor", "Nurse", "Teacher", "Counselor", "Physiotherapist"],
+        CREATE: ["Graphic Designer", "UX/UI Designer", "Filmmaker", "Content Creator", "Architect"],
+        STUDY: ["Research Scientist", "Professor", "Data Researcher", "Lab Analyst", "Policy Researcher"],
+      },
+    }),
+    questions: JSON.stringify([
+      { id: "d1", text: "I enjoy taking things apart to understand how they work.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+      { id: "d2", text: "I'm interested in starting or running a business.", options: [{ text: "Not me", scores: { BIZ: 0 } }, { text: "A little", scores: { BIZ: 1 } }, { text: "Somewhat", scores: { BIZ: 2 } }, { text: "Very much", scores: { BIZ: 3 } }] },
+      { id: "d3", text: "I feel fulfilled when I help people in need.", options: [{ text: "Not me", scores: { CARE: 0 } }, { text: "A little", scores: { CARE: 1 } }, { text: "Somewhat", scores: { CARE: 2 } }, { text: "Very much", scores: { CARE: 3 } }] },
+      { id: "d4", text: "I love expressing ideas through art, music, or writing.", options: [{ text: "Not me", scores: { CREATE: 0 } }, { text: "A little", scores: { CREATE: 1 } }, { text: "Somewhat", scores: { CREATE: 2 } }, { text: "Very much", scores: { CREATE: 3 } }] },
+      { id: "d5", text: "I'm curious to research and discover new knowledge.", options: [{ text: "Not me", scores: { STUDY: 0 } }, { text: "A little", scores: { STUDY: 1 } }, { text: "Somewhat", scores: { STUDY: 2 } }, { text: "Very much", scores: { STUDY: 3 } }] },
+      { id: "d6", text: "Coding or working with computers excites me.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+      { id: "d7", text: "I'm good with numbers, money, and analysis.", options: [{ text: "Not me", scores: { BIZ: 0 } }, { text: "A little", scores: { BIZ: 1 } }, { text: "Somewhat", scores: { BIZ: 2 } }, { text: "Very much", scores: { BIZ: 3 } }] },
+      { id: "d8", text: "Teaching or mentoring others energizes me.", options: [{ text: "Not me", scores: { CARE: 0 } }, { text: "A little", scores: { CARE: 1 } }, { text: "Somewhat", scores: { CARE: 2 } }, { text: "Very much", scores: { CARE: 3 } }] },
+      { id: "d9", text: "I notice aesthetics—colors, layouts, and design.", options: [{ text: "Not me", scores: { CREATE: 0 } }, { text: "A little", scores: { CREATE: 1 } }, { text: "Somewhat", scores: { CREATE: 2 } }, { text: "Very much", scores: { CREATE: 3 } }] },
+      { id: "d10", text: "Reading academic books and papers appeals to me.", options: [{ text: "Not me", scores: { STUDY: 0 } }, { text: "A little", scores: { STUDY: 1 } }, { text: "Somewhat", scores: { STUDY: 2 } }, { text: "Very much", scores: { STUDY: 3 } }] },
+      { id: "d11", text: "I like building or fixing physical things.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+      { id: "d12", text: "I enjoy negotiating and persuading people.", options: [{ text: "Not me", scores: { BIZ: 0 } }, { text: "A little", scores: { BIZ: 1 } }, { text: "Somewhat", scores: { BIZ: 2 } }, { text: "Very much", scores: { BIZ: 3 } }] },
+      { id: "d13", text: "Healthcare and wellbeing topics interest me.", options: [{ text: "Not me", scores: { CARE: 0 } }, { text: "A little", scores: { CARE: 1 } }, { text: "Somewhat", scores: { CARE: 2 } }, { text: "Very much", scores: { CARE: 3 } }] },
+      { id: "d14", text: "I'd enjoy a career in media, film, or content.", options: [{ text: "Not me", scores: { CREATE: 0 } }, { text: "A little", scores: { CREATE: 1 } }, { text: "Somewhat", scores: { CREATE: 2 } }, { text: "Very much", scores: { CREATE: 3 } }] },
+      { id: "d15", text: "I'd like to contribute to science and discovery.", options: [{ text: "Not me", scores: { STUDY: 0 } }, { text: "A little", scores: { STUDY: 1 } }, { text: "Somewhat", scores: { STUDY: 2 } }, { text: "Very much", scores: { STUDY: 3 } }] },
+      { id: "d16", text: "Solving logical puzzles and brainteasers is fun.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+    ]),
+  }
+
+  for (const t of [interestTest, personalityTest, aptitudeTest, directionTest]) {
+    const existing = await db.psychometricTest.findFirst({ where: { name: t.name } })
+    if (!existing) {
+      await db.psychometricTest.create({ data: t as any })
+    }
+  }
+  console.log("Psychometric tests created: 4")
+}
+
+main()
+  .catch((e) => {
+    console.error(e)
+    process.exit(1)
+  })
+  .finally(async () => {
+    await db.$disconnect()
+  })

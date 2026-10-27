@@ -8,15 +8,20 @@ import {
   ArrowRight,
   BookOpen,
   Building2,
+  ChevronDown,
   Compass,
+  Gauge,
   Globe2,
   GraduationCap,
+  HelpCircle,
   Info,
   Lightbulb,
   Loader2,
   MapPin,
+  PiggyBank,
   Save,
   School,
+  ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
@@ -26,7 +31,19 @@ import {
 import { useAppStore } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -38,10 +55,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  RadioGroup,
-  RadioGroupItem,
-} from "@/components/ui/radio-group"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
 
 // ---------------- Types ----------------
@@ -70,6 +84,15 @@ type MyData = {
   }>
 }
 
+type Breakdown = {
+  career: number
+  reputation: number
+  admission: number
+  affordability: number
+  safety: number
+  prospects: number
+}
+
 type RecommendedCourse = {
   id: string
   title: string
@@ -92,7 +115,12 @@ type RecommendedUni = {
   type: string | null
   tuitionFeeRange: string | null
   popularCourses: string[]
+  acceptanceRate: string | null
+  establishedYear: number | null
   country: { id: string; name: string; code: string; flagEmoji: string | null } | null
+  fitScore: number
+  breakdown: Breakdown
+  reasons: string[]
 }
 
 type RecommendationResult = {
@@ -100,10 +128,12 @@ type RecommendationResult = {
   universities: RecommendedUni[]
   careers: string[]
   rationale: string
+  sources?: string
   personalized: boolean
+  weights?: Record<string, number>
 }
 
-// ---------------- Helpers ----------------
+// ---------------- Constants ----------------
 
 const LEVELS = [
   { value: "10th", label: "Class 10th / O-Level" },
@@ -126,6 +156,21 @@ const FIELDS = [
   "Architecture",
 ]
 
+const BUDGET_OPTIONS = [
+  { value: "Under ₹5L", label: "Under ₹5 Lakhs / year" },
+  { value: "₹5-15L", label: "₹5–15 Lakhs / year" },
+  { value: "₹15-30L", label: "₹15–30 Lakhs / year" },
+  { value: "₹30L+", label: "₹30 Lakhs+ / year" },
+]
+
+const PRIORITIES = [
+  { key: "Career alignment", label: "Career alignment", icon: Target },
+  { key: "Reputation", label: "Reputation", icon: Trophy },
+  { key: "Affordability", label: "Affordability", icon: PiggyBank },
+  { key: "Post-study work", label: "Post-study work", icon: TrendingUp },
+  { key: "Safety", label: "Safety", icon: ShieldCheck },
+] as const
+
 function emptyProfile(): Profile {
   return {
     educationLevel: null,
@@ -143,9 +188,9 @@ export function RecommendationsView() {
   const params = useAppStore((s) => s.params)
   const session = useAppStore((s) => s.session)
   const setAuthOpen = useAppStore((s) => s.setAuthOpen)
-  const setView = useAppStore((s) => s.setView)
 
   const [profile, setProfile] = React.useState<Profile>(emptyProfile())
+  const [priorities, setPriorities] = React.useState<string[]>([])
   const [selectedAttemptId, setSelectedAttemptId] = React.useState<string>("")
   const [useTestResults, setUseTestResults] = React.useState(true)
   const [result, setResult] = React.useState<RecommendationResult | null>(null)
@@ -162,18 +207,21 @@ export function RecommendationsView() {
     enabled: !!session,
   })
 
-  React.useEffect(() => {
-    if (profileData?.profile) {
-      setProfile({
-        educationLevel: profileData.profile.educationLevel || null,
-        currentQualification: profileData.profile.currentQualification || null,
-        fieldOfInterest: profileData.profile.fieldOfInterest || null,
-        preferredCountries: profileData.profile.preferredCountries || null,
-        budgetRange: profileData.profile.budgetRange || null,
-        careerGoals: profileData.profile.careerGoals || null,
-      })
-    }
-  }, [profileData])
+  // Sync profile from server → local state (key-based remount not feasible here
+  // since the form lives inline; do it during render to satisfy lint rule).
+  if (profileData?.profile && profileData.profile.id && profileData.profile.id !== profile.id) {
+    const p = profileData.profile
+    setProfile({
+      id: p.id,
+      userId: p.userId,
+      educationLevel: p.educationLevel || null,
+      currentQualification: p.currentQualification || null,
+      fieldOfInterest: p.fieldOfInterest || null,
+      preferredCountries: p.preferredCountries || null,
+      budgetRange: p.budgetRange || null,
+      careerGoals: p.careerGoals || null,
+    })
+  }
 
   // Load test attempts (auth only)
   const { data: myData } = useQuery<MyData>({
@@ -197,11 +245,9 @@ export function RecommendationsView() {
   )
 
   // Auto-select latest attempt if available
-  React.useEffect(() => {
-    if (completedAttempts.length > 0 && !selectedAttemptId) {
-      setSelectedAttemptId(completedAttempts[0].id)
-    }
-  }, [completedAttempts, selectedAttemptId])
+  if (completedAttempts.length > 0 && !selectedAttemptId) {
+    setSelectedAttemptId(completedAttempts[0].id)
+  }
 
   // Auto-run recommendations if arrived with `dims` param (from test report)
   const autoRanRef = React.useRef(false)
@@ -210,9 +256,8 @@ export function RecommendationsView() {
     if (params?.dims && Array.isArray(params.dims) && params.dims.length > 0) {
       autoRanRef.current = true
       // Fire a public GET with interest dims
-      runPublic(params.dims)
+      void runPublic(params.dims)
     }
-     
   }, [params?.dims])
 
   // Mutations
@@ -232,9 +277,8 @@ export function RecommendationsView() {
 
   const recommendMutation = useMutation({
     mutationFn: async () => {
-      // If logged in, save profile + POST to /api/recommendations
-      // Otherwise, GET /api/recommendations with query params
       if (session) {
+        // Save profile first so future visits are personalized
         await fetch("/api/profile", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -244,15 +288,24 @@ export function RecommendationsView() {
           useTestResults && selectedAttempt?.results?.topDimensions
             ? selectedAttempt.results.topDimensions
             : []
+        const topCareers =
+          useTestResults && selectedAttempt?.results?.topCareers
+            ? selectedAttempt.results.topCareers
+            : []
         const r = await fetch("/api/recommendations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profile, topDimensions: topDims }),
+          body: JSON.stringify({
+            profile,
+            topDimensions: topDims,
+            topCareers,
+            priorities,
+          }),
         })
         if (!r.ok) throw new Error("Failed to fetch recommendations")
         return r.json() as Promise<RecommendationResult>
       } else {
-        // Public path
+        // Public path — GET with query params (priorities are ignored here)
         const search = new URLSearchParams()
         if (profile.fieldOfInterest) search.set("field", profile.fieldOfInterest)
         if (profile.educationLevel) {
@@ -260,10 +313,10 @@ export function RecommendationsView() {
             profile.educationLevel === "10th" || profile.educationLevel === "12th"
               ? "UG"
               : profile.educationLevel === "UG"
-              ? "PG"
-              : profile.educationLevel === "PG"
-              ? "DOCTORAL"
-              : ""
+                ? "PG"
+                : profile.educationLevel === "PG"
+                  ? "DOCTORAL"
+                  : ""
           if (lvl) search.set("level", lvl)
         }
         const r = await fetch(`/api/recommendations?${search.toString()}`)
@@ -304,6 +357,12 @@ export function RecommendationsView() {
     recommendMutation.mutate()
   }
 
+  function togglePriority(key: string) {
+    setPriorities((prev) =>
+      prev.includes(key) ? prev.filter((p) => p !== key) : [...prev, key]
+    )
+  }
+
   const loading = profileLoading && !!session
   const running = recommendMutation.isPending
 
@@ -313,18 +372,19 @@ export function RecommendationsView() {
       <div className="mb-8 text-center">
         <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
           <Compass className="size-3.5" />
-          Smart matching engine
+          Best-fit matching engine
         </div>
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
           Career & Course <span className="gradient-text">Recommendations</span>
         </h1>
         <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
-          Tell us about yourself and we'll match you to courses, universities, and careers tailored
-          to your profile and psychometric results.
+          Tell us about yourself and we&apos;ll match you to courses, universities, and careers
+          tailored to your profile, budget, and psychometric results — with transparent reasons for
+          every recommendation.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
         {/* Profile form */}
         <div className="space-y-4">
           {loading ? (
@@ -376,7 +436,9 @@ export function RecommendationsView() {
                     id="qual"
                     placeholder="e.g. Science (PCM), B.Tech CSE"
                     value={profile.currentQualification || ""}
-                    onChange={(e) => setProfile((p) => ({ ...p, currentQualification: e.target.value }))}
+                    onChange={(e) =>
+                      setProfile((p) => ({ ...p, currentQualification: e.target.value }))
+                    }
                   />
                 </div>
 
@@ -405,18 +467,29 @@ export function RecommendationsView() {
                     id="countries"
                     placeholder="e.g. USA, Germany, Canada"
                     value={profile.preferredCountries || ""}
-                    onChange={(e) => setProfile((p) => ({ ...p, preferredCountries: e.target.value }))}
+                    onChange={(e) =>
+                      setProfile((p) => ({ ...p, preferredCountries: e.target.value }))
+                    }
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="budget">Budget range</Label>
-                  <Input
-                    id="budget"
-                    placeholder="e.g. 20-40 Lakhs INR/year"
+                  <Label htmlFor="budget">Budget range (per year)</Label>
+                  <Select
                     value={profile.budgetRange || ""}
-                    onChange={(e) => setProfile((p) => ({ ...p, budgetRange: e.target.value }))}
-                  />
+                    onValueChange={(v) => setProfile((p) => ({ ...p, budgetRange: v }))}
+                  >
+                    <SelectTrigger id="budget" className="w-full">
+                      <SelectValue placeholder="Select budget range" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BUDGET_OPTIONS.map((b) => (
+                        <SelectItem key={b.value} value={b.value}>
+                          {b.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5">
@@ -428,6 +501,39 @@ export function RecommendationsView() {
                     value={profile.careerGoals || ""}
                     onChange={(e) => setProfile((p) => ({ ...p, careerGoals: e.target.value }))}
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label>What matters most to you?</Label>
+                    <span className="text-xs text-muted-foreground">Optional</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Pick 1–3 priorities. We&apos;ll boost those factors when scoring.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PRIORITIES.map((p) => {
+                      const active = priorities.includes(p.key)
+                      const Icon = p.icon
+                      return (
+                        <button
+                          key={p.key}
+                          type="button"
+                          onClick={() => togglePriority(p.key)}
+                          aria-pressed={active}
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                            active
+                              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200"
+                              : "border-border bg-background text-muted-foreground hover:border-emerald-500/30 hover:text-foreground"
+                          )}
+                        >
+                          <Icon className="size-3.5" />
+                          {p.label}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               </CardContent>
               <CardFooter className="flex flex-col gap-2.5 sm:flex-row">
@@ -468,19 +574,19 @@ export function RecommendationsView() {
                   Use my test results
                 </CardTitle>
                 <CardDescription>
-                  Incorporate your psychometric assessment dimensions.
+                  Incorporate your psychometric assessment dimensions & careers.
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 {completedAttempts.length === 0 ? (
                   <div className="rounded-lg border border-dashed p-4 text-sm">
                     <p className="text-muted-foreground">
-                      You haven't taken any assessments yet.
+                      You haven&apos;t taken any assessments yet.
                     </p>
                     <Button
                       variant="link"
                       className="mt-1 h-auto p-0 text-emerald-600 dark:text-emerald-400"
-                      onClick={() => setView("tests")}
+                      onClick={() => useAppStore.getState().setView("tests")}
                     >
                       Take a psychometric test for personalized results →
                     </Button>
@@ -585,21 +691,63 @@ export function RecommendationsView() {
 
 function Results({ result }: { result: RecommendationResult }) {
   const setView = useAppStore((s) => s.setView)
+  const [rationaleOpen, setRationaleOpen] = React.useState(false)
 
   return (
     <div className="space-y-5">
-      {/* Rationale */}
-      <Card className="card-hover">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Lightbulb className="size-5 text-amber-500" />
-            How we matched you
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm leading-relaxed text-foreground/80">{result.rationale}</p>
-        </CardContent>
-      </Card>
+      {/* Why these recommendations? expandable */}
+      <Collapsible open={rationaleOpen} onOpenChange={setRationaleOpen}>
+        <Card className="card-hover">
+          <CollapsibleTrigger asChild>
+            <button className="flex w-full items-center justify-between gap-3 p-5 text-left">
+              <div className="flex items-start gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  <Lightbulb className="size-5" />
+                </div>
+                <div>
+                  <CardTitle className="text-base">Why these recommendations?</CardTitle>
+                  <CardDescription className="mt-0.5">
+                    How the engine scored {result.universities.length} universities across 6 factors.
+                  </CardDescription>
+                </div>
+              </div>
+              <ChevronDown
+                className={cn(
+                  "size-5 shrink-0 text-muted-foreground transition-transform",
+                  rationaleOpen && "rotate-180"
+                )}
+              />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <CardContent className="border-t pt-4">
+              <p className="text-sm leading-relaxed text-foreground/80">{result.rationale}</p>
+              {result.sources && (
+                <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-200">
+                  <HelpCircle className="mt-0.5 size-4 shrink-0" />
+                  <p>
+                    <span className="font-medium">Disclaimer:</span> {result.sources}
+                  </p>
+                </div>
+              )}
+              {result.weights && (
+                <div className="mt-4">
+                  <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Weights applied
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(result.weights).map(([k, v]) => (
+                      <Badge key={k} variant="outline" className="text-[11px] capitalize">
+                        {k}: {Math.round((v as number) * 100)}%
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </CollapsibleContent>
+        </Card>
+      </Collapsible>
 
       {/* Careers */}
       {result.careers.length > 0 && (
@@ -643,16 +791,22 @@ function Results({ result }: { result: RecommendationResult }) {
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {result.courses.map((c, i) => (
-              <motion.div
+              <motion.button
                 key={c.id}
+                type="button"
+                onClick={() => setView("courses", { courseId: c.id })}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.25, delay: i * 0.04 }}
+                className="text-left"
               >
                 <Card className="card-hover h-full">
                   <CardHeader>
                     <div className="flex items-center justify-between gap-2">
-                      <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      >
                         {c.level}
                       </Badge>
                       {c.country && (
@@ -681,17 +835,12 @@ function Results({ result }: { result: RecommendationResult }) {
                     )}
                   </CardContent>
                   <CardFooter>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => setView("courses")}
-                    >
+                    <span className="inline-flex w-full items-center justify-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                       Explore course <ArrowRight className="size-4" />
-                    </Button>
+                    </span>
                   </CardFooter>
                 </Card>
-              </motion.div>
+              </motion.button>
             ))}
           </div>
         )}
@@ -701,7 +850,7 @@ function Results({ result }: { result: RecommendationResult }) {
       <div>
         <div className="mb-3 flex items-center gap-2">
           <Building2 className="size-5 text-emerald-600 dark:text-emerald-400" />
-          <h3 className="text-lg font-semibold">Recommended universities</h3>
+          <h3 className="text-lg font-semibold">Best-fit universities</h3>
           <Badge variant="secondary" className="ml-1">
             {result.universities.length}
           </Badge>
@@ -711,63 +860,9 @@ function Results({ result }: { result: RecommendationResult }) {
             No universities matched your filters.
           </Card>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4">
             {result.universities.map((u, i) => (
-              <motion.div
-                key={u.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: i * 0.04 }}
-              >
-                <Card className="card-hover h-full">
-                  <CardHeader>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                          <School className="size-5" />
-                        </div>
-                        <div>
-                          <CardTitle className="text-base leading-snug">{u.name}</CardTitle>
-                          {u.country && (
-                            <CardDescription className="flex items-center gap-1">
-                              <MapPin className="size-3" />
-                              {u.country.flagEmoji} {u.city ? `${u.city}, ` : ""}
-                              {u.country.name}
-                            </CardDescription>
-                          )}
-                        </div>
-                      </div>
-                      {u.qsRanking && (
-                        <Badge className="bg-emerald-600 text-white">QS #{u.qsRanking}</Badge>
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                      {u.type && (
-                        <span className="flex items-center gap-1">
-                          <Building2 className="size-3" /> {u.type}
-                        </span>
-                      )}
-                      {u.tuitionFeeRange && (
-                        <span className="flex items-center gap-1">
-                          <GraduationCap className="size-3" /> {u.tuitionFeeRange}
-                        </span>
-                      )}
-                    </div>
-                  </CardContent>
-                  <CardFooter>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => setView("universities")}
-                    >
-                      View universities <ArrowRight className="size-4" />
-                    </Button>
-                  </CardFooter>
-                </Card>
-              </motion.div>
+              <UniversityCard key={u.id} uni={u} index={i} />
             ))}
           </div>
         )}
@@ -782,23 +877,184 @@ function Results({ result }: { result: RecommendationResult }) {
               Next steps
             </h4>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Browse the full catalog of courses & universities, or explore scholarships.
+              Browse the full catalog of courses &amp; universities, or explore scholarships.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => useAppStore.getState().setView("courses")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => useAppStore.getState().setView("courses")}
+            >
               <BookOpen className="size-4" /> Courses
             </Button>
-            <Button variant="outline" size="sm" onClick={() => useAppStore.getState().setView("universities")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => useAppStore.getState().setView("universities")}
+            >
               <Building2 className="size-4" /> Universities
             </Button>
-            <Button variant="outline" size="sm" onClick={() => useAppStore.getState().setView("scholarships")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => useAppStore.getState().setView("scholarships")}
+            >
               <Globe2 className="size-4" /> Scholarships
             </Button>
           </div>
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+// ---------------- University Card ----------------
+
+function UniversityCard({ uni, index }: { uni: RecommendedUni; index: number }) {
+  const setView = useAppStore((s) => s.setView)
+  const score = uni.fitScore
+  const scoreColor =
+    score >= 80
+      ? "text-emerald-700 dark:text-emerald-300"
+      : score >= 60
+        ? "text-teal-700 dark:text-teal-300"
+        : "text-muted-foreground"
+  const ringColor =
+    score >= 80
+      ? "ring-emerald-500/40 bg-emerald-500/10"
+      : score >= 60
+        ? "ring-teal-500/40 bg-teal-500/10"
+        : "ring-border bg-muted"
+  const barColor =
+    score >= 80
+      ? "bg-emerald-500"
+      : score >= 60
+        ? "bg-teal-500"
+        : "bg-muted-foreground/40"
+
+  const breakdownBars: Array<{ key: string; label: string; value: number; icon: any }> = [
+    { key: "career", label: "Career", value: uni.breakdown.career, icon: Target },
+    { key: "reputation", label: "Reputation", value: uni.breakdown.reputation, icon: Trophy },
+    { key: "admission", label: "Admission", value: uni.breakdown.admission, icon: Gauge },
+    { key: "affordability", label: "Cost", value: uni.breakdown.affordability, icon: PiggyBank },
+    { key: "safety", label: "Safety", value: uni.breakdown.safety, icon: ShieldCheck },
+    { key: "prospects", label: "Prospects", value: uni.breakdown.prospects, icon: TrendingUp },
+  ]
+
+  return (
+    <motion.button
+      type="button"
+      onClick={() => setView("universities", { universityId: uni.id })}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: index * 0.04 }}
+      className="text-left"
+    >
+      <Card className="card-hover h-full">
+        <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.1fr)]">
+          {/* Fit score badge */}
+          <div className="flex items-center gap-3 md:flex-col md:items-center md:justify-center md:gap-2">
+            <div
+              className={cn(
+                "flex size-20 flex-col items-center justify-center rounded-full ring-2",
+                ringColor
+              )}
+            >
+              <span className={cn("text-2xl font-bold leading-none", scoreColor)}>{score}</span>
+              <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                fit
+              </span>
+            </div>
+            {uni.qsRanking && (
+              <Badge className="bg-emerald-600 text-white">QS #{uni.qsRanking}</Badge>
+            )}
+          </div>
+
+          {/* Identity */}
+          <div className="min-w-0">
+            <div className="flex items-start gap-2">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                <School className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-base font-semibold leading-snug">{uni.name}</h4>
+                {uni.country && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                    <MapPin className="size-3" />
+                    {uni.country.flagEmoji} {uni.city ? `${uni.city}, ` : ""}
+                    {uni.country.name}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              {uni.type && (
+                <span className="flex items-center gap-1">
+                  <Building2 className="size-3" /> {uni.type}
+                </span>
+              )}
+              {uni.establishedYear && (
+                <span className="flex items-center gap-1">
+                  <GraduationCap className="size-3" /> Est. {uni.establishedYear}
+                </span>
+              )}
+              {uni.tuitionFeeRange && (
+                <span className="flex items-center gap-1">
+                  <PiggyBank className="size-3" /> {uni.tuitionFeeRange}
+                </span>
+              )}
+            </div>
+
+            {/* Reasons as chips */}
+            {uni.reasons.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {uni.reasons.map((r, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-1 text-[11px] font-medium text-emerald-800 dark:text-emerald-200"
+                  >
+                    <Sparkles className="size-3" />
+                    {r}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <p className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+              View university <ArrowRight className="size-4" />
+            </p>
+          </div>
+
+          {/* Breakdown bars */}
+          <div className="rounded-lg border bg-muted/20 p-3">
+            <p className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              Factor breakdown
+            </p>
+            <div className="space-y-1.5">
+              {breakdownBars.map((b) => (
+                <div key={b.key} className="grid grid-cols-[64px_1fr_24px] items-center gap-2">
+                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <b.icon className="size-3" />
+                    {b.label}
+                  </span>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={cn("h-full rounded-full", barColor)}
+                      style={{ width: `${Math.max(2, Math.min(100, b.value))}%` }}
+                    />
+                  </div>
+                  <span className="text-right text-[11px] tabular-nums text-muted-foreground">
+                    {b.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </motion.button>
   )
 }
 
@@ -823,6 +1079,22 @@ function ResultsSkeleton() {
           </Card>
         ))}
       </div>
+      <div className="space-y-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Card key={i} className="p-5">
+            <div className="flex gap-4">
+              <Skeleton className="size-20 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-3/4" />
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
     </div>
   )
 }
@@ -836,7 +1108,7 @@ function EmptyResults() {
       </div>
       <h3 className="text-lg font-semibold">Your recommendations will appear here</h3>
       <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-        Fill in your profile on the left and click <span className="font-medium text-foreground">Get Recommendations</span> to see matched courses, universities, and careers.
+        Fill in your profile on the left and click <span className="font-medium text-foreground">Get Recommendations</span> to see matched courses, universities, and careers — each with a transparent fit score and reasons.
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <Button variant="outline" size="sm" onClick={() => setView("tests")}>
