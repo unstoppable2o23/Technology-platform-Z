@@ -2,6 +2,7 @@ import { db } from "../src/lib/db"
 import { hashPassword } from "../src/lib/password"
 import { extraCountries } from "./data/countries-extra"
 import { allUniversities } from "./data/universities-data"
+import { medicalCourses } from "./data/medical-courses"
 
 async function main() {
   console.log("Seeding database...")
@@ -239,6 +240,39 @@ async function main() {
     }
   }
   console.log("Courses created:", coursesData.length)
+
+  // ---------- Medical & health-sciences courses ----------
+  // One MD/MBBS, Nursing, Pharmacy, Dentistry and MPH entry per country.
+  // Uniqueness is (title + countryId) — the same title (e.g. "Bachelor of
+  // Nursing") legitimately exists in multiple countries.
+  let medicalCreated = 0
+  for (const mc of medicalCourses) {
+    const country = await db.country.findUnique({ where: { code: mc.countryCode } })
+    if (!country) {
+      console.warn(`  ⚠ medical course "${mc.title}" — country ${mc.countryCode} not found, skipping`)
+      continue
+    }
+    const existing = await db.course.findFirst({
+      where: { title: mc.title, countryId: country.id },
+    })
+    if (existing) continue
+    await db.course.create({
+      data: {
+        title: mc.title,
+        level: mc.level,
+        field: mc.field,
+        countryId: country.id,
+        description: mc.description,
+        duration: mc.duration,
+        mode: mc.mode,
+        avgFees: mc.avgFees,
+        eligibility: mc.eligibility,
+        careerProspects: JSON.stringify(mc.careerProspects),
+      },
+    })
+    medicalCreated++
+  }
+  console.log("Medical courses created:", medicalCreated)
 
   // ---------- Universities ----------
   // Task 7: We seed from the comprehensive `allUniversities` dataset

@@ -519,4 +519,142 @@ export const extraCountries: CountrySeed[] = [
     intakeMonths: ["September", "January"],
     workWhileStudy: "Up to 20 hours/week during term; full-time during summer (Jun-Aug) with permission.",
   },
+  // ---------- Medical-study destinations ----------
+  {
+    name: "Georgia",
+    code: "GE",
+    flagEmoji: "🇬🇪",
+    region: "Asia/Caucasus",
+    capital: "Tbilisi",
+    currency: "Georgian Lari (GEL)",
+    language: "Georgian, English (medical programs)",
+    about:
+      "Georgia has become a popular destination for international students pursuing an MBBS-equivalent medical degree, thanks to affordable English-medium programs, globally recognised universities, and a safe European environment.",
+    educationSystem:
+      "Medical (MD) programs last 6 years and are taught in English at most private and several public universities. The degree is recognised by WHO, ECFMG (USMLE-eligible), and the Medical Council of India (NMC) subject to screening-test requirements.",
+    visaProcess:
+      "International students receive a university invitation letter and apply for a study visa (D3) at a Georgian embassy. On arrival, a residence permit is arranged through the university. Processing takes 1-3 weeks.",
+    postStudyWork:
+      "Graduates may apply for a residence permit to seek work. Georgia is not in the EU, but the MD degree is recognised across the EEA and many countries, enabling further licensure.",
+    costOfLiving: "GEL 8,000-15,000 per year (very affordable).",
+    tuitionRange: "USD 4,000-8,000/year for English-medium MD programs.",
+    admissionCycle:
+      "Two intakes: Autumn (September) and Spring (February). Rolling admissions at most private universities.",
+    documentsRequired: [
+      "Valid passport",
+      "Invitation/offer letter",
+      "10+2 transcripts with Biology",
+      "NEET scorecard (for Indian students)",
+      "Medical fitness certificate",
+      "Passport photos",
+      "HIV test report",
+    ],
+    popularCourses: ["Medicine (MD)", "Dentistry", "Pharmacy", "Nursing", "Business"],
+    intakeMonths: ["September", "February"],
+    workWhileStudy:
+      "Students may work part-time; in practice most focus on studies. No formal hour cap on a student residence permit.",
+  },
+  {
+    name: "Philippines",
+    code: "PH",
+    flagEmoji: "🇵🇭",
+    region: "Asia",
+    capital: "Manila",
+    currency: "Philippine Peso (PHP)",
+    language: "English, Filipino",
+    about:
+      "The Philippines is one of the largest providers of English-medium medical education in Asia, with a US-style curriculum that makes its MD degree popular among international students aiming for the USMLE or practice in India.",
+    educationSystem:
+      "Medical education follows the American pattern: a pre-med BS (e.g. Biology, Psychology) followed by a 4-year Doctor of Medicine (MD) program. Many universities offer a combined BS-MD track. The degree is recognised by WHO, ECFMG, and the NMC (India).",
+    visaProcess:
+      "Students enter on a 9(a) tourist visa and convert to a Special Study Permit (SSP) or student visa after enrolment. Requirements include the university notice of admission, proof of funds, and a medical exam.",
+    postStudyWork:
+      "Graduates may pursue residency in the Philippines or return home for licensure. The US-aligned curriculum makes USMLE and US residency a common pathway.",
+    costOfLiving: "PHP 150,000-250,000 per year.",
+    tuitionRange: "USD 3,000-8,000/year for MD (varies by university).",
+    admissionCycle:
+      "Main intake August/September; some universities offer January intake. BS pre-med intakes in June and November.",
+    documentsRequired: [
+      "Valid passport",
+      "Notice of admission",
+      "10+2 transcripts (PCB)",
+      "NEET scorecard (for Indian students)",
+      "Apostilled documents",
+      "Medical certificate",
+      "Police clearance",
+    ],
+    popularCourses: ["Medicine (MD)", "Nursing", "Dentistry", "Pharmacy", "Public Health"],
+    intakeMonths: ["August", "January", "June"],
+    workWhileStudy:
+      "Part-time work allowed up to 20 hours/week on a student permit; off-campus requires permission.",
+  },
+  {
+    name: "Kyrgyzstan",
+    code: "KG",
+    flagEmoji: "🇰🇬",
+    region: "Asia/Central Asia",
+    capital: "Bishkek",
+    currency: "Kyrgyzstani Som (KGS)",
+    language: "Kyrgyz, Russian, English (medical programs)",
+    about:
+      "Kyrgyzstan offers very affordable English-medium medical education and is a growing destination for international students seeking an MBBS-equivalent degree at low cost.",
+    educationSystem:
+      "The MD program lasts 6 years (including internship) and is taught in English at several universities. Degrees are recognised by WHO, ECFMG, and the NMC (India) subject to screening-test requirements.",
+    visaProcess:
+      "Students receive an invitation letter from the university and apply for a student visa at a Kyrgyz embassy. On arrival, registration is completed through the university. Processing takes 1-2 weeks.",
+    postStudyWork:
+      "Limited local opportunities; most graduates return home or pursue postgraduation elsewhere. The MD degree enables licensure pathways in India, the US, and other countries.",
+    costOfLiving: "KGS 60,000-120,000 per year (very affordable).",
+    tuitionRange: "USD 2,500-5,000/year for English-medium MD programs.",
+    admissionCycle:
+      "Primary intake September; some universities offer February intake.",
+    documentsRequired: [
+      "Valid passport",
+      "Invitation letter",
+      "10+2 transcripts with Biology",
+      "NEET scorecard (for Indian students)",
+      "Medical fitness certificate",
+      "Passport photos",
+      "Birth certificate (apostilled)",
+    ],
+    popularCourses: ["Medicine (MD)", "Dentistry", "Nursing", "Pharmacy", "Pediatrics"],
+    intakeMonths: ["September", "February"],
+    workWhileStudy:
+      "Part-time work is permitted but limited; international students typically focus on studies.",
+  },
+  {
+    name: "Russia",
+    code: "RU",
+    flagEmoji: "🇷🇺",
+    region: "Europe/Asia",
+    capital: "Moscow",
+    currency: "Russian Ruble (RUB)",
+    language: "Russian, English (medical programs)",
+    about:
+      "Russia has a long tradition of medical education and offers English-medium MD programs at a reasonable cost, with globally recognised degrees and strong clinical training.",
+    educationSystem:
+      "Medical (MD/MBBS-equivalent) programs last 6 years, including clinical internship. Many universities offer English-medium tracks for the first 3 years, with Russian-language clinicals thereafter. Degrees are recognised by WHO, ECFMG, and the NMC (India).",
+    visaProcess:
+      "Students receive a university invitation and apply for a study visa at a Russian embassy. On arrival, a multi-entry student visa and registration are arranged through the university. Processing takes 2-4 weeks.",
+    postStudyWork:
+      "Graduates may apply for a work permit or pursue postgraduation. The MD degree is recognised worldwide, enabling licensure in India, the US, the UK, and the EU subject to local exams.",
+    costOfLiving: "RUB 200,000-400,000 per year (Moscow/St Petersburg higher).",
+    tuitionRange: "USD 4,000-9,000/year for English-medium MD programs.",
+    admissionCycle:
+      "Primary intake September; some universities offer February intake. Applications open January-August.",
+    documentsRequired: [
+      "Valid passport",
+      "Invitation letter",
+      "10+2 transcripts with Biology",
+      "NEET scorecard (for Indian students)",
+      "HIV test report",
+      "Medical fitness certificate",
+      "Passport photos",
+      "Birth certificate (apostilled)",
+    ],
+    popularCourses: ["Medicine (MD)", "Dentistry", "Pharmacy", "Nursing", "Pediatrics"],
+    intakeMonths: ["September", "February"],
+    workWhileStudy:
+      "Students may work part-time with university permission; full-time during holidays.",
+  },
 ]

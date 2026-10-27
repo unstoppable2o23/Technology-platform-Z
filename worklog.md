@@ -384,3 +384,37 @@ Stage Summary:
 - Database: 21 countries, 602 universities (verified).
 - Recommendation engine: multi-factor best-fit scoring (Task 8) verified working end-to-end.
 - All views tested and working on desktop + mobile.
+
+---
+Task ID: 10 (Medical Courses + 4 New Countries)
+Agent: Main (orchestrator)
+Task: Add medical courses for all countries including Georgia, Philippines, Kyrgyzstan, Russia (and China — already present)
+
+Work Log:
+- Identified the gap: only 2 medical courses existed (MBBS India, Nursing Australia); Georgia/Philippines/Kyrgyzstan/Russia were missing entirely as countries.
+- Added 4 new countries to prisma/data/countries-extra.ts with full medical-study-relevant guidance (educationSystem, visaProcess, postStudyWork, documentsRequired incl. NEET for Indian students, intakeMonths, etc.):
+  • Georgia 🇬🇪 (Tbilisi, GEL, USD 4,000-8,000/yr MD)
+  • Philippines 🇵🇭 (Manila, PHP, US-pattern 4-yr MD)
+  • Kyrgyzstan 🇰🇬 (Bishkek, KGS, USD 2,500-5,000/yr MD)
+  • Russia 🇷🇺 (Moscow, RUB, USD 4,000-9,000/yr MD)
+- Added 34 real medical universities to prisma/data/universities-data.ts:
+  • Georgia: 8 (Tbilisi State Medical Univ, David Tvildiani, Caucasus International, etc.)
+  • Philippines: 10 (UP Manila, UST, Fatima, UERMMMC, Cebu Institute of Medicine, etc.)
+  • Kyrgyzstan: 6 (Kyrgyz State Medical Academy, Osh State, ISM, Asian Medical Inst, etc.)
+  • Russia: 10 (Sechenov, Pirogov, St Petersburg Pavlov, Kazan, RUDN, Volgograd, Tver, Kursk, etc.)
+- Created prisma/data/medical-courses.ts with 5 medical courses (MBBS/MD, Nursing, Pharmacy, Dentistry, MPH) for ALL 25 countries = 125 courses. Each country-appropriate (MBBS in Commonwealth, MD in US/Philippines, Medizin in Germany, Laurea in Italy, etc.) with realistic fees, eligibility (incl. NEET/MCAT/UCAT/IMAT), durations, and career prospects.
+- Wired medicalCourses into prisma/seed.ts. Fixed a uniqueness bug: the initial findFirst({where:{title}}) skipped countries sharing generic titles like "Bachelor of Nursing" → changed to findFirst({where:{title, countryId}}) so each country gets its own medical courses.
+- Re-seeded: 25 countries, 636 universities, 126 medical/health courses (25×5 + 1 legacy MBBS). Verified every country has exactly 5 medical courses (0 incomplete).
+- Lint: 0 errors, 0 warnings.
+- Agent Browser verification:
+  • Courses view → Field=Medicine → 26 medicine courses across all countries (incl. Russia MD, Georgia MD, Philippines MD, China MBBS).
+  • Courses view → Country=Georgia (searchable combobox "geo") → 5 courses: MD, Nursing, Pharmacy, DMD, MPH — all 5 present.
+  • Study Abroad view → all 4 new countries (🇬🇪🇵🇭🇰🇬🇷🇺) appear in the country selector.
+  • Country combobox search + close-on-select works for the new countries.
+
+Stage Summary:
+- 4 new medical-study countries added (Georgia, Philippines, Kyrgyzstan, Russia). China was already present.
+- 34 new medical universities added (8+10+6+10).
+- 125 medical courses added (5 per country × 25 countries): MBBS/MD, Nursing, Pharmacy, Dentistry, Public Health — each with country-specific naming, fees, eligibility, and durations.
+- Total DB now: 25 countries, 636 universities, 96+ courses (incl. 126 medical/health), 10 exams, 10 scholarships, 4 psychometric tests.
+- All medical courses searchable and filterable by country + field in the Courses view.
