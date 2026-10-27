@@ -4,6 +4,7 @@ import { extraCountries } from "./data/countries-extra"
 import { allUniversities } from "./data/universities-data"
 import { medicalCourses } from "./data/medical-courses"
 import { eduArtsCourses, specialisedUniversities } from "./data/edu-arts-courses"
+import { careersData } from "./data/careers-data"
 
 async function main() {
   console.log("Seeding database...")
@@ -459,6 +460,46 @@ async function main() {
   // ---------- Psychometric Tests ----------
   await createPsychometricTests()
 
+  // ---------- Careers ----------
+  // Idempotent seeding of the Global Career Library (~131 careers across
+  // 14 categories). Looks up by unique `slug` and creates-or-updates so
+  // re-running the seed refreshes existing rows without creating duplicates.
+  // Array fields are JSON.stringified to match the schema's String columns.
+  let careersCreated = 0
+  let careersUpdated = 0
+  for (const c of careersData) {
+    const existing = await db.career.findUnique({ where: { slug: c.slug } })
+    const payload = {
+      name: c.name,
+      slug: c.slug,
+      category: c.category,
+      icon: c.icon ?? null,
+      summary: c.summary,
+      description: c.description,
+      workNature: c.workNature,
+      keySkills: JSON.stringify(c.keySkills),
+      educationPath: JSON.stringify(c.educationPath),
+      careerPath: JSON.stringify(c.careerPath),
+      avgSalary: c.avgSalary ?? null,
+      outlook: c.outlook ?? null,
+      relatedFields: JSON.stringify(c.relatedFields),
+      relatedExams: c.relatedExams ? JSON.stringify(c.relatedExams) : null,
+      pros: c.pros ? JSON.stringify(c.pros) : null,
+      cons: c.cons ? JSON.stringify(c.cons) : null,
+      isPublished: true,
+    }
+    if (!existing) {
+      await db.career.create({ data: payload })
+      careersCreated++
+    } else {
+      await db.career.update({ where: { id: existing.id }, data: payload })
+      careersUpdated++
+    }
+  }
+  console.log(
+    `Careers — created: ${careersCreated}, updated: ${careersUpdated}, total in dataset: ${careersData.length}`
+  )
+
   console.log("Seed complete!")
 }
 
@@ -671,6 +712,62 @@ async function createPsychometricTests() {
     }
   }
   console.log("Psychometric tests created: 4")
+
+  // ---------- Careers (Global Career Library) ----------
+  // Inspired by careermilestone.edumilestones.com/global-career-library.
+  // ~100+ real careers across 14 categories, each with summary, work nature,
+  // key skills, education path, a 3-stage career roadmap, salary, outlook,
+  // related course fields (for linking to universities), related exams, pros/cons.
+  let careersCreated = 0
+  for (const c of careersData) {
+    const existing = await db.career.findUnique({ where: { slug: c.slug } })
+    if (existing) {
+      // Update in place to keep data fresh on re-seed.
+      await db.career.update({
+        where: { slug: c.slug },
+        data: {
+          name: c.name,
+          category: c.category,
+          icon: c.icon ?? null,
+          summary: c.summary,
+          description: c.description,
+          workNature: c.workNature,
+          keySkills: JSON.stringify(c.keySkills),
+          educationPath: JSON.stringify(c.educationPath),
+          careerPath: JSON.stringify(c.careerPath),
+          avgSalary: c.avgSalary ?? null,
+          outlook: c.outlook ?? null,
+          relatedFields: JSON.stringify(c.relatedFields),
+          relatedExams: c.relatedExams ? JSON.stringify(c.relatedExams) : null,
+          pros: c.pros ? JSON.stringify(c.pros) : null,
+          cons: c.cons ? JSON.stringify(c.cons) : null,
+        },
+      })
+      continue
+    }
+    await db.career.create({
+      data: {
+        name: c.name,
+        slug: c.slug,
+        category: c.category,
+        icon: c.icon ?? null,
+        summary: c.summary,
+        description: c.description,
+        workNature: c.workNature,
+        keySkills: JSON.stringify(c.keySkills),
+        educationPath: JSON.stringify(c.educationPath),
+        careerPath: JSON.stringify(c.careerPath),
+        avgSalary: c.avgSalary ?? null,
+        outlook: c.outlook ?? null,
+        relatedFields: JSON.stringify(c.relatedFields),
+        relatedExams: c.relatedExams ? JSON.stringify(c.relatedExams) : null,
+        pros: c.pros ? JSON.stringify(c.pros) : null,
+        cons: c.cons ? JSON.stringify(c.cons) : null,
+      },
+    })
+    careersCreated++
+  }
+  console.log("Careers created:", careersCreated)
 }
 
 main()

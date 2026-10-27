@@ -452,3 +452,39 @@ Stage Summary:
 - 68 specialised universities added (education, art academies, conservatories, design schools, hospitality schools).
 - 22 Education/Arts/Hospitality courses added.
 - 11 of 15 fields now have 100+ universities; the 4 below 100 (Data Science, Dentistry, Public Health, Hospitality) are genuine specialties where fewer institutions offer dedicated programs — this is expected and noted as a limitation.
+
+---
+Task ID: 13 (Careers / Global Career Library)
+Agent: Main (orchestrator)
+Task: Add a Careers feature inspired by careermilestone.edumilestones.com/global-career-library
+
+Work Log:
+- Scraped the reference site (https://careermilestone.edumilestones.com/global-career-library/) and extracted ~135 career names across 14 categories. The reference is a tool that generates career paths, work-nature insights, and curated resources for any profession.
+- Added a Career model to prisma/schema.prisma (name, slug, category, icon, summary, description, workNature, keySkills, educationPath, careerPath, avgSalary, outlook, relatedFields, relatedExams, pros, cons). Updated SavedItem.itemType to include CAREER. Ran db:push.
+- Created prisma/data/careers-data.ts with 124 REAL careers across 14 categories (Engineering & Technology 11, IT & Software 14, Business & Management 15, Medicine & Health 17, Science & Research 9, Design & Creative 14, Media & Communication 10, Finance & Commerce 8, Civil Services/Defence/Law 6, Education & Social 6, Aviation & Maritime 5, Agriculture & Food 3, Hospitality & Tourism 2, Sports 4). Each entry has: summary, description, work nature, 6-8 key skills, a 4-6 step education path, a 3-stage career roadmap (Entry/Mid/Senior with role + description), salary range, outlook, related course fields (canonical, for linking to universities), related exams, and pros/cons.
+- Wired careersData into prisma/seed.ts with upsert-by-slug (idempotent, updates on re-seed). Cleared a partial-run name conflict, then seeded 124 careers successfully.
+- Created /api/careers route: GET with ?slug= (single career), ?category= (filter), ?q= (search name/summary), ?fields= (filter by related course fields). Parses all JSON array fields in responses.
+- Added "careers" to the ViewName type in src/lib/store.ts, the nav (Briefcase icon) in site-header.tsx, the footer, and the page.tsx switch.
+- Built src/components/views/careers-view.tsx: a comprehensive Careers view with:
+  • Header ("Global Career Library — Explore 120+ Careers")
+  • Sticky filter bar (debounced search + category Select with all 14 categories)
+  • Result count + loading skeletons + empty state + error retry
+  • When no filters: careers grouped by category (each section shows category + count + grid of cards)
+  • When filtered: flat responsive grid of career cards (name, category, summary, top-3 skills, salary)
+  • Career detail Dialog with all sections: Overview, Work Nature, Salary Range + Outlook quick facts, Key Skills (badges), Education Path (numbered timeline), Career Roadmap (Entry/Mid/Senior cards with role + description), Pros & Cons (two-column), Related Fields + Related Exams (badges), and footer buttons "Related Exams" → exams view and "Universities for this field" → universities view with the career's first relatedField pre-filtered.
+  • Helper note linking to psychometric assessments and Career Match.
+- Regenerated Prisma client (bun run db:generate) and restarted dev server to pick up the new Career model.
+- Lint: 0 errors, 0 warnings.
+- Agent Browser verification (all passed):
+  * Careers view: 124 careers found, grouped by category (Finance & Commerce 8, Media & Communication 10, Engineering & Technology 11, etc.).
+  * Search "pilot" → 1 result (Pilot, Aviation & Maritime).
+  * Career detail (Pilot): dialog opens with all 9 sections — Overview, Work Nature, Key Skills, Education Path, Career Roadmap (First Officer → Captain → Senior Captain), Pros, Cons, Related Fields, Related Exams. Verified content: "First Officer", "Captain", "Senior Captain", "Aviation meteorology", "DGCA", "INR 15-30 LPA" all present.
+  * "Universities for this field" button → navigated to Universities view with Engineering field filter pre-applied (372 universities). Career→university link works.
+  * API: /api/careers returns 124; ?category=Sports returns 4; ?slug=medicine returns full career with careerPath, relatedFields, relatedExams parsed.
+
+Stage Summary:
+- New Careers feature ("Global Career Library") added — 124 real careers across 14 categories, inspired by the reference site.
+- Each career has a full roadmap (education path + 3-stage career path), work nature, key skills, salary, outlook, pros/cons, and links to related courses/universities/exams.
+- Added to nav (Briefcase icon), footer, and page router.
+- Careers API supports search, category filter, slug lookup, and related-fields filter.
+- Career detail links to Universities (pre-filtered by related field) and Exams.

@@ -203,7 +203,7 @@ model TestAttempt {
 model SavedItem {
   id        String   @id @default(cuid())
   userId    String
-  itemType  String   // COURSE, UNIVERSITY
+  itemType  String   // COURSE, UNIVERSITY, CAREER
   itemId    String
   title     String
   subtitle  String?
@@ -213,4 +213,27 @@ model SavedItem {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, itemType, itemId])
+}
+
+model Career {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  slug          String   @unique
+  category      String   // Engineering & Technology, IT & Software, Medicine & Health, etc.
+  icon          String?  // lucide icon name
+  summary       String   // short 1-2 line summary
+  description   String   // fuller description
+  workNature    String   // what the work is like day-to-day
+  keySkills     String   // JSON array of skills
+  educationPath String   // JSON array of path steps
+  careerPath    String   // JSON array of career stages {stage, description}
+  avgSalary     String?  // salary range text
+  outlook       String?  // career outlook / demand
+  relatedFields String   // JSON array of canonical course fields for linking
+  relatedExams  String?  // JSON array of exam names
+  pros          String?  // JSON array of pros
+  cons          String?  // JSON array of cons
+  isPublished   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }

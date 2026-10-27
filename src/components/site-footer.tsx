@@ -17,6 +17,7 @@ const footerLinks: { title: string; links: { label: string; view?: ViewName }[] 
     title: "Plan & Fund",
     links: [
       { label: "Scholarships", view: "scholarships" },
+      { label: "Career Library", view: "careers" },
       { label: "Psychometric Tests", view: "tests" },
       { label: "Career Match", view: "recommendations" },
     ],

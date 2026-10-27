@@ -11,6 +11,7 @@ import { UniversitiesView } from "@/components/views/universities-view"
 import { ExamsView } from "@/components/views/exams-view"
 import { ScholarshipsView } from "@/components/views/scholarships-view"
 import { TestsView } from "@/components/views/tests-view"
+import { CareersView } from "@/components/views/careers-view"
 import { RecommendationsView } from "@/components/views/recommendations-view"
 import { DashboardView } from "@/components/views/dashboard-view"
 import { AdminView } from "@/components/views/admin-view"
@@ -55,6 +56,8 @@ export default function Home() {
         return <ScholarshipsView />
       case "tests":
         return <TestsView />
+      case "careers":
+        return <CareersView />
       case "recommendations":
         return <RecommendationsView />
       case "dashboard":

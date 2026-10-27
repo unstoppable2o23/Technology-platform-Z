@@ -8,6 +8,7 @@ export type ViewName =
   | "exams"
   | "scholarships"
   | "tests"
+  | "careers"
   | "recommendations"
   | "dashboard"
   | "admin"

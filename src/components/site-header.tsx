@@ -25,6 +25,7 @@ import {
   FileText,
   Award,
   Brain,
+  Briefcase,
   Compass,
   LayoutDashboard,
   Shield,
@@ -48,6 +49,7 @@ const NAV_ITEMS: {
   { view: "universities", label: "Universities", icon: Building2 },
   { view: "exams", label: "Exams", icon: FileText },
   { view: "scholarships", label: "Scholarships", icon: Award },
+  { view: "careers", label: "Careers", icon: Briefcase },
   { view: "tests", label: "Assessments", icon: Brain },
   { view: "recommendations", label: "Career Match", icon: Compass },
 ]
