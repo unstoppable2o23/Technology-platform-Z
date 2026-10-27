@@ -1,0 +1,222 @@
+   275→  console.log("Seed complete!")
+   276→}
+   277→
+   278→async function createPsychometricTests() {
+   279→  // Test 1: Career Interest Assessment (RIASEC/Holland based)
+   280→  const interestTest = {
+   281→    name: "Career Interest Assessment",
+   282→    description: "Discover your career interests based on the proven Holland (RIASEC) model. This 24-question assessment identifies your dominant interest types—Realistic, Investigative, Artistic, Social, Enterprising, and Conventional—and matches them to suitable careers and courses.",
+   283→    category: "Interest",
+   284→    price: 499,
+   285→    currency: "INR",
+   286→    duration: 20,
+   287→    totalQuestions: 24,
+   288→    reportIntro: "Based on John Holland's RIASEC theory, your results reveal which of six interest types resonate most with you. People with similar interest profiles tend to thrive in related careers. Use these insights alongside your skills and values to make informed educational and career decisions.",
+   289→    scoringLogic: JSON.stringify({
+   290→      type: "dimensional",
+   291→      dimensions: ["R", "I", "A", "S", "E", "C"],
+   292→      labels: {
+   293→        R: "Realistic — Doers who enjoy hands-on, mechanical, and outdoor activities",
+   294→        I: "Investigative — Thinkers who love analysis, research, and problem-solving",
+   295→        A: "Artistic — Creators who value self-expression, creativity, and originality",
+   296→        S: "Social — Helpers who thrive on teaching, guiding, and supporting others",
+   297→        E: "Enterprising — Persuaders who lead, influence, and drive business",
+   298→        C: "Conventional — Organizers who excel at structure, data, and detail",
+   299→      },
+   300→      careers: {
+   301→        R: ["Mechanical Engineer", "Civil Engineer", "Pilot", "Architect", "Electrician", "Automotive Engineer"],
+   302→        I: ["Data Scientist", "Research Scientist", "Doctor", "Software Engineer", "Economist", "Biotechnologist"],
+   303→        A: ["Graphic Designer", "UX Designer", "Writer", "Architect", "Filmmaker", "Musician"],
+   304→        S: ["Teacher", "Counselor", "Nurse", "HR Manager", "Social Worker", "Speech Therapist"],
+   305→        E: ["Business Manager", "Marketing Executive", "Lawyer", "Entrepreneur", "Sales Director", "Politician"],
+   306→        C: ["Accountant", "Financial Analyst", "Bank Officer", "Operations Manager", "Auditor", "Logistics Coordinator"],
+   307→      },
+   308→    }),
+   309→    questions: JSON.stringify([
+   310→      { id: "q1", text: "Operating machinery, tools, or equipment", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+   311→      { id: "q2", text: "Investigating how things work scientifically", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+   312→      { id: "q3", text: "Creating art, music, or creative writing", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+   313→      { id: "q4", text: "Teaching or mentoring others", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+   314→      { id: "q5", text: "Leading a team or persuading others", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+   315→      { id: "q6", text: "Organizing data, records, or schedules", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+   316→      { id: "q7", text: "Building or repairing physical structures", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+   317→      { id: "q8", text: "Solving complex mathematical or logical problems", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+   318→      { id: "q9", text: "Designing visual concepts or layouts", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+   319→      { id: "q10", text: "Helping people solve personal problems", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+   320→      { id: "q11", text: "Selling products or promoting ideas", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+   321→      { id: "q12", text: "Managing budgets or financial accounts", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+   322→      { id: "q13", text: "Working outdoors or with nature", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+   323→      { id: "q14", text: "Conducting experiments or research", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+   324→      { id: "q15", text: "Performing in front of audiences", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+   325→      { id: "q16", text: "Volunteering for community service", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+   326→      { id: "q17", text: "Starting your own business venture", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+   327→      { id: "q18", text: "Following established procedures and rules", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+   328→      { id: "q19", text: "Working with electronics or computers (hardware)", options: [{ text: "Strongly Dislike", scores: { R: 0 } }, { text: "Dislike", scores: { R: 1 } }, { text: "Unsure", scores: { R: 2 } }, { text: "Like", scores: { R: 3 } }, { text: "Strongly Like", scores: { R: 4 } }] },
+   329→      { id: "q20", text: "Analyzing data to find patterns", options: [{ text: "Strongly Dislike", scores: { I: 0 } }, { text: "Dislike", scores: { I: 1 } }, { text: "Unsure", scores: { I: 2 } }, { text: "Like", scores: { I: 3 } }, { text: "Strongly Like", scores: { I: 4 } }] },
+   330→      { id: "q21", text: "Writing stories, poems, or articles", options: [{ text: "Strongly Dislike", scores: { A: 0 } }, { text: "Dislike", scores: { A: 1 } }, { text: "Unsure", scores: { A: 2 } }, { text: "Like", scores: { A: 3 } }, { text: "Strongly Like", scores: { A: 4 } }] },
+   331→      { id: "q22", text: "Caring for the sick or elderly", options: [{ text: "Strongly Dislike", scores: { S: 0 } }, { text: "Dislike", scores: { S: 1 } }, { text: "Unsure", scores: { S: 2 } }, { text: "Like", scores: { S: 3 } }, { text: "Strongly Like", scores: { S: 4 } }] },
+   332→      { id: "q23", text: "Negotiating deals or contracts", options: [{ text: "Strongly Dislike", scores: { E: 0 } }, { text: "Dislike", scores: { E: 1 } }, { text: "Unsure", scores: { E: 2 } }, { text: "Like", scores: { E: 3 } }, { text: "Strongly Like", scores: { E: 4 } }] },
+   333→      { id: "q24", text: "Maintaining detailed records and files", options: [{ text: "Strongly Dislike", scores: { C: 0 } }, { text: "Dislike", scores: { C: 1 } }, { text: "Unsure", scores: { C: 2 } }, { text: "Like", scores: { C: 3 } }, { text: "Strongly Like", scores: { C: 4 } }] },
+   334→    ]),
+   335→  }
+   336→
+   337→  // Test 2: Personality Assessment (Big Five based)
+   338→  const personalityTest = {
+   339→    name: "Personality Profile Assessment",
+   340→    description: "Understand your personality through the scientifically validated Big Five (OCEAN) model. This 20-question assessment measures Openness, Conscientiousness, Extraversion, Agreeableness, and Neuroticism to reveal how your traits shape your ideal work environment and career fit.",
+   341→    category: "Personality",
+   342→    price: 399,
+   343→    currency: "INR",
+   344→    duration: 15,
+   345→    totalQuestions: 20,
+   346→    reportIntro: "The Big Five personality model is the most scientifically validated framework for understanding personality. Your scores across five dimensions—Openness, Conscientiousness, Extraversion, Agreeableness, and Emotional Stability—reveal your natural tendencies and the work environments where you'll flourish.",
+   347→    scoringLogic: JSON.stringify({
+   348→      type: "dimensional",
+   349→      dimensions: ["O", "C", "E", "A", "N"],
+   350→      labels: {
+   351→        O: "Openness — Curiosity, imagination, and openness to new experiences",
+   352→        C: "Conscientiousness — Organization, discipline, and dependability",
+   353→        E: "Extraversion — Sociability, energy, and assertiveness",
+   354→        A: "Agreeableness — Warmth, cooperation, and compassion",
+   355→        N: "Emotional Sensitivity — Responsiveness to stress (lower = more resilient)",
+   356→      },
+   357→      careers: {
+   358→        O: ["Researcher", "Designer", "Entrepreneur", "Writer", "Innovation Lead", "Architect"],
+   359→        C: ["Project Manager", "Accountant", "Surgeon", "Quality Analyst", "Auditor", "Operations Head"],
+   360→        E: ["Sales Manager", "Event Planner", "PR Executive", "Teacher", "Politician", "Hospitality Manager"],
+   361→        A: ["Counselor", "Nurse", "HR Professional", "Social Worker", "Therapist", "Customer Success Manager"],
+   362→        N: ["Crisis Manager", "Air Traffic Controller", "Emergency Responder", "Stock Trader", "Journalist"],
+   363→      },
+   364→    }),
+   365→    questions: JSON.stringify([
+   366→      { id: "p1", text: "I have a vivid imagination and rich ideas.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+   367→      { id: "p2", text: "I keep things organized and follow plans.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+   368→      { id: "p3", text: "I feel energized around other people.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+   369→      { id: "p4", text: "I genuinely care about others' feelings.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+   370→      { id: "p5", text: "I often feel stressed or worried.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+   371→      { id: "p6", text: "I love exploring new ideas and concepts.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+   372→      { id: "p7", text: "I pay attention to details and finish tasks.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+   373→      { id: "p8", text: "I enjoy being the center of attention.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+   374→      { id: "p9", text: "I try to understand others' perspectives.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+   375→      { id: "p10", text: "I stay calm under pressure.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+   376→      { id: "p11", text: "I enjoy thinking about abstract ideas.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+   377→      { id: "p12", text: "I work hard to achieve my goals.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+   378→      { id: "p13", text: "I start conversations with strangers.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+   379→      { id: "p14", text: "I trust people easily.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+   380→      { id: "p15", text: "My moods change frequently.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+   381→      { id: "p16", text: "I prefer variety over routine.", options: [{ text: "Strongly Disagree", scores: { O: 1 } }, { text: "Disagree", scores: { O: 2 } }, { text: "Neutral", scores: { O: 3 } }, { text: "Agree", scores: { O: 4 } }, { text: "Strongly Agree", scores: { O: 5 } }] },
+   382→      { id: "p17", text: "I plan ahead rather than improvise.", options: [{ text: "Strongly Disagree", scores: { C: 1 } }, { text: "Disagree", scores: { C: 2 } }, { text: "Neutral", scores: { C: 3 } }, { text: "Agree", scores: { C: 4 } }, { text: "Strongly Agree", scores: { C: 5 } }] },
+   383→      { id: "p18", text: "I take charge in group situations.", options: [{ text: "Strongly Disagree", scores: { E: 1 } }, { text: "Disagree", scores: { E: 2 } }, { text: "Neutral", scores: { E: 3 } }, { text: "Agree", scores: { E: 4 } }, { text: "Strongly Agree", scores: { E: 5 } }] },
+   384→      { id: "p19", text: "I go out of my way to help others.", options: [{ text: "Strongly Disagree", scores: { A: 1 } }, { text: "Disagree", scores: { A: 2 } }, { text: "Neutral", scores: { A: 3 } }, { text: "Agree", scores: { A: 4 } }, { text: "Strongly Agree", scores: { A: 5 } }] },
+   385→      { id: "p20", text: "I handle setbacks with resilience.", options: [{ text: "Strongly Disagree", scores: { N: 5 } }, { text: "Disagree", scores: { N: 4 } }, { text: "Neutral", scores: { N: 3 } }, { text: "Agree", scores: { N: 2 } }, { text: "Strongly Agree", scores: { N: 1 } }] },
+   386→    ]),
+   387→  }
+   388→
+   389→  // Test 3: Aptitude Assessment
+   390→  const aptitudeTest = {
+   391→    name: "Career Aptitude Assessment",
+   392→    description: "Measure your natural aptitudes across verbal, numerical, and logical reasoning domains. This 15-question timed assessment helps identify your cognitive strengths and matches them to career fields where you're likely to excel.",
+   393→    category: "Aptitude",
+   394→    price: 599,
+   395→    currency: "INR",
+   396→    duration: 15,
+   397→    totalQuestions: 15,
+   398→    reportIntro: "Aptitude refers to your natural potential to learn and perform specific tasks. Your scores across verbal, numerical, and logical reasoning reveal where your cognitive strengths lie. Strong aptitude in an area often means faster learning and greater satisfaction in related careers.",
+   399→    scoringLogic: JSON.stringify({
+   400→      type: "correctness",
+   401→      dimensions: ["V", "N", "L"],
+   402→      labels: {
+   403→        V: "Verbal Reasoning — Understanding, analyzing, and using language effectively",
+   404→        N: "Numerical Reasoning — Working with numbers, data, and quantitative patterns",
+   405→        L: "Logical Reasoning — Identifying patterns, deducing conclusions, and solving problems",
+   406→      },
+   407→      careers: {
+   408→        V: ["Lawyer", "Journalist", "Content Strategist", "Public Relations", "Teacher", "Editor"],
+   409→        N: ["Data Analyst", "Accountant", "Financial Analyst", "Actuary", "Statistician", "Economist"],
+   410→        L: ["Software Engineer", "Systems Analyst", "Operations Researcher", "Logistics Manager", "Research Scientist", "Detective"],
+   411→      },
+   412→    }),
+   413→    questions: JSON.stringify([
+   414→      { id: "a1", dimension: "V", text: "Choose the word most similar to 'BENEVOLENT':", options: [{ text: "Hostile", scores: {}, correct: false }, { text: "Kind", scores: {}, correct: true }, { text: "Greedy", scores: {}, correct: false }, { text: "Lazy", scores: {}, correct: false }] },
+   415→      { id: "a2", dimension: "N", text: "If a shirt costs ₹800 after a 20% discount, what was the original price?", options: [{ text: "₹960", scores: {}, correct: false }, { text: "₹1,000", scores: {}, correct: true }, { text: "₹1,200", scores: {}, correct: false }, { text: "₹820", scores: {}, correct: false }] },
+   416→      { id: "a3", dimension: "L", text: "Find the next number: 2, 6, 12, 20, 30, ?", options: [{ text: "40", scores: {}, correct: false }, { text: "42", scores: {}, correct: true }, { text: "44", scores: {}, correct: false }, { text: "36", scores: {}, correct: false }] },
+   417→      { id: "a4", dimension: "V", text: "'EPHEMERAL' means most nearly:", options: [{ text: "Eternal", scores: {}, correct: false }, { text: "Short-lived", scores: {}, correct: true }, { text: "Bright", scores: {}, correct: false }, { text: "Heavy", scores: {}, correct: false }] },
+   418→      { id: "a5", dimension: "N", text: "What is 15% of 240?", options: [{ text: "30", scores: {}, correct: false }, { text: "36", scores: {}, correct: true }, { text: "40", scores: {}, correct: false }, { text: "24", scores: {}, correct: false }] },
+   419→      { id: "a6", dimension: "L", text: "If CAT = 24, DOG = 26, then FOX = ?", options: [{ text: "42", scores: {}, correct: false }, { text: "45", scores: {}, correct: true }, { text: "48", scores: {}, correct: false }, { text: "50", scores: {}, correct: false }] },
+   420→      { id: "a7", dimension: "V", text: "Choose the antonym of 'VERBOSE':", options: [{ text: "Talkative", scores: {}, correct: false }, { text: "Concise", scores: {}, correct: true }, { text: "Loud", scores: {}, correct: false }, { text: "Wordy", scores: {}, correct: false }] },
+   421→      { id: "a8", dimension: "N", text: "A train travels 360 km in 4 hours. What is its speed in km/h?", options: [{ text: "80", scores: {}, correct: false }, { text: "90", scores: {}, correct: true }, { text: "100", scores: {}, correct: false }, { text: "120", scores: {}, correct: false }] },
+   422→      { id: "a9", dimension: "L", text: "Which shape does not belong: Circle, Sphere, Square, Cylinder?", options: [{ text: "Circle", scores: {}, correct: false }, { text: "Sphere", scores: {}, correct: false }, { text: "Square", scores: {}, correct: true }, { text: "Cylinder", scores: {}, correct: false }] },
+   423→      { id: "a10", dimension: "V", text: "Rearrange 'LISTEN' to form another meaningful word:", options: [{ text: "TINSEL", scores: {}, correct: false }, { text: "SILENT", scores: {}, correct: true }, { text: "ENLIST", scores: {}, correct: false }, { text: "Both SILENT and ENLIST", scores: {}, correct: false }] },
+   424→      { id: "a11", dimension: "N", text: "If 3 workers complete a job in 12 days, how many days will 4 workers take?", options: [{ text: "8", scores: {}, correct: false }, { text: "9", scores: {}, correct: true }, { text: "10", scores: {}, correct: false }, { text: "16", scores: {}, correct: false }] },
+   425→      { id: "a12", dimension: "L", text: "Complete the analogy: Book : Author :: Painting : ?", options: [{ text: "Canvas", scores: {}, correct: false }, { text: "Artist", scores: {}, correct: true }, { text: "Brush", scores: {}, correct: false }, { text: "Gallery", scores: {}, correct: false }] },
+   426→      { id: "a13", dimension: "V", text: "Choose the correctly spelled word:", options: [{ text: "Accomodation", scores: {}, correct: false }, { text: "Accommodation", scores: {}, correct: true }, { text: "Acommodation", scores: {}, correct: false }, { text: "Acomodation", scores: {}, correct: false }] },
+   427→      { id: "a14", dimension: "N", text: "The average of 5 numbers is 18. If one number is removed, the average becomes 16. What is the removed number?", options: [{ text: "22", scores: {}, correct: false }, { text: "24", scores: {}, correct: true }, { text: "26", scores: {}, correct: false }, { text: "20", scores: {}, correct: false }] },
+   428→      { id: "a15", dimension: "L", text: "If all Bloops are Razzies and some Razzies are Lazzies, then:", options: [{ text: "All Bloops are Lazzies", scores: {}, correct: false }, { text: "Some Bloops may be Lazzies", scores: {}, correct: true }, { text: "No Bloops are Lazzies", scores: {}, correct: false }, { text: "All Razzies are Bloops", scores: {}, correct: false }] },
+   429→    ]),
+   430→  }
+   431→
+   432→  // Test 4: Career Direction Test
+   433→  const directionTest = {
+   434→    name: "Career Direction Compass",
+   435→    description: "A holistic assessment combining your work-style preferences, values, and motivations to recommend a clear career direction. This 16-question test is perfect for students unsure about which field to pursue after 10th or 12th.",
+   436→    category: "Career",
+   437→    price: 349,
+   438→    currency: "INR",
+   439→    duration: 12,
+   440→    totalQuestions: 16,
+   441→    reportIntro: "This assessment blends your preferred work environment, core values, and motivational drivers to suggest broad career directions. Think of it as a compass—it points you toward fields worth exploring, which you can refine with the Interest and Aptitude assessments.",
+   442→    scoringLogic: JSON.stringify({
+   443→      type: "dimensional",
+   444→      dimensions: ["TECH", "BIZ", "CARE", "CREATE", "STUDY"],
+   445→      labels: {
+   446→        TECH: "Technology & Engineering — Building systems, solving technical problems",
+   447→        BIZ: "Business & Commerce — Leading, managing, and driving enterprise",
+   448→        CARE: "People & Care — Helping, healing, and supporting others",
+   449→        CREATE: "Creative & Design — Expressing ideas through art and innovation",
+   450→        STUDY: "Research & Academia — Discovering knowledge and teaching",
+   451→      },
+   452→      careers: {
+   453→        TECH: ["Software Engineer", "Mechanical Engineer", "Data Scientist", "Architect", "Electronics Engineer"],
+   454→        BIZ: ["Business Manager", "Chartered Accountant", "Marketing Professional", "Entrepreneur", "Investment Banker"],
+   455→        CARE: ["Doctor", "Nurse", "Teacher", "Counselor", "Physiotherapist"],
+   456→        CREATE: ["Graphic Designer", "UX/UI Designer", "Filmmaker", "Content Creator", "Architect"],
+   457→        STUDY: ["Research Scientist", "Professor", "Data Researcher", "Lab Analyst", "Policy Researcher"],
+   458→      },
+   459→    }),
+   460→    questions: JSON.stringify([
+   461→      { id: "d1", text: "I enjoy taking things apart to understand how they work.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+   462→      { id: "d2", text: "I'm interested in starting or running a business.", options: [{ text: "Not me", scores: { BIZ: 0 } }, { text: "A little", scores: { BIZ: 1 } }, { text: "Somewhat", scores: { BIZ: 2 } }, { text: "Very much", scores: { BIZ: 3 } }] },
+   463→      { id: "d3", text: "I feel fulfilled when I help people in need.", options: [{ text: "Not me", scores: { CARE: 0 } }, { text: "A little", scores: { CARE: 1 } }, { text: "Somewhat", scores: { CARE: 2 } }, { text: "Very much", scores: { CARE: 3 } }] },
+   464→      { id: "d4", text: "I love expressing ideas through art, music, or writing.", options: [{ text: "Not me", scores: { CREATE: 0 } }, { text: "A little", scores: { CREATE: 1 } }, { text: "Somewhat", scores: { CREATE: 2 } }, { text: "Very much", scores: { CREATE: 3 } }] },
+   465→      { id: "d5", text: "I'm curious to research and discover new knowledge.", options: [{ text: "Not me", scores: { STUDY: 0 } }, { text: "A little", scores: { STUDY: 1 } }, { text: "Somewhat", scores: { STUDY: 2 } }, { text: "Very much", scores: { STUDY: 3 } }] },
+   466→      { id: "d6", text: "Coding or working with computers excites me.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+   467→      { id: "d7", text: "I'm good with numbers, money, and analysis.", options: [{ text: "Not me", scores: { BIZ: 0 } }, { text: "A little", scores: { BIZ: 1 } }, { text: "Somewhat", scores: { BIZ: 2 } }, { text: "Very much", scores: { BIZ: 3 } }] },
+   468→      { id: "d8", text: "Teaching or mentoring others energizes me.", options: [{ text: "Not me", scores: { CARE: 0 } }, { text: "A little", scores: { CARE: 1 } }, { text: "Somewhat", scores: { CARE: 2 } }, { text: "Very much", scores: { CARE: 3 } }] },
+   469→      { id: "d9", text: "I notice aesthetics—colors, layouts, and design.", options: [{ text: "Not me", scores: { CREATE: 0 } }, { text: "A little", scores: { CREATE: 1 } }, { text: "Somewhat", scores: { CREATE: 2 } }, { text: "Very much", scores: { CREATE: 3 } }] },
+   470→      { id: "d10", text: "Reading academic books and papers appeals to me.", options: [{ text: "Not me", scores: { STUDY: 0 } }, { text: "A little", scores: { STUDY: 1 } }, { text: "Somewhat", scores: { STUDY: 2 } }, { text: "Very much", scores: { STUDY: 3 } }] },
+   471→      { id: "d11", text: "I like building or fixing physical things.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+   472→      { id: "d12", text: "I enjoy negotiating and persuading people.", options: [{ text: "Not me", scores: { BIZ: 0 } }, { text: "A little", scores: { BIZ: 1 } }, { text: "Somewhat", scores: { BIZ: 2 } }, { text: "Very much", scores: { BIZ: 3 } }] },
+   473→      { id: "d13", text: "Healthcare and wellbeing topics interest me.", options: [{ text: "Not me", scores: { CARE: 0 } }, { text: "A little", scores: { CARE: 1 } }, { text: "Somewhat", scores: { CARE: 2 } }, { text: "Very much", scores: { CARE: 3 } }] },
+   474→      { id: "d14", text: "I'd enjoy a career in media, film, or content.", options: [{ text: "Not me", scores: { CREATE: 0 } }, { text: "A little", scores: { CREATE: 1 } }, { text: "Somewhat", scores: { CREATE: 2 } }, { text: "Very much", scores: { CREATE: 3 } }] },
+   475→      { id: "d15", text: "I'd like to contribute to science and discovery.", options: [{ text: "Not me", scores: { STUDY: 0 } }, { text: "A little", scores: { STUDY: 1 } }, { text: "Somewhat", scores: { STUDY: 2 } }, { text: "Very much", scores: { STUDY: 3 } }] },
+   476→      { id: "d16", text: "Solving logical puzzles and brainteasers is fun.", options: [{ text: "Not me", scores: { TECH: 0 } }, { text: "A little", scores: { TECH: 1 } }, { text: "Somewhat", scores: { TECH: 2 } }, { text: "Very much", scores: { TECH: 3 } }] },
+   477→    ]),
+   478→  }
+   479→
+   480→  for (const t of [interestTest, personalityTest, aptitudeTest, directionTest]) {
+   481→    const existing = await db.psychometricTest.findFirst({ where: { name: t.name } })
+   482→    if (!existing) {
+   483→      await db.psychometricTest.create({ data: t as any })
+   484→    }
+   485→  }
+   486→  console.log("Psychometric tests created: 4")
+   487→}
+   488→
+   489→main()
+   490→  .catch((e) => {
+   491→    console.error(e)
+   492→    process.exit(1)
+   493→  })
+   494→  .finally(async () => {
+
+[showing lines 275-494 of 497; use offset=495 with limit to continue reading]

@@ -1,0 +1,216 @@
+// Prisma schema for Study Abroad & Career Guidance Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  password     String
+  role         String   @default("STUDENT") // STUDENT | ADMIN
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile        StudentProfile?
+  savedItems     SavedItem[]
+  testPurchases  TestPurchase[]
+  testAttempts   TestAttempt[]
+}
+
+model StudentProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  educationLevel     String?  // 10th, 12th, UG, PG, Other
+  currentQualification String?
+  fieldOfInterest    String?
+  preferredCountries String?  // comma separated
+  budgetRange        String?
+  careerGoals        String?
+  testScores         String?  // JSON: {ielts, toefl, gre, gmat, ...}
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Country {
+  id                String   @id @default(cuid())
+  name              String
+  code              String   @unique
+  flagEmoji         String?
+  region            String?  // Asia, Europe, North America, etc.
+  capital           String?
+  currency          String?
+  language          String?
+  about             String
+  educationSystem   String
+  visaProcess       String
+  postStudyWork     String
+  costOfLiving      String
+  tuitionRange      String
+  admissionCycle    String
+  documentsRequired String   // JSON array
+  popularCourses    String   // JSON array
+  intakeMonths      String?  // JSON array
+  workWhileStudy    String?
+  imageUrl          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  universities      University[]
+  courses           Course[]
+  scholarships      Scholarship[]
+}
+
+model Course {
+  id              String   @id @default(cuid())
+  title           String
+  level           String   // UG, PG, DIPLOMA, DOCTORAL, PROFESSIONAL
+  field           String?  // Engineering, Medicine, Business, etc.
+  description     String
+  duration        String?
+  mode            String?  // Full-time, Part-time, Online
+  countryId       String?
+  careerProspects String?  // JSON array
+  eligibility     String?
+  avgFees         String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  country         Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+}
+
+model University {
+  id                  String   @id @default(cuid())
+  name                String
+  countryId           String?
+  city                String?
+  website             String?
+  logoUrl             String?
+  imageUrl            String?
+  qsRanking           Int?
+  ranking             String?  // display ranking text
+  about               String
+  establishedYear     Int?
+  type                String?  // Public, Private
+  tuitionFeeRange     String?
+  admissionRequirements String?
+  popularCourses      String?  // JSON array
+  acceptanceRate      String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  country             Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+}
+
+model Exam {
+  id                String   @id @default(cuid())
+  name              String
+  category          String   // Engineering, Medical, Management, Language, etc.
+  conductingBody    String?
+  description       String
+  eligibility       String
+  examPattern       String
+  syllabus          String?
+  applicationProcess String
+  frequency         String?  // Twice a year, etc.
+  officialWebsite   String?
+  importantDates    String?  // JSON array
+  preparationTips   String?
+  avgDifficulty     String?  // Easy, Moderate, Hard
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model Scholarship {
+  id            String   @id @default(cuid())
+  name          String
+  provider      String?
+  countryId     String?
+  amount        String?
+  eligibility   String
+  deadline      String?
+  description   String
+  type          String?  // Government, University, Private
+  level         String?  // UG, PG, All
+  officialLink  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  country       Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+}
+
+model PsychometricTest {
+  id            String   @id @default(cuid())
+  name          String
+  description   String
+  category      String   // Interest, Personality, Aptitude, Career
+  price         Float
+  currency      String   @default("INR")
+  duration      Int      // minutes
+  totalQuestions Int
+  questions     String   // JSON array of {id, text, options:[{text, scores:{}}]}
+  scoringLogic  String   // JSON describing scoring
+  reportIntro   String?
+  isPublished   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  purchases     TestPurchase[]
+  attempts      TestAttempt[]
+}
+
+model TestPurchase {
+  id            String   @id @default(cuid())
+  userId        String
+  testId        String
+  amount        Float
+  currency      String   @default("INR")
+  paymentStatus String   @default("PAID") // PAID, PENDING, FAILED
+  transactionId String?
+  purchasedAt   DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test          PsychometricTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  attempt       TestAttempt?
+}
+
+model TestAttempt {
+  id            String   @id @default(cuid())
+  userId        String
+  testId        String
+  purchaseId    String?  @unique
+  answers       String   // JSON {questionId: optionIndex}
+  score         Float?
+  results       String?  // JSON {dimensions:{}, topCareers:[], summary}
+  status        String   @default("COMPLETED") // IN_PROGRESS, COMPLETED
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test          PsychometricTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  purchase      TestPurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+}
+
+model SavedItem {
+  id        String   @id @default(cuid())
+  userId    String
+  itemType  String   // COURSE, UNIVERSITY
+  itemId    String
+  title     String
+  subtitle  String?
+  meta      String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemType, itemId])
+}
