@@ -7,6 +7,7 @@ import { eduArtsCourses, specialisedUniversities } from "./data/edu-arts-courses
 import { comprehensiveCourses } from "./data/comprehensive-courses"
 import { countryGuidance } from "./data/country-guidance"
 import { careersData } from "./data/careers-data"
+import { scholarshipsData } from "./data/scholarships-data"
 
 async function main() {
   console.log("Seeding database...")
@@ -490,26 +491,42 @@ async function main() {
   console.log("Exams created:", examsData.length)
 
   // ---------- Scholarships ----------
-  const scholarshipsData = [
-    { name: "Fulbright-Nehru Master's Fellowships", provider: "USIEF", countryId: usCountry?.id, amount: "Full tuition + living stipend + travel", eligibility: "Indian citizens with bachelor's; 3+ years experience; admission to US master's program; 50% minimum.", deadline: "May (annual)", description: "Prestigious fellowship for outstanding Indians to pursue master's degrees at US institutions.", type: "Government", level: "PG", officialLink: "https://www.usief.org.in" },
-    { name: "Chevening Scholarships", provider: "UK Government (FCDO)", countryId: gbCountry?.id, amount: "Full tuition + living allowance + travel", eligibility: "Citizens of eligible countries; 2+ years work experience; leadership potential; admission to UK master's.", deadline: "November (annual)", description: "The UK government's global scholarship program funding one-year master's degrees at any UK university.", type: "Government", level: "PG", officialLink: "https://www.chevening.org" },
-    { name: "Vanier Canada Graduate Scholarships", provider: "Government of Canada", countryId: caCountry?.id, amount: "CAD 50,000/year for 3 years", eligibility: "Doctoral applicants; demonstrated leadership; high scholarly achievement; nominated by Canadian institution.", deadline: "November (annual)", description: "Attracts world-class doctoral students to Canadian institutions with substantial funding.", type: "Government", level: "DOCTORAL", officialLink: "https://vanier.gc.ca" },
-    { name: "DAAD Scholarship", provider: "Deutscher Akademischer Austauschdienst", countryId: deCountry?.id, amount: "EUR 861-1,200/month + tuition + travel", eligibility: "Bachelor's degree; 2+ years experience; admission to German university; English/German proficiency.", deadline: "Varies by program (Oct-Jan)", description: "Germany's leading scholarship for international students pursuing postgraduate degrees in Germany.", type: "Government", level: "PG", officialLink: "https://www.daad.de" },
-    { name: "Australia Awards Scholarships", provider: "Australian Government", countryId: auCountry?.id, amount: "Full tuition + living + travel + health", eligibility: "Citizens of eligible countries; admission to participating Australian university; return to home country post-study.", deadline: "April (annual)", description: "Long-term awards for study at Australian universities, building skills and knowledge for development.", type: "Government", level: "All", officialLink: "https://www.australiaawards.gov.au" },
-    { name: "Commonwealth Scholarships", provider: "UK Government", countryId: gbCountry?.id, amount: "Full tuition + living allowance + travel", eligibility: "Citizens of Commonwealth countries; bachelor's with upper second class; admission to UK master's/PhD.", deadline: "October (annual)", description: "Scholarships for students from Commonwealth countries to pursue master's and doctoral study in the UK.", type: "Government", level: "All", officialLink: "https://cscuk.fcdo.gov.uk" },
-    { name: "Stanford Knight-Hennessy Scholars", provider: "Stanford University", countryId: usCountry?.id, amount: "Full funding for graduate study + living stipend", eligibility: "Any nationality; bachelor's within 7 years; admission to Stanford graduate program; leadership qualities.", deadline: "October (annual)", description: "A premier scholarship program developing a community of scholars to solve global challenges at Stanford.", type: "University", level: "All", officialLink: "https://knight-hennessy.stanford.edu" },
-    { name: "Rhodes Scholarship", provider: "University of Oxford", countryId: gbCountry?.id, amount: "Full Oxford tuition + stipend + travel", eligibility: "Outstanding young leaders worldwide; age 18-24; admission to Oxford; exceptional academic record.", deadline: "October (annual)", description: "The world's oldest and most prestigious international scholarship, funding study at the University of Oxford.", type: "University", level: "All", officialLink: "https://www.rhodeshouse.ox.ac.uk" },
-    { name: "Central Sector Scheme of Scholarships", provider: "Government of India", countryId: inCountry?.id, amount: "INR 12,000/year (UG), INR 20,000/year (PG)", eligibility: "Indian students; 80+ percentile in 12th; family income < INR 8 lakhs; not receiving other scholarships.", deadline: "September (annual)", description: "National scholarship for meritorious students from lower income groups pursuing higher education in India.", type: "Government", level: "All", officialLink: "https://scholarships.gov.in" },
-    { name: "Inlaks Shivdasani Foundation Scholarships", provider: "Inlaks Shivdasani Foundation", countryId: usCountry?.id, amount: "Up to USD 100,000", eligibility: "Indian citizens; below 30; admission to top US/UK/Europe institution; exceptional talent.", deadline: "March (annual)", description: "Scholarships for exceptional Indian students to study at top institutions in North America or Europe.", type: "Private", level: "All", officialLink: "https://www.inlaksfoundation.org" },
-  ]
+  // Comprehensive scholarships library: 150 real-world awards covering all 25
+  // countries (6 per country). Country is referenced by ISO-style code and
+  // resolved to countryId here via db.country.findUnique({ where: { code } }).
+  // Seeding is idempotent: existing scholarships (matched by name) are skipped.
+  const countryCache = new Map<string, { id: string } | null>()
+  const resolveCountryId = async (code: string): Promise<string | undefined> => {
+    if (!countryCache.has(code)) {
+      countryCache.set(code, await db.country.findUnique({ where: { code } }))
+    }
+    return countryCache.get(code)?.id
+  }
 
+  let scholarshipsCreated = 0
   for (const s of scholarshipsData) {
     const existing = await db.scholarship.findFirst({ where: { name: s.name } })
-    if (!existing) {
-      await db.scholarship.create({ data: s })
-    }
+    if (existing) continue
+    const countryId = await resolveCountryId(s.countryCode)
+    await db.scholarship.create({
+      data: {
+        name: s.name,
+        provider: s.provider,
+        countryId,
+        amount: s.amount,
+        eligibility: s.eligibility,
+        deadline: s.deadline,
+        description: s.description,
+        type: s.type,
+        level: s.level,
+        officialLink: s.officialLink,
+      },
+    })
+    scholarshipsCreated++
   }
-  console.log("Scholarships created:", scholarshipsData.length)
+  console.log(
+    `Scholarships created: ${scholarshipsCreated} new (of ${scholarshipsData.length} total in data file)`
+  )
 
   // ---------- Psychometric Tests ----------
   await createPsychometricTests()
