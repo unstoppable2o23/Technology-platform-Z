@@ -285,18 +285,41 @@ export function AbroadView() {
               <motion.div variants={fadeUp}>
                 <Card className="rounded-2xl p-2 sm:p-3">
                   <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-transparent p-1">
-                      <TabsTrigger value="overview">Overview</TabsTrigger>
-                      <TabsTrigger value="education">Education</TabsTrigger>
-                      <TabsTrigger value="visa">Visa</TabsTrigger>
-                      <TabsTrigger value="work">Work</TabsTrigger>
-                      <TabsTrigger value="costs">Costs</TabsTrigger>
-                      <TabsTrigger value="apply">Apply</TabsTrigger>
-                      <TabsTrigger value="docs">Documents</TabsTrigger>
-                      <TabsTrigger value="why">Why {detail.name}</TabsTrigger>
-                      <TabsTrigger value="pr">PR Benefits</TabsTrigger>
-                      <TabsTrigger value="demand">In-Demand Jobs</TabsTrigger>
-                      <TabsTrigger value="pathways">PR Pathways</TabsTrigger>
+                    <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1.5 bg-transparent p-1">
+                      <TabsTrigger value="overview" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <Info className="h-3.5 w-3.5" /> Overview
+                      </TabsTrigger>
+                      <TabsTrigger value="education" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <GraduationCap className="h-3.5 w-3.5" /> Education
+                      </TabsTrigger>
+                      <TabsTrigger value="visa" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <FileCheck className="h-3.5 w-3.5" /> Visa
+                      </TabsTrigger>
+                      <TabsTrigger value="work" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <Briefcase className="h-3.5 w-3.5" /> Work
+                      </TabsTrigger>
+                      <TabsTrigger value="costs" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <Wallet className="h-3.5 w-3.5" /> Costs
+                      </TabsTrigger>
+                      <TabsTrigger value="apply" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <CalendarClock className="h-3.5 w-3.5" /> Apply
+                      </TabsTrigger>
+                      <TabsTrigger value="docs" className="gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm">
+                        <FileCheck className="h-3.5 w-3.5" /> Documents
+                      </TabsTrigger>
+                      {/* Immigration & PR tabs — distinct accent colors */}
+                      <TabsTrigger value="why" className="gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/5 px-3.5 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-300 data-[state=active]:bg-gradient-to-r data-[state=active]:from-amber-500 data-[state=active]:to-orange-500 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:border-transparent">
+                        <TrendingUp className="h-3.5 w-3.5" /> Why {detail.name}
+                      </TabsTrigger>
+                      <TabsTrigger value="pr" className="gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-1.5 text-sm font-medium text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300 data-[state=active]:bg-gradient-to-r data-[state=active]:from-emerald-500 data-[state=active]:to-teal-500 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:border-transparent">
+                        <Award className="h-3.5 w-3.5" /> PR Benefits
+                      </TabsTrigger>
+                      <TabsTrigger value="demand" className="gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/5 px-3.5 py-1.5 text-sm font-medium text-sky-700 hover:bg-sky-500/10 dark:text-sky-300 data-[state=active]:bg-gradient-to-r data-[state=active]:from-sky-500 data-[state=active]:to-blue-500 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:border-transparent">
+                        <Users className="h-3.5 w-3.5" /> In-Demand Jobs
+                      </TabsTrigger>
+                      <TabsTrigger value="pathways" className="gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/5 px-3.5 py-1.5 text-sm font-medium text-violet-700 hover:bg-violet-500/10 dark:text-violet-300 data-[state=active]:bg-gradient-to-r data-[state=active]:from-violet-500 data-[state=active]:to-purple-500 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:border-transparent">
+                        <Rocket className="h-3.5 w-3.5" /> PR Pathways
+                      </TabsTrigger>
                     </TabsList>
 
                     <div className="mt-4 px-1 pb-2">

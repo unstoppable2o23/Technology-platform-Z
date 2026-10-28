@@ -614,3 +614,31 @@ Stage Summary:
 - All country guidance data now reflects 2025-2026 immigration targets, economic outlook, and policy changes.
 - Key updates: Canada's reduced PR targets (395K for 2025), Australia's reduced migration program (140K for 2025-26), Germany's new 5-year citizenship law, UK's £38,700 salary threshold, US policy shift note.
 - Disclaimers updated to reference 2025-2026 sources.
+
+---
+Task ID: 18 (Redesign country detail tabs)
+Agent: Main (orchestrator)
+Task: Make the 11 country-detail tab buttons look good and interesting
+
+Work Log:
+- Redesigned all 11 tabs in abroad-view.tsx from plain text buttons to icon-enhanced pill buttons with color accents:
+  • General tabs (Overview, Education, Visa, Work, Costs, Apply, Documents): pill-shaped (rounded-full), each with a relevant lucide icon (Info, GraduationCap, FileCheck, Briefcase, Wallet, CalendarClock, FileCheck). Active state = solid primary (emerald) background with white text + shadow.
+  • Immigration & PR tabs — distinct accent colors to set them apart:
+    - "Why {Country}" — amber/orange tinted border + bg, TrendingUp icon; active = amber→orange gradient.
+    - "PR Benefits" — emerald/teal tinted border + bg, Award icon; active = emerald→teal gradient.
+    - "In-Demand Jobs" — sky/blue tinted border + bg, Users icon; active = sky→blue gradient.
+    - "PR Pathways" — violet/purple tinted border + bg, Rocket icon; active = violet→purple gradient.
+  • All tabs: rounded-full, gap-1.5, px-3.5 py-1.5, text-sm font-medium, hover states, shadow-md on active, border-transparent on active.
+- Lint: 0 errors, 0 warnings.
+- Agent Browser + VLM verification (all passed):
+  * All 11 tabs have icons next to text ✓
+  * All tabs are pill-shaped (rounded full) ✓
+  * First 7 tabs use primary (emerald) active state ✓
+  * Last 4 tabs have distinct accent colors (amber, emerald, sky, violet) ✓
+  * Active "PR Benefits" tab shows vibrant emerald→teal gradient with white text ✓
+  * VLM: "highly polished and modern", "clean, organized, and engaging" ✓
+
+Stage Summary:
+- Country detail tabs redesigned from plain text to icon-enhanced, color-coded pill buttons.
+- General tabs use the primary emerald color; the 4 immigration/PR tabs use distinct accent colors (amber, emerald, sky, violet) with gradient active states.
+- Modern, polished, visually interesting — verified by VLM.
