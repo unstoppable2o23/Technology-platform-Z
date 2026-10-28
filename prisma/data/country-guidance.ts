@@ -1,0 +1,781 @@
+// Immigration & PR guidance data for EduCompass countries.
+// All data is general, researched guidance based on publicly available
+// immigration information as of 2024-2025. Rules change frequently — students
+// must verify with official government sources (IRCC, USCIS, UKVI, DAAD,
+// Make it in Germany, Skillselect, etc.) before making decisions.
+
+export interface WhyCountry {
+  jobOpportunities: string
+  immigrantSeats: string
+  recessionInfo: string
+  yearsToCitizenship: string
+}
+
+export interface InDemandOccupations {
+  count: number
+  occupations: string[]
+}
+
+export interface CountryGuidance {
+  code: string
+  whyCountry: WhyCountry
+  prBenefits: string[]
+  inDemandOccupations: InDemandOccupations
+  prPathways: string
+}
+
+export const countryGuidance: CountryGuidance[] = [
+  {
+    code: "CA",
+    whyCountry: {
+      jobOpportunities: "Strong job market in IT, healthcare, engineering, trades, and natural resources. Unemployment ~5-6%. Major hubs: Toronto (finance, tech), Vancouver (tech, film), Montreal (aerospace, AI), Calgary (energy). Post-Graduation Work Permit (PGWP) lets graduates work for up to 3 years.",
+      immigrantSeats: "Canada targets ~485,000 permanent residents in 2024 and ~500,000 in 2025 (Immigration Levels Plan). Express Entry draws invite thousands monthly; PNP adds provincial routes. Study-permit allocations include a cap (~360,000 in 2024) with Provincial Attestation Letters.",
+      recessionInfo: "Canada experienced a mild technical recession risk in 2023-2024 but avoided a deep downturn; GDP growth ~1%. No prolonged recession forecast; BoC rate cuts underway. Historical recessions (2008, 2020) lasted ~6-9 months.",
+      yearsToCitizenship: "3 years of physical presence out of 5 years as a PR (1,095 days within the 5 years before applying). Must file taxes and meet language requirements.",
+    },
+    prBenefits: [
+      "Earn ~4-6x a typical Indian salary — median household income ~CAD 75,000-90,000/year (~₹46-55 LPA).",
+      "Universal healthcare (medically necessary services free via provincial Medicare).",
+      "Sponsor spouse, dependent children, parents, and grandparents for PR.",
+      "Canada Pension Plan (CPP) + Old Age Security (OAS) + Guaranteed Income Supplement (GIS) retirement pensions.",
+      "Free public K-12 education for children; subsidised post-secondary.",
+      "Path to Canadian citizenship and passport (one of the strongest globally).",
+      "Employment insurance (EI), maternity/parental benefits, child benefits (CCB).",
+    ],
+    inDemandOccupations: {
+      count: 28,
+      occupations: [
+        "Software Engineers & Designers", "Data Scientists", "Cybersecurity Specialists",
+        "Registered Nurses", "Physicians & Family Doctors", "Pharmacists",
+        "Electrical & Mechanical Engineers", "Civil Engineers", "Welders & Machinists",
+        "Truck Drivers", "Accountants & Auditors", "Financial Analysts",
+        "Early Childhood Educators", "Software Developers", "Web Designers",
+        "Agricultural Workers", "Construction Managers", "Electricians",
+        "Plumbers", "Carpenters", "Heavy Equipment Operators",
+        "Veterinarians", "Physiotherapists", "Occupational Therapists",
+        "Social Workers", "HR Professionals", "Marketing Specialists", "Supply Chain Managers",
+      ],
+    },
+    prPathways: "Express Entry (FSW, FST, CEC — points on CRS), Provincial Nominee Programs (PNP — each province has streams for graduates, skilled workers, entrepreneurs), Quebec Skilled Worker (CSQ), Atlantic Immigration Program (AIP), Rural and Northern Immigration Pilot, Family Sponsorship, Canadian Experience Class (after 1 year skilled work on PGWP).",
+  },
+  {
+    code: "AU",
+    whyCountry: {
+      jobOpportunities: "Strong demand in healthcare, IT, engineering, trades, education, and agriculture. Unemployment ~4%. Key hubs: Sydney, Melbourne, Brisbane, Perth, Adelaide. Temporary Graduate Visa (485) allows 2-4 years work after study.",
+      immigrantSeats: "Australia's permanent migration program caps at ~190,000 places/year (2024-25): ~71% skilled, ~29% family. State/territory nomination adds ~30,000 places. Employer-sponsored and Global Talent visas add more.",
+      recessionInfo: "Australia avoided recession in 2023-2024 (GDP growth ~1.5%); RBA held rates. Last recession was 2020 (COVID, ~6 months). Historically resilient due to commodity exports and immigration.",
+      yearsToCitizenship: "4 years of lawful residence (incl. 1 year as PR), with no more than 12 months absence in 4 years. Must pass citizenship test and meet character requirements.",
+    },
+    prBenefits: [
+      "Earn ~4-6x a typical Indian salary — median full-time wage ~AUD 88,000-95,000/year (~₹48-52 LPA).",
+      "Medicare — universal public hospital + subsidised doctor visits and PBS medicines.",
+      "Sponsor spouse, de facto partner, children, parents, and relatives for PR.",
+      "Age Pension (means-tested, ~AUD 28,000/year) + superannuation (employer pays 11.5% into your fund).",
+      "Free public education for children; HECS/HELP for university.",
+      "Path to Australian citizenship and passport (top-10 globally for travel freedom).",
+      "Paid parental leave, unemployment benefits (JobSeeker), disability support.",
+    ],
+    inDemandOccupations: {
+      count: 25,
+      occupations: [
+        "Registered Nurses", "Software & Applications Programmers", "Civil Engineers",
+        "Mechanical Engineers", "Electrical Engineers", "Medical Practitioners",
+        "Secondary School Teachers", "Early Childhood Teachers", "Aged & Disability Carers",
+        "Accountants", "Auditors", "Marketing Specialists",
+        "Carpenters & Joiners", "Electricians", "Plumbers",
+        "Chefs", "Motor Mechanics", "Metal Fitters",
+        "Welders", "ICT Business Analysts", "Cybersecurity Specialists",
+        "Construction Managers", "Mining Engineers", "Social Workers", "Physiotherapists",
+      ],
+    },
+    prPathways: "Skilled Independent Visa (189 — points), Skilled Nominated (190 — state nomination), Skilled Work Regional (491 — regional, pathway to 191), Employer Nomination Scheme (186), Global Talent Visa (858 — for highly paid/excellence), Graduate Work Stream (485 → then skilled PR), Family/Partner visas, Business Innovation & Investment Program.",
+  },
+  {
+    code: "GB",
+    whyCountry: {
+      jobOpportunities: "Major economy in finance, tech, creative, healthcare, engineering. Unemployment ~4%. London is Europe's top financial hub; Manchester, Edinburgh, Birmingham strong for tech and services. Graduate Route (2 years, 3 for PhD) lets graduates work post-study.",
+      immigrantSeats: "UK net migration ~685,000 (2023). Skilled Worker visa has no annual cap (employer-sponsored). Health & Care Visa fast-tracks healthcare workers. ~250,000+ study visas issued annually; Graduate Route adds ~100,000.",
+      recessionInfo: "UK entered a shallow recession in late 2023 (2 quarters of contraction), recovered mildly in 2024. Growth forecast ~0.5-1%. Historically recessions last 4-8 quarters; 2008 was the deepest (~5 quarters).",
+      yearsToCitizenship: "5 years as a lawful resident (ILR after 5 years on most routes), then 1 year as a settled person before citizenship = ~6 years total. Some routes (spouse, Tier 1) faster.",
+    },
+    prBenefits: [
+      "Earn ~5-8x a typical Indian salary — median full-time wage ~£35,000-42,000/year (~₹37-44 LPA).",
+      "NHS — free at point of use (hospital, GP, emergencies); small prescription charge in England.",
+      "Sponsor spouse, partner, children, and parents (adult dependent relative) for visas/ILR.",
+      "State Pension (contributory, ~£11,500/year at 67) + workplace auto-enrolment pension.",
+      "Free public education for children; student finance for undergraduates.",
+      "Path to British citizenship and passport (top-5 globally for travel freedom).",
+      "Universal Credit, Statutory Sick Pay, maternity pay, child benefit.",
+    ],
+    inDemandOccupations: {
+      count: 30,
+      occupations: [
+        "Software Developers", "Cybersecurity Analysts", "Data Scientists & Engineers",
+        "Registered Nurses", "Medical Practitioners", "Care Workers & Home Carers",
+        "Civil & Structural Engineers", "Mechanical Engineers", "Electrical Engineers",
+        "Primary & Secondary Teachers", "Early Years Educators", "Social Workers",
+        "Accountants", "Financial Analysts", "Actuaries",
+        "Chefs", "Hospitality Managers", "HGV Drivers",
+        "Electricians", "Plumbers", "Carpenters",
+        "Welders", "Mechanics", "Lab Technicians",
+        "Pharmacists", "Physiotherapists", "Vets", "Architects",
+        "Marketing & Sales Directors", "IT Business Analysts",
+      ],
+    },
+    prPathways: "Skilled Worker Visa (employer-sponsored, leads to ILR in 5 years), Health & Care Visa, Global Talent Visa (for leaders in digital, arts, academia), Scale-up Visa, Innovator Founder Visa, Graduate Route (2 years post-study work → switch to Skilled Worker), Family/Partner visas, Indefinite Leave to Remain (ILR) after 5 years → British citizenship after 6.",
+  },
+  {
+    code: "US",
+    whyCountry: {
+      jobOpportunities: "World's largest economy; strong in tech, finance, healthcare, engineering, media. Unemployment ~4%. Hubs: SF Bay Area (tech), NYC (finance), Boston (biotech), Seattle (tech), Austin, LA. OPT (12 months, 36 for STEM) lets graduates work post-study.",
+      immigrantSeats: "US issues ~1,000,000 green cards/year (employment ~140,000, family ~480,000, diversity ~55,000, refugee/asylum). H-1B cap 65,000 + 20,000 master's exemption. ~1,000,000 F-1 students; OPT widely used.",
+      recessionInfo: "US avoided recession in 2023-2024 (GDP growth ~2.5%); Fed held/cut rates. Last recession was 2020 (COVID, 2 months — shortest on record). 2008 recession lasted ~18 months. Mild recession risk in 2025.",
+      yearsToCitizenship: "5 years as a Lawful Permanent Resident (green card) — or 3 years if married to a US citizen. Must meet continuous residence and physical presence tests.",
+    },
+    prBenefits: [
+      "Earn ~8-12x a typical Indian salary — median full-time wage ~$58,000-65,000/year (~₹48-54 LPA); tech/finance much higher.",
+      "Medicare (65+) + Medicaid (low-income) + ACA marketplace; employer health insurance is the norm.",
+      "Sponsor spouse, unmarried children, parents, and siblings for green cards (wait times vary).",
+      "Social Security retirement (contributory, ~$1,800/month) + Medicare at 65.",
+      "Free public K-12 education; federal student aid (FAFSA) for college.",
+      "Path to US citizenship and passport (top-10 globally for travel freedom).",
+      "Unemployment insurance, disability benefits, SNAP (food assistance) for those eligible.",
+    ],
+    inDemandOccupations: {
+      count: 28,
+      occupations: [
+        "Software Developers", "Data Scientists", "AI/ML Engineers",
+        "Cybersecurity Analysts", "Cloud Architects", "DevOps Engineers",
+        "Registered Nurses", "Physicians & Surgeons", "Medical & Health Services Managers",
+        "Home Health Aides", "Physical Therapists", "Pharmacists",
+        "Civil & Mechanical Engineers", "Electrical Engineers", "Industrial Engineers",
+        "Accountants & Auditors", "Financial Analysts", "Management Analysts",
+        "Market Research Analysts", "Construction Managers", "Electricians",
+        "Welders", "Truck Drivers", "Software QA",
+        "Wind Turbine Technicians", "Solar Photovoltaic Installers", "Statisticians", "Information Security Analysts",
+      ],
+    },
+    prPathways: "Employment-Based Green Cards (EB-1, EB-2, EB-3 — employer-sponsored with PERM, ~140,000/year), EB-5 Investor ($800K-$1M+ investment), Family-sponsored (immediate relatives + preference categories), Diversity Visa Lottery (~55,000/year), H-1B → green card, O-1/EB-1 for extraordinary ability, NIW (National Interest Waiver).",
+  },
+  {
+    code: "DE",
+    whyCountry: {
+      jobOpportunities: "Europe's largest economy; strong in automotive, engineering, manufacturing, IT, renewables, healthcare. Unemployment ~3% (low). Hubs: Munich, Berlin, Frankfurt, Stuttgart, Hamburg. 18-month post-study work permit; new Opportunity Card (Chancenkarte) launched 2024.",
+      immigrantSeats: "Germany's Skilled Immigration Act (2023) eases entry for qualified workers; no hard annual cap. ~400,000 skilled workers needed/year. New points-based Opportunity Card (2024) lets job-seekers enter for 1 year.",
+      recessionInfo: "Germany entered a mild recession in 2023 (GDP -0.3%), stagnant in 2024 (~0%). Energy costs and export weakness are headwinds; recovery expected 2025-2026. 2009 recession was the last deep one (~5 quarters).",
+      yearsToCitizenship: "New 2024 law: 5 years of lawful residence (down from 8) with B1 German and self-support; 3 years for exceptional integration (C1 German). Must pass citizenship test and renounce prior citizenship (with exceptions).",
+    },
+    prBenefits: [
+      "Earn ~5-8x a typical Indian salary — median gross wage ~€45,000-50,000/year (~₹40-45 LPA).",
+      "Statutory health insurance (GKV — covers ~90% of residents; family covered free) or private (PKV).",
+      "Sponsor spouse and minor children for family reunification (must show income + German A1).",
+      "Statutory pension (RV — contributory, ~€1,500/month) + company pensions + Riester/RLV.",
+      "Free public education including university (~€150-350/semester); childcare subsidised.",
+      "Path to German citizenship and EU passport (top-3 globally for travel freedom).",
+      "Unemployment benefits (ALG I/II), parental allowance (Elterngeld), child benefit (Kindergeld €250/child/month).",
+    ],
+    inDemandOccupations: {
+      count: 26,
+      occupations: [
+        "Software Developers & Engineers", "IT Specialists", "Data Scientists",
+        "Mechanical Engineers", "Automotive Engineers", "Electrical Engineers",
+        "Civil Engineers", "Renewable Energy Engineers", "MINT Professionals",
+        "Nurses & Care Workers", "Doctors", "Pharmacists",
+        "Teachers (esp. STEM)", "Early Childhood Educators", "Social Workers",
+        "Accountants", "Tax Advisors", "Logistics Managers",
+        "Skilled Trades (Mechatronics, CNC, Welders)", "Electricians", "Plumbers",
+        "Sales Engineers", "Marketing Specialists", "HR Professionals", "Craftspersons", "Production Managers",
+      ],
+    },
+    prPathways: "EU Blue Card (university degree + €45,300+ salary → PR in 21-27 months), Skilled Worker Visa (with vocational training + B1 German), Opportunity Card (Chancenkarte — job-seeker, 1 year), Student → 18-month post-study job-seeker visa → work → PR (after 2 years of work + B1 German, or 21 months with B1), Family Reunion, Settlement Permit (Niederlassungserlaubnis) → Citizenship (5 years from 2024).",
+  },
+  {
+    code: "IE",
+    whyCountry: {
+      jobOpportunities: "Strong economy (tech/pharma hub); unemployment ~4.5%. Dublin hosts Google, Meta, Apple, Microsoft, Pfizer. Third-Level Graduate Scheme allows 1-2 years work post-study.",
+      immigrantSeats: "Ireland's Critical Skills Employment Permit has no cap; General Employment Permit capped at ~2,000/year. ~100,000+ study permits active; ~35,000 PR applications/year (Stamp 4).",
+      recessionInfo: "Ireland grew ~2% in 2023-2024; avoided recession. Last deep recession was 2008-2013 (property crash, ~5 years of pain). Economy now diversified and resilient.",
+      yearsToCitizenship: "5 years of reckonable residence (including 1 continuous year before applying) → naturalisation. Marriage to Irish citizen: 3 years. Must intend to remain resident.",
+    },
+    prBenefits: [
+      "Earn ~5-7x a typical Indian salary — median wage ~€45,000-55,000/year (~₹40-49 LPA).",
+      "Public health system (HSE — free/subsidised; many use private insurance too).",
+      "Sponsor spouse and dependent children for family reunification (Stamp 3/4).",
+      "State Pension (contributory, ~€14,000/year) + occupational pensions.",
+      "Free primary/secondary education; modest fees for EU students at university.",
+      "Path to Irish citizenship and EU passport (top-5 globally).",
+      "Child benefit, jobseeker's allowance, disability, maternity benefit.",
+    ],
+    inDemandOccupations: {
+      count: 22,
+      occupations: [
+        "Software Developers", "Data Engineers", "Cybersecurity Specialists",
+        "Cloud Architects", "DevOps Engineers", "AI/ML Engineers",
+        "Nurses", "Doctors", "Pharmacists",
+        "Mechanical Engineers", "Electrical Engineers", "Civil Engineers",
+        "Accountants", "Financial Analysts", "Quant Analysts",
+        "Chefs", "Hospitality Managers", "Construction Managers",
+        "Electricians", "Plumbers", "HGV Drivers", "Healthcare Assistants",
+      ],
+    },
+    prPathways: "Critical Skills Employment Permit (2 years → Stamp 4 PR), General Employment Permit (2 years → Stamp 4), Stamp 1G (Third-Level Graduate, 1-2 years → work permit), Long Term Residency (5 years on Stamp 1/4 → Stamp 4 without work permit), Naturalisation (5 years), Investor/Entrepreneur programmes (IIP, limited).",
+  },
+  {
+    code: "NZ",
+    whyCountry: {
+      jobOpportunities: "Strong in agriculture, IT, healthcare, construction, tourism. Unemployment ~4%. Hubs: Auckland, Wellington, Christchurch. Post-Study Work Visa allows 1-3 years work.",
+      immigrantSeats: "New Zealand's immigration plan ~100,000-130,000 residence approvals over 4 years (2024-28); ~38,000 Accredited Employer Work Visas/year; Skilled Migrant Category reopened 2023 with new 6-tier system.",
+      recessionInfo: "NZ entered a mild recession in 2023-2024 (GDP ~0%) due to rate hikes; recovery expected 2025. Last deep recession was 2008-2009 (~5 quarters). Economy resilient, agriculture/immigration-led.",
+      yearsToCitizenship: "5 years of permanent residence (with presence requirements), or 5 years of ordinary residence if granted PR before 2010. Must meet English and character requirements.",
+    },
+    prBenefits: [
+      "Earn ~4-6x a typical Indian salary — median wage ~NZD 65,000-75,000/year (~₹33-38 LPA).",
+      "Public health system (free public hospitals; subsidised GP for enrolled patients; ACC for accidents).",
+      "Sponsor partner and dependent children for residence.",
+      "NZ Superannuation (means-tested age pension ~NZD 28,000/year at 65) + KiwiSaver (employer 3% + member 3%).",
+      "Free public education for children; subsidised ECE.",
+      "Path to NZ citizenship and passport (top-5 globally for travel freedom).",
+      "Working for Families tax credits, paid parental leave, jobseeker support.",
+    ],
+    inDemandOccupations: {
+      count: 24,
+      occupations: [
+        "Registered Nurses", "Doctors", "Aged Care Workers",
+        "Software Developers", "IT Project Managers", "Cybersecurity Specialists",
+        "Civil Engineers", "Mechanical Engineers", "Electrical Engineers",
+        "Construction Managers", "Electricians", "Plumbers",
+        "Carpenters", "Welders", "Dairy Farm Managers",
+        "Secondary Teachers", "Early Childhood Teachers", "Social Workers",
+        "Accountants", "Chefs", "HGV Drivers", "Vets",
+        "Mining Engineers", "Physiotherapists",
+      ],
+    },
+    prPathways: "Skilled Migrant Category (points-based, 6-tier ANZSCO system — Aged/Level 1-3), Accredited Employer Work Visa (AEWV → 2-3 years → Residence), Green List (Tier 1 fast-track to PR, Tier 2 work-to-residence), Care Workforce Work to Residence, Family/Partner Category, Investor/Entrepreneur visas.",
+  },
+  {
+    code: "SG",
+    whyCountry: {
+      jobOpportunities: "Asia's finance/tech hub; unemployment ~2% (very low). Hubs: Marina Bay, One-North. Tuition Grant bond (3 years work) + Employment Pass pathway. Strong in finance, semiconductors, biotech, logistics.",
+      immigrantSeats: "Singapore issues ~30,000-40,000 PR/year and ~20,000-25,000 citizenship/year (controlled). ~1,000,000+ Employment Pass/S Pass holders. No fixed cap; needs-based on economy.",
+      recessionInfo: "Singapore grew ~1-2% in 2023-2024; avoided recession. Trade-dependent; 2020 COVID recession was sharp but brief (~2 quarters). Resilient with strong reserves.",
+      yearsToCitizenship: "PR for 2+ years, then apply for citizenship (typically granted after 5-10 years total residence). National Service for male children of citizens/PRs (2nd-gen).",
+    },
+    prBenefits: [
+      "Earn ~6-10x a typical Indian salary — median wage ~SGD 60,000-75,000/year (~₹37-46 LPA).",
+      "Subsidised public healthcare (MediShield Life + MediSave + MediFund); CPF covers medical savings.",
+      "Sponsor spouse and unmarried children for PR (subject to approval).",
+      "CPF Life (central provident fund — retirement payout from 65) + employer CPF contributions (17% employer + 20% employee up to age 55).",
+      "Subsidised public education for children (PR rates); world-class schools.",
+      "Path to Singapore citizenship and passport (top-1 globally for travel freedom).",
+      "HDB public housing eligibility (PR can buy resale HDB flats).",
+    ],
+    inDemandOccupations: {
+      count: 20,
+      occupations: [
+        "Software Engineers", "Data Scientists", "AI/ML Engineers",
+        "Cybersecurity Specialists", "Cloud Architects", "FinTech Specialists",
+        "Financial Analysts", "Investment Bankers", "Risk Managers",
+        "Biomedical Engineers", "Pharmacists", "Nurses",
+        "Civil Engineers", "Mechanical Engineers", "Semiconductor Engineers",
+        "Supply Chain Managers", "Logistics Managers", "Digital Marketers",
+        "UX/UI Designers", "Healthcare Administrators",
+      ],
+    },
+    prPathways: "Professionals/Technical Personnel & Skilled Workers (PTS scheme — work on EP for 6+ months → PR), Global Investor Programme (GIP — $10M+ investment), Tech.Pass (for tech leaders), Overseas Networks & Expertise Pass (ONE Pass), Family sponsorship (spouse/child of PR/citizen), Student PR (studied in SG 2+ years + pass 1 national exam).",
+  },
+  {
+    code: "AE",
+    whyCountry: {
+      jobOpportunities: "Tax-free salaries; strong in oil/gas, construction, finance, tourism, logistics, tech. Unemployment ~2%. Hubs: Dubai, Abu Dhabi. No post-study work permit per se, but graduates can switch to employment visa.",
+      immigrantSeats: "UAE introduced a 10-year Golden Visa (2021) for skilled talent, investors, and top students. ~9 million expats live in UAE. No traditional PR; Golden Visa is the closest to long-term residency.",
+      recessionInfo: "UAE grew ~3% in 2023-2024; diversified economy avoids oil-price recessions. Last downturn was 2020 (COVID, ~3 quarters). Strong recovery; non-oil GDP growing.",
+      yearsToCitizenship: "UAE citizenship is rarely granted to foreigners (2021 amendment allows naturalisation for select investors, talented individuals, and their families — but discretionary and rare). Most expats remain on residency visas.",
+    },
+    prBenefits: [
+      "Earn ~4-8x a typical Indian salary — median expat wage ~AED 120,000-240,000/year (~₹27-54 LPA), tax-free.",
+      "Mandatory health insurance (employer-provided); world-class private hospitals.",
+      "Sponsor spouse, children, and parents on residence visas (salary thresholds apply).",
+      "No income tax (0% personal income tax); end-of-service gratuity (21 days/year after 1 year).",
+      "Subsidised education for citizen children; expats use private/international schools.",
+      "Golden Visa (10-year residency) for skilled talent, investors, scientists, doctors, and top students.",
+      "100% foreign business ownership in free zones and mainland (post-2021 reforms).",
+    ],
+    inDemandOccupations: {
+      count: 18,
+      occupations: [
+        "Civil & Construction Engineers", "Architects", "Project Managers",
+        "Software Developers", "Cybersecurity Specialists", "AI/ML Engineers",
+        "Financial Analysts", "Accountants", "Auditors",
+        "Doctors", "Nurses", "Pharmacists",
+        "Hospitality Managers", "Chefs", "Marketing Specialists",
+        "Renewable Energy Engineers", "Logistics Managers", "Sales Engineers",
+      ],
+    },
+    prPathways: "Golden Visa (10-year — for skilled professionals with salary >AED 30,000/month, investors, scientists, doctors, top students), Green Visa (5-year — freelancers/skilled self-employed), Standard Employment Residency Visa (2-3 years, employer-sponsored), Property Investor Visa (2-10 years based on property value), Retirement Visa (55+), Free Zone company visas.",
+  },
+  {
+    code: "FR",
+    whyCountry: {
+      jobOpportunities: "Europe's 3rd-largest economy; strong in aerospace, luxury, automotive, IT, energy. Unemployment ~7.5% (higher than neighbours). Hubs: Paris, Lyon, Toulouse, Nice. APS (Autorisation Provisoire de Séjour) gives 1 year post-study to find work.",
+      immigrantSeats: "France issues ~250,000-300,000 first residence permits/year (work, family, study). Talent Passport (Passeport Talent) fast-tracks skilled workers. ~400,000 international students; reforms aim for 500,000 by 2027.",
+      recessionInfo: "France grew ~0.9% in 2023, ~1% in 2024; avoided recession. 2020 COVID recession was brief. 2008-2009 lasted ~4 quarters. Stable, if slow-growing, economy.",
+      yearsToCitizenship: "5 years of continuous residence (with stable income + B1 French) → naturalisation. Reduced to 2 years for master's degree from a French institution. Marriage to French citizen: 4 years (5 if abroad).",
+    },
+    prBenefits: [
+      "Earn ~4-6x a typical Indian salary — median wage ~€35,000-42,000/year (~₹31-37 LPA).",
+      "Universal healthcare (PUMA — free/subsidised; CPAM reimburses 70%, mutuelle tops up).",
+      "Sponsor spouse and children for family reunification (income + 18-month residence).",
+      "State pension (retraite — contributory, ~€1,500/month) + supplementary (Agirc-Arrco).",
+      "Free/subsidised public education (university ~€175-3,770/year for non-EU).",
+      "Path to French citizenship and EU passport (top-5 globally).",
+      "Unemployment benefits (ARE), family allowances (CAF), paid parental leave, 5 weeks paid vacation.",
+    ],
+    inDemandOccupations: {
+      count: 18,
+      occupations: [
+        "Software Developers", "Data Scientists", "Cybersecurity Specialists",
+        "Aerospace Engineers", "Mechanical Engineers", "Renewable Energy Engineers",
+        "Nurses", "Doctors", "Care Workers",
+        "Hospitality & Tourism Managers", "Chefs", "Wine & Food Specialists",
+        "Luxury/Fashion Managers", "Marketing Specialists", "Sales Engineers",
+        "Accountants", "Construction Managers", "Logistics Managers",
+      ],
+    },
+    prPathways: "Talent Passport (Passeport Talent — 4-year residence for skilled/skilled-graduates, leads to 10-year carte de résident), EU Blue Card, APS (1-year post-study job-seeker → switch to work permit), Employee on Assignment (Intra-company), Family Reunification, Visitor (retirees with income), 5-year Carte de Résident → Citizenship (5 years, or 2 with French master's).",
+  },
+  {
+    code: "NL",
+    whyCountry: {
+      jobOpportunities: "Strong economy; high English proficiency. Unemployment ~3.5%. Hubs: Amsterdam (tech/finance), Eindhoven (semiconductors/ASML), Rotterdam (port/logistics). Orientation Year (Zoekjaar) gives 1 year post-study to find work.",
+      immigrantSeats: "Highly Skilled Migrant visa has no cap (employer-sponsored, salary threshold ~€5,000+/month). ~25,000 highly skilled migrants/year. Search Year for graduates. EU Blue Card available.",
+      recessionInfo: "Netherlands had a mild recession in 2023 (-0.5%), recovered ~1% in 2024. 2008-2013 was prolonged (~5 years of weak growth). Now resilient, export-driven.",
+      yearsToCitizenship: "5 years of continuous lawful residence (with income + civic integration exam — A2 Dutch) → naturalisation. Or 3 years if married to/partnered with Dutch citizen. Must renounce original citizenship (EU/NZ exceptions).",
+    },
+    prBenefits: [
+      "Earn ~5-7x a typical Indian salary — median wage ~€40,000-50,000/year (~₹36-45 LPA).",
+      "Universal healthcare (mandatory private insurance ~€140/month, basic package standardised; healthcare allowance for low-income).",
+      "Sponsor spouse/partner and children (income requirement).",
+      "AOW state pension (contributory, ~€1,200/month) + occupational pensions (~90% of workers covered).",
+      "Subsidised childcare, student finance (loan + grant), free primary/secondary education.",
+      "Path to Dutch citizenship and EU passport (top-5 globally).",
+      "Unemployment benefits (WW — up to 24 months), child benefit (kinderbijslag), 4-5 weeks paid vacation.",
+    ],
+    inDemandOccupations: {
+      count: 18,
+      occupations: [
+        "Software Developers", "Data Scientists", "Cybersecurity Specialists",
+        "Semiconductor Engineers", "Mechanical Engineers", "Electrical Engineers",
+        "Nurses", "Care Workers", "Doctors",
+        "Teachers (STEM)", "Logistics Managers", "Supply Chain Analysts",
+        "Accountants", "Financial Analysts", "Tax Advisors",
+        "Agritech Specialists", "Renewable Energy Engineers", "Maritime Engineers",
+      ],
+    },
+    prPathways: "Highly Skilled Migrant (HSM — employer-sponsored, 5-year residence → PR), EU Blue Card, Orientation Year/Zoekjaar (1-year post-study job-seeker → switch to HSM), Startup Visa (with facilitator), Investor Visa (€1.25M+), Family Reunion, Permanent Residence (onbepaalde tijd — 5 years) → Citizenship (5 years).",
+  },
+  {
+    code: "CH",
+    whyCountry: {
+      jobOpportunities: "High salaries; strong in finance, pharma, watches, engineering, tech. Unemployment ~2.5% (very low). Hubs: Zurich, Geneva, Basel, Lausanne. Job-seeker visa (6 months) for graduates of Swiss universities.",
+      immigrantSeats: "Switzerland has strict quotas (~2,500 L permits for non-EU/EFTA + ~4,000 B permits for specialists/year for non-EU). EU/EFTA citizens have free movement. ~25% of population is foreign.",
+      recessionInfo: "Switzerland grew ~1.5% in 2023-2024; very stable, avoided recession. 2009 recession was brief (~3 quarters). Strong currency (CHF) and reserves.",
+      yearsToCitizenship: "10 years of total residence (years 8-18 count double) with a C permit → ordinary naturalisation. Cantonal requirements vary. Marriage to Swiss: 3 years residence + 6 years marriage.",
+    },
+    prBenefits: [
+      "Earn ~8-12x a typical Indian salary — median wage ~CHF 75,000-90,000/year (~₹70-84 LPA), top in Europe.",
+      "Mandatory health insurance (private, ~CHF 400/month; premiums subsidised for low-income).",
+      "Sponsor spouse and children (family reunification — income + housing).",
+      "AHV/AVS state pension (contributory, ~CHF 2,000/month) + BVG occupational pension (2nd pillar) + Pillar 3a private.",
+      "Free compulsory education (9-11 years); university fees low (~CHF 730-1,500/semester).",
+      "Path to Swiss citizenship and passport (top-5 globally for travel freedom).",
+      "Unemployment insurance (70-80% of salary for 1-2 years), family allowances, 4-5 weeks vacation.",
+    ],
+    inDemandOccupations: {
+      count: 16,
+      occupations: [
+        "Software Engineers", "Data Scientists", "Cybersecurity Specialists",
+        "Mechanical Engineers", "Electrical Engineers", "Watchmaking Engineers",
+        "Pharmacologists", "Biotech Researchers", "Doctors",
+        "Nurses", "Care Workers", "Hospitality Managers",
+        "Financial Analysts", "Wealth Managers", "Accountants", "Construction Managers",
+      ],
+    },
+    prPathways: "L Permit (short-term, 1 year), B Permit (1-5 years, residence), C Permit (permanent residence — 5-10 years depending on nationality), Swiss EU/EFTA Agreement (free movement for EU citizens), Family Reunification, Student → Job-seeker (6 months) → Work permit → B → C (10 years) → Citizenship.",
+  },
+  {
+    code: "SE",
+    whyCountry: {
+      jobOpportunities: "Strong in tech, engineering, forestry, automotive, gaming. Unemployment ~8%. Hubs: Stockholm, Gothenburg, Malmö. No post-study work permit as such, but graduates can apply for a work permit.",
+      immigrantSeats: "Sweden issues ~20,000-30,000 work permits/year; no cap but labour-market test. ~100,000+ international students. Fast-track for IT/tech roles.",
+      recessionInfo: "Sweden had a mild recession in 2023 (-0.5%), recovered ~0.5% in 2024. 2008-2009 lasted ~4 quarters. Stable, export-driven economy.",
+      yearsToCitizenship: "5 years of permanent residence (with self-support) → citizenship. Nordic citizens: 2 years. No language test required (2024).",
+    },
+    prBenefits: [
+      "Earn ~5-7x a typical Indian salary — median wage ~SEK 38,000-45,000/month (~₹38-45 LPA).",
+      "Universal healthcare (subsidised; max ~SEK 1,200/year cap for healthcare, SEK 2,400 for medicines).",
+      "Sponsor spouse/partner and children (maintenance requirement).",
+      "Income pension (contributory) + premium pension + guarantee pension (~SEK 10,000/month minimum).",
+      "Free education (including university for EU; non-EU pays tuition), subsidised childcare (max ~SEK 1,500/month).",
+      "Path to Swedish citizenship and EU passport (top-5 globally).",
+      "Generous parental leave (480 days shared, ~80% pay), unemployment insurance, child allowance.",
+    ],
+    inDemandOccupations: {
+      count: 16,
+      occupations: [
+        "Software Developers", "Data Scientists", "Cybersecurity Specialists",
+        "Mechanical Engineers", "Electrical Engineers", "Automotive Engineers",
+        "Nurses", "Doctors", "Teachers (STEM)",
+        "Skilled Trades (Welders, CNC)", "Electricians", "Plumbers",
+        "Game Developers", "Renewable Energy Engineers", "Logistics Managers", "Construction Managers",
+      ],
+    },
+    prPathways: "Work Permit (2 years, renewable → PR after 4 years), EU Blue Card, Student → Job-seeker (6 months) → Work Permit → PR (4 years) → Citizenship (5 years), Family Reunion, Global Talent (self-employed), Fast-track for IT specialists.",
+  },
+  {
+    code: "IT",
+    whyCountry: {
+      jobOpportunities: "Strong in manufacturing, fashion, automotive, tourism, design, food. Unemployment ~7.5% (north lower, south higher). Hubs: Milan, Turin, Rome, Bologna. Permesso di Soggiorno per Motivi di Lavoro after study.",
+      immigrantSeats: "Italy issues ~200,000+ residence permits/year (work, family, study). Decreto Flussi (annual quota) for seasonal/non-seasonal work (~80,000-150,000/year). EU Blue Card available.",
+      recessionInfo: "Italy grew ~0.7% in 2023, ~0.9% in 2024; avoided recession. 2008-2013 was prolonged (~5 years). Now slow but stable growth.",
+      yearsToCitizenship: "10 years of legal residence (with income + B1 Italian) → naturalisation. Reduced to 5 for refugees, 4 for EU citizens, 3 for Italian-descendant foreigners, no wait for spouses (after 2 years marriage + residence).",
+    },
+    prBenefits: [
+      "Earn ~4-5x a typical Indian salary — median wage ~€30,000-36,000/year (~₹27-32 LPA).",
+      "Servizio Sanitario Nazionale (SSN — universal, free at point of use; ~€150/year for foreigners).",
+      "Sponsor spouse and minor children (family reunification — income + housing).",
+      "State pension (INPS — contributory, ~€1,000-1,500/month with 20+ years contributions).",
+      "Free/subsidised education (university ~€156-4,000/year public).",
+      "Path to Italian citizenship and EU passport (top-5 globally).",
+      "Unemployment benefits (NASpI), family allowances, 4 weeks paid vacation, maternity/paternity leave.",
+    ],
+    inDemandOccupations: {
+      count: 16,
+      occupations: [
+        "Software Developers", "Data Scientists", "Cybersecurity Specialists",
+        "Mechanical Engineers", "Automotive Engineers", "Civil Engineers",
+        "Nurses", "Doctors", "Care Workers",
+        "Hospitality Managers", "Chefs", "Tourism Specialists",
+        "Fashion/Design Specialists", "Construction Managers", "Skilled Trades", "Logistics Managers",
+      ],
+    },
+    prPathways: "Work Permit (subordinate work — Decreto Flussi or employer sponsorship), EU Blue Card, Student → Permesso per Lavoro (post-study work permit), Family Reunion, Elective Residence (for retirees with income), Long-Term EU Residence Permit (5 years) → Citizenship (10 years, or 3-5 for special categories).",
+  },
+  {
+    code: "ES",
+    whyCountry: {
+      jobOpportunities: "Strong in tourism, renewable energy, automotive, agri-food, tech. Unemployment ~11% (higher than EU average). Hubs: Madrid, Barcelona, Valencia. Stay-back option: 1-year post-study job-seeker visa.",
+      immigrantSeats: "Spain issues ~300,000+ residence permits/year (work, family, study). Ley de Empresas Emergentes (Startup Law 2023) eases digital nomad/entrepreneur visas. ~250,000 international students.",
+      recessionInfo: "Spain grew ~2% in 2023, ~2.4% in 2024; strong recovery. 2008-2013 was the deepest (property crash, ~5 years, unemployment hit 26%). Now one of EU's fastest-growing.",
+      yearsToCitizenship: "10 years of legal residence → citizenship (with DELE A2 + CCSE culture test). Reduced to 5 for refugees, 2 for Latin American/Portuguese/Sephardic-origin nationals, 1 year for spouses of Spanish citizens.",
+    },
+    prBenefits: [
+      "Earn ~3-5x a typical Indian salary — median wage ~€26,000-32,000/year (~₹23-29 LPA).",
+      "Sistema Nacional de Salud (SNS — universal, free at point of use).",
+      "Sponsor spouse and children (reagrupación familiar — income requirement).",
+      "State pension (contributory, ~€1,400/month average) + private plans.",
+      "Free/subsidised education (university ~€700-4,000/year public).",
+      "Path to Spanish citizenship and EU passport (top-5 globally).",
+      "Unemployment benefits (paro), child benefit, 30 days paid vacation, generous parental leave.",
+    ],
+    inDemandOccupations: {
+      count: 16,
+      occupations: [
+        "Software Developers", "Data Scientists", "Cybersecurity Specialists",
+        "Civil Engineers", "Renewable Energy Engineers", "Mechanical Engineers",
+        "Nurses", "Doctors", "Care Workers",
+        "Hospitality Managers", "Chefs", "Tourism Managers",
+        "Marketing Specialists", "Sales Engineers", "Teachers (English)", "Construction Managers",
+      ],
+    },
+    prPathways: "Work Permit (employer-sponsored), EU Blue Card, Digital Nomad Visa (2023 — for remote workers, ~€2,764/month income), Startup Visa (Ley de Empresas Emergentes), Student → 1-year job-seeker → Work Permit, Non-Lucrative Visa (retirees with income), Arraigo (rootedness — 2-3 years irregular residence → work permit), Long-term Residence (5 years) → Citizenship (10 years).",
+  },
+  {
+    code: "JP",
+    whyCountry: {
+      jobOpportunities: "Strong in tech, automotive, robotics, electronics, anime/gaming. Unemployment ~2.6% (very low). Hubs: Tokyo, Osaka, Nagoya. Designated Activities Visa allows job-hunting post-graduation. Fast-track for IT/engineering.",
+      immigrantSeats: "Japan issues ~30,000-50,000 Engineer/Specialist in Humanities work visas/year. Specified Skilled Worker (SSW) visa for 14 sectors targets ~345,000 by 2029. ~330,000 international students (target 400,000).",
+      recessionInfo: "Japan grew ~1.9% in 2023, ~0.7% in 2024; weak yen helping exports. Lost decades (1990s-2010s) were stagnant but not deep recessions. 2008-2009 lasted ~4 quarters.",
+      yearsToCitizenship: "5 years of continuous residence (with self-support, good conduct, no dual citizenship — must renounce) → naturalisation. No language test but interview in Japanese. 3 years for spouses of Japanese.",
+    },
+    prBenefits: [
+      "Earn ~5-8x a typical Indian salary — median wage ~¥4,500,000-5,500,000/year (~₹25-31 LPA).",
+      "Universal Health Insurance ( Employees' Health Insurance or National Health Insurance — 70% covered, 30% co-pay).",
+      "Sponsor spouse and children (dependent visa — income requirement).",
+      "Employees' Pension Insurance (contributory) + National Pension + Lump-Sum Withdrawal for non-permanent leavers.",
+      "Free compulsory education (9 years); international schools available.",
+      "Path to Japanese citizenship (must renounce other citizenships) and passport (top-1 globally).",
+      "Unemployment insurance, child allowance, 10-20 days paid leave, childcare leave.",
+    ],
+    inDemandOccupations: {
+      count: 16,
+      occupations: [
+        "Software Engineers", "AI/ML Researchers", "Robotics Engineers",
+        "Automotive Engineers", "Mechanical Engineers", "Electrical Engineers",
+        "Nurses & Care Workers", "Doctors", "Pharmacists",
+        "Anime/Game Developers", "Designers", "Translators/Interpreters",
+        "Sales Engineers", "IT Project Managers", "Renewable Energy Engineers", "Construction Managers",
+      ],
+    },
+    prPathways: "Engineer/Specialist in Humanities/International Services Visa (renewable → PR after 10 years, or 1-3 years for Highly Skilled Professional), Specified Skilled Worker (SSW — Type 1 renewable, Type 2 → PR), Highly Skilled Professional (HSP — fast-track PR in 1-3 years), Student → Designated Activities (job-hunting) → Work Visa → PR (10 years) → Citizenship (5 years), Spouse Visa.",
+  },
+  {
+    code: "KR",
+    whyCountry: {
+      jobOpportunities: "Strong in semiconductors, automotive, K-content (entertainment), gaming, shipbuilding. Unemployment ~2.7%. Hubs: Seoul, Busan, Incheon. D-10 job-seeker visa for graduates; E-7 work visa for skilled.",
+      immigrantSeats: "Korea issues ~150,000-200,000 work visas/year (E-series). K-Point Visa (2024) for high-tech talent. ~150,000 international students. Korean diaspora (F-4) visa.",
+      recessionInfo: "Korea grew ~1.4% in 2023, ~2.5% in 2024; avoided recession. 2008-2009 lasted ~4 quarters. Export-driven, resilient.",
+      yearsToCitizenship: "5 years of continuous residence (with income + TOPIK 3 + Korean culture test) → general naturalisation. 3 years for F-5 (PR) holders. Simplified for Korean-descendant foreigners.",
+    },
+    prBenefits: [
+      "Earn ~5-7x a typical Indian salary — median wage ~KRW 40,000,000-50,000,000/year (~₹25-31 LPA).",
+      "National Health Insurance (NHI — 60-80% covered, ~KRW 130,000/month) + Long-Term Care Insurance.",
+      "Sponsor spouse and children (F-3 dependent visa).",
+      "National Pension Service (contributory, ~KRW 600,000/month at 60) + Severance pay (1 month/year).",
+      "Free compulsory education (9 years); subsidised university for citizens/PRs.",
+      "Path to Korean citizenship and passport (top-10 globally).",
+      "Employment insurance, child allowance, 15 days paid leave, parental leave (1 year).",
+    ],
+    inDemandOccupations: {
+      count: 16,
+      occupations: [
+        "Software Engineers", "Semiconductor Engineers", "AI/ML Researchers",
+        "Mechanical Engineers", "Electrical Engineers", "Robotics Engineers",
+        "Doctors", "Nurses", "Pharmacists",
+        "Game Developers", "K-Content/Entertainment", "Designers",
+        "Shipbuilding Engineers", "Chemical Engineers", "Sales Engineers", "IT Project Managers",
+      ],
+    },
+    prPathways: "E-7 (Specialist Work Visa → 3 years → F-5 PR), E-7-1 (Point-based → F-5 in 1-3 years), D-10 (Job-seeker, post-study → E-7), F-4 (Overseas Korean → PR-like), F-5 (Permanent Residence — 5 years on E-series), F-6 (Spouse), K-Point Visa (2024 — fast-track for tech talent) → Citizenship (5 years).",
+  },
+  {
+    code: "MY",
+    whyCountry: {
+      jobOpportunities: "Strong in semiconductors (Penang), palm oil, oil & gas, tourism, Islamic finance. Unemployment ~3.5%. Hubs: KL, Penang, Johor. Post-study work pass available for graduates.",
+      immigrantSeats: "Malaysia's Residence Pass-Talent (RP-T) grants 10-year stay for skilled talent (~5,000/year). Employment Pass capped per sector. MM2H (Malaysia My Second Home) for retirees/long-stay.",
+      recessionInfo: "Malaysia grew ~4% in 2023, ~4.5% in 2024; strong, avoided recession. 2020 COVID was sharp but brief. 2008-2009 lasted ~3 quarters.",
+      yearsToCitizenship: "Malaysian citizenship by naturalisation is rare and discretionary (10+ years residence, Bahasa Malaysia, renounce original). Most expats stay on long-term visas (RP-T, MM2H).",
+    },
+    prBenefits: [
+      "Earn ~3-5x a typical Indian salary — median wage ~MYR 48,000-60,000/year (~₹9-12 LPA).",
+      "Public healthcare subsidised for citizens; expats use private insurance (~MYR 2,000-5,000/year).",
+      "Sponsor spouse and children on dependent passes.",
+      "Employees Provident Fund (EPF — 11% employee + 12-13% employer, withdraw at 55).",
+      "Subsidised education for citizens; expats use international schools.",
+      "10-year Residence Pass-Talent (RP-T) for skilled professionals.",
+      "Malaysia My Second Home (MM2H) — 5-10 year renewable visa for those with income/deposit.",
+    ],
+    inDemandOccupations: {
+      count: 14,
+      occupations: [
+        "Software Engineers", "Semiconductor Engineers", "Data Scientists",
+        "Mechanical Engineers", "Electrical Engineers", "Oil & Gas Engineers",
+        "Doctors", "Nurses", "Pharmacists",
+        "Accountants", "Hospitality Managers", "Halal/Food Tech Specialists",
+        "Digital Marketers", "Logistics Managers",
+      ],
+    },
+    prPathways: "Employment Pass (EP — 1-5 years, employer-sponsored → RP-T after 3 years), Residence Pass-Talent (RP-T — 10 years, for top talent), Malaysia My Second Home (MM2H — 5-10 years for retirees/income-qualified), Investor/Entrepreneur passes, Student → Post-study work pass → EP, Spouse visa.",
+  },
+  {
+    code: "HK",
+    whyCountry: {
+      jobOpportunities: "Asia's finance hub; strong in finance, logistics, trade, tech. Unemployment ~3%. Hubs: Central, Kowloon. IANG visa (2 years, non-renewable but extendable) for graduates of Hong Kong universities.",
+      immigrantSeats: "Hong Kong's Top Talent Pass Scheme (TTPS, 2022) targets top university graduates and high earners (~60,000+ approved 2023). QMAS/GMAS for talent. ~50,000+ work visas/year.",
+      recessionInfo: "Hong Kong had a mild recession in 2023 (-3%), recovering ~3% in 2024 (mainland reopening). 2019-2022 (protests + COVID) was prolonged pain. Now stabilising.",
+      yearsToCitizenship: "7 years of continuous ordinary residence → Permanent Resident (and right of abode). Chinese nationality optional (rare, must renounce other citizenships).",
+    },
+    prBenefits: [
+      "Earn ~5-8x a typical Indian salary — median wage ~HKD 360,000-420,000/year (~₹38-45 LPA).",
+      "Public healthcare (Hospital Authority — subsidised; ~HKD 100/visit for eligible persons) + private insurance common.",
+      "Sponsor spouse and children on dependent visas.",
+      "MPF (Mandatory Provident Fund — 5% employee + 5% employer, withdraw at 65).",
+      "Subsidised education for PRs; international schools for expats.",
+      "7-year residence → Permanent Resident (right of abode) — one of Asia's clearest PR pathways.",
+      "Low taxes (15-17% salaries tax), no VAT, free port.",
+    ],
+    inDemandOccupations: {
+      count: 14,
+      occupations: [
+        "Software Engineers", "FinTech Specialists", "Data Scientists",
+        "Financial Analysts", "Investment Bankers", "Risk Managers",
+        "Mechanical Engineers", "Civil Engineers", "Construction Managers",
+        "Doctors", "Nurses", "Hospitality Managers",
+        "Marketing Specialists", "Supply Chain Managers",
+      ],
+    },
+    prPathways: "Top Talent Pass Scheme (TTPS — 2 years, for top-100 university grads / high earners), General Employment Policy (GEP — employer-sponsored), Admission Scheme for Mainland Talents and Professionals (ASMTP), Quality Migrant Admission Scheme (QMAS), IANG (2-year post-study, extendable) → Work → 7-year residence → Permanent Resident (right of abode), Capital Investment Entrant Scheme (HKD 30M+).",
+  },
+  {
+    code: "IN",
+    whyCountry: {
+      jobOpportunities: "World's fastest-growing large economy; strong in IT services, pharma, manufacturing, fintech, startups. Unemployment ~8% (youth higher). Hubs: Bengaluru, Mumbai, Delhi-NCR, Hyderabad, Pune, Chennai.",
+      immigrantSeats: "India issues ~25,000-30,000 employment visas/year (employer-sponsored, USD 25,000+ salary). OCI (Overseas Citizen of India) for Indian-origin foreigners. ~50,000 international students (growing).",
+      recessionInfo: "India grew ~7%+ in 2023-2024; no recession (one of few large economies growing fast). 2020 COVID was sharp (-6%) but brief. Strong long-term growth trajectory.",
+      yearsToCitizenship: "Naturalisation: 12 years residence (1 year continuous + 11 years in 14) — rarely used. OCI is the practical route for Indian-origin foreigners (lifelong visa, not citizenship).",
+    },
+    prBenefits: [
+      "For Indian citizens returning/working: Earn in a fast-growing economy; tech/finance salaries rising (₹8-30 LPA mid, ₹40+ LPA senior in product companies).",
+      "Public health (AIIMS/state hospitals free/cheap); private healthcare affordable vs West.",
+      "Citizens can sponsor spouses (foreign spouses get X visa, OCI-eligible after 2 years marriage).",
+      "EPF (Employees' Provident Fund — 12% + 12%) + NPS (National Pension System) + Gratuity.",
+      "Free/subsidised education (IITs/NITs/AIIMS heavily subsidised for citizens).",
+      "Indian passport (improving; e-visas to many countries).",
+      "PF, ESIC (health insurance for low-wage), maternity benefits (26 weeks paid).",
+    ],
+    inDemandOccupations: {
+      count: 22,
+      occupations: [
+        "Software Developers", "Data Scientists", "AI/ML Engineers",
+        "Cybersecurity Specialists", "Cloud Architects", "DevOps Engineers",
+        "Civil & Mechanical Engineers", "Electrical Engineers", "Chemical Engineers",
+        "Doctors", "Nurses", "Pharmacists",
+        "Chartered Accountants", "Financial Analysts", "Marketing Specialists",
+        "Teachers (STEM)", "Hospitality Managers", "Logistics Managers",
+        "Sales/Business Development", "Content Creators", "EV/Battery Engineers", "Semiconductor Engineers",
+      ],
+    },
+    prPathways: "India does not offer PR/citizenship to non-Indian-origin foreigners in general. Routes: OCI (Overseas Citizen of India — for Indian-origin, lifelong visa, work rights, no voting), Employment Visa (employer-sponsored, USD 25,000+ salary), Student Visa → Employment Visa, Business Visa, Spouse of Indian citizen → X visa → OCI after 2 years. Citizenship by naturalisation: 12 years residence (rare).",
+  },
+  {
+    code: "GE",
+    whyCountry: {
+      jobOpportunities: "Growing economy; tourism, wine, agriculture, IT services. Unemployment ~15% (higher than West). Tbilisi is the hub. Post-study work permit available for graduates.",
+      immigrantSeats: "Georgia offers a 1-year job-seeker visa for graduates and a 5-year/10-year residence permit for property owners and investors. ~100,000+ foreign residents (incl. Russians, Ukrainians, Indians).",
+      recessionInfo: "Georgia grew ~7% in 2023, ~6.5% in 2024 (inflow of foreign capital); no recession. 2020 COVID was sharp (-6%) but recovered fast. Stable growth.",
+      yearsToCitizenship: "10 years of continuous residence (with Georgian language, history, law basics) → naturalisation. 5 years for spouses of Georgian citizens.",
+    },
+    prBenefits: [
+      "Earn ~2-3x a typical Indian entry salary — median wage ~GEL 12,000-18,000/year (~₹3.8-5.7 LPA), low cost of living.",
+      "Universal Healthcare Program (state-funded for citizens; private insurance ~GEL 500-1,500/year for residents).",
+      "Sponsor family on residence permits (income/property requirement).",
+      "State pension (~GEL 250-300/month) — modest.",
+      "Subsidised education for citizens; low tuition for residents.",
+      "Path to Georgian citizenship (10 years) and visa-free travel to EU Schengen (90 days), Russia, Turkey.",
+      "Low taxes (1-20%), free trade agreements, easy business setup.",
+    ],
+    inDemandOccupations: {
+      count: 10,
+      occupations: [
+        "Doctors (English-medium MD graduates)", "Nurses", "Hospitality Managers",
+        "Software Developers", "Tourism Specialists", "Wine/Food Specialists",
+        "English Teachers", "Construction Managers", "Sales/Marketing", "Logistics Managers",
+      ],
+    },
+    prPathways: "Immigration Bureau Residence Permit (work — 1-6 years), Short-term/Long-term Residence Permit (6-5 years), Investment Residence Permit (USD 100,000-300,000 → 5 years), Permanent Residence Permit (10 years) → Citizenship (10 years, Georgian language test), Student → Work permit → PR, Marriage to Georgian citizen (3 years).",
+  },
+  {
+    code: "PH",
+    whyCountry: {
+      jobOpportunities: "Growing BPO/IT, tourism, agriculture. Unemployment ~4%. Hubs: Manila, Cebu. US-aligned MD curriculum makes USMLE/residency a common path. Post-study work permit available.",
+      immigrantSeats: "Philippines issues ~40,000-50,000 work visas (9g) and ~30,000 Special Study Permits/year. SRRV (Special Resident Retiree's Visa) is popular for long-stay.",
+      recessionInfo: "Philippines grew ~5.5% in 2023, ~6% in 2024; strong, no recession. 2020 COVID was sharp (-9%). Stable, consumption-driven.",
+      yearsToCitizenship: "10 years of continuous residence → naturalisation (with English/Filipino, good conduct, income). 5 years for spouses of Filipino citizens.",
+    },
+    prBenefits: [
+      "Earn ~2-3x a typical Indian entry salary — median wage ~PHP 300,000-420,000/year (~₹4.5-6.3 LPA), low cost of living.",
+      "PhilHealth (state insurance, ~PHP 4,000/year) + private insurance common; healthcare affordable vs West.",
+      "Sponsor spouse and children (13a/13b visa for spouses of citizens).",
+      "SSS (Social Security System — contributory pension) + GSIS (gov employees) + Pag-IBIG (housing fund).",
+      "Subsidised education for citizens; international schools for expats.",
+      "Path to Filipino citizenship (10 years) and passport (visa-free to many ASEAN/some Latin countries).",
+      "SRRV (Special Resident Retiree's Visa) — lifetime, deposit USD 10,000-50,000.",
+    ],
+    inDemandOccupations: {
+      count: 12,
+      occupations: [
+        "Doctors (USMLE-bound MD graduates)", "Nurses (high global demand)", "IT/BPO Specialists",
+        "Software Developers", "Hospitality Managers", "Tourism Specialists",
+        "Teachers (English)", "Engineers (Civil/Mechanical)", "Accountants",
+        "Call Center Managers", "Maritime Officers", "Allied Health",
+      ],
+    },
+    prPathways: "9g Work Visa (employer-sponsored, 1-3 years), Special Non-Immigrant Visa (47a(2) for investors/Board of Investments), SRRV (Special Resident Retiree's Visa — lifetime for 35+ with deposit), SIRV (Special Investor's Resident Visa — USD 75,000+), Student Visa → Work Visa → PR (5 years) → Citizenship (10 years), Marriage to Filipino (13a visa → PR).",
+  },
+  {
+    code: "KG",
+    whyCountry: {
+      jobOpportunities: "Small economy; tourism, agriculture, gold mining. Unemployment ~6% (underemployment high). Bishkek is the hub. Affordable English-medium medical education is the main draw.",
+      immigrantSeats: "Kyrgyzstan issues ~10,000-15,000 student visas/year (mostly medical). Work permits limited. Foreign residents can apply for residence permits.",
+      recessionInfo: "Kyrgyzstan grew ~6-7% in 2023-2024 (gold, remittances); no recession. 2020 COVID was sharp. Stable, remittance-dependent economy.",
+      yearsToCitizenship: "5 years of permanent residence → citizenship (with Russian/Kyrgyz language, self-support). Simplified for Kyrgyz-origin foreigners and CIS citizens.",
+    },
+    prBenefits: [
+      "Earn ~1-2x a typical Indian entry salary — median wage ~KGS 120,000-180,000/year (~₹1.1-1.6 LPA), very low cost of living.",
+      "Mandatory Health Insurance Fund (state — basic coverage); private insurance affordable.",
+      "Sponsor family on residence permits.",
+      "State pension (contributory, modest).",
+      "Subsidised education for citizens; low tuition for international students.",
+      "Path to Kyrgyz citizenship (5 years PR) and passport (visa-free to Russia, CIS, Turkey).",
+      "Low cost of living, easy entry, gateway to Russia/CIS labour market.",
+    ],
+    inDemandOccupations: {
+      count: 8,
+      occupations: [
+        "Doctors (English-medium MD graduates)", "Nurses", "Mining Engineers",
+        "Tourism/Hospitality", "Teachers (English)", "Agricultural Specialists",
+        "IT Specialists", "Construction Engineers",
+      ],
+    },
+    prPathways: "Student Visa (1 year, renewable → graduate → work permit), Work Permit (employer-sponsored, 1 year → renewable), Residence Permit (3-5 years → permanent), Permanent Residence (5 years) → Citizenship (5 years, language test), Marriage to Kyrgyz citizen (3 years), Investment route (property/business).",
+  },
+  {
+    code: "RU",
+    whyCountry: {
+      jobOpportunities: "Large economy; oil & gas, mining, aerospace, IT, defence. Unemployment ~3% (low). Hubs: Moscow, St Petersburg. Post-study work permit available for graduates. Sanctions have shifted labour demand.",
+      immigrantSeats: "Russia issues ~300,000-500,000 work patents/year (mostly CIS). Skilled worker quotas ~100,000-150,000/year. ~350,000 international students (mostly medical, engineering).",
+      recessionInfo: "Russia grew ~3.6% in 2023, ~3.5% in 2024 (military spending); sanctions impact contained. 2022 was mild (-2%). 2008-2009 lasted ~3 quarters.",
+      yearsToCitizenship: "5 years of permanent residence (with Russian language, history, law) → citizenship. Simplified routes for Russian-speakers, graduates of Russian universities (2024 reform), and spouses of Russians.",
+    },
+    prBenefits: [
+      "Earn ~3-5x a typical Indian entry salary — median wage ~RUB 600,000-800,000/year (~₹5.5-7.3 LPA); tech/Moscow higher, low cost of living.",
+      "Obligatory Medical Insurance (OMS — free state healthcare for residents; quality varies).",
+      "Sponsor spouse and children on family visas.",
+      "Pension Fund of Russia (contributory, ~RUB 18,000/month) + funded component.",
+      "Free/subsidised education for citizens; low tuition for international students.",
+      "Path to Russian citizenship (5 years PR, language test) and passport (visa-free to many countries, not EU/US).",
+      "Maternity capital (RUB 580,000+ for 2nd child), unemployment benefits, 28 days paid leave.",
+    ],
+    inDemandOccupations: {
+      count: 12,
+      occupations: [
+        "Doctors (English-medium MD graduates)", "Nurses", "IT Specialists",
+        "Engineers (Mechanical/Aerospace)", "Oil & Gas Engineers", "Mining Engineers",
+        "Teachers (English)", "Construction Managers", "Agricultural Specialists",
+        "Drivers (HGV)", "Metalworkers", "Defence Industry Engineers",
+      ],
+    },
+    prPathways: "Work Visa (employer-sponsored, 1 year → renewable), Highly Qualified Specialist (HQS — salary RUB 2M+/year → 3-year visa → PR in 1 year), Student Visa → Post-study work permit → Work → Temporary Residence Permit (3 years) → Permanent Residence (5 years) → Citizenship (5 years, language test), Marriage to Russian citizen (3 years), Simplified citizenship for Russian-speakers and Russian-university graduates.",
+  },
+  {
+    code: "CN",
+    whyCountry: {
+      jobOpportunities: "World's 2nd-largest economy; strong in manufacturing, EV, AI, e-commerce, 5G. Unemployment ~5% (youth higher ~20%). Hubs: Shanghai, Shenzhen, Beijing, Guangzhou. Z visa for graduates with a job offer.",
+      immigrantSeats: "China issues ~100,000-200,000 work visas/year (Z permit). ~500,000 international students (mostly medical, engineering, language). Permanent residence (Green Card) rare (~10,000-15,000 total issued).",
+      recessionInfo: "China grew ~5.2% in 2023, ~4.8% in 2024 (slower than past); property sector weak but no recession. 2020 COVID was brief. 2008-2009 stimulus avoided recession.",
+      yearsToCitizenship: "Chinese citizenship by naturalisation is rare and discretionary (few cases). Foreigners can get permanent residence (Green Card) after years of contribution; citizenship essentially reserved for Chinese-origin.",
+    },
+    prBenefits: [
+      "Earn ~3-5x a typical Indian entry salary — median wage ~CNY 90,000-120,000/year (~₹10-14 LPA); tech/East-coast higher.",
+      "Social health insurance (urban employee/resident schemes — 50-80% covered, co-payments).",
+      "Sponsor spouse and children on dependent visas.",
+      "Social pension insurance (contributory, ~CNY 2,000-3,000/month) + enterprise annuity.",
+      "Free compulsory education (9 years) for citizens; international schools for expats.",
+      "Permanent Residence (Green Card) for long-term contributors (rare, ~10,000 total).",
+      "Housing Provident Fund (5-12% + 5-12%), 5-15 days paid leave, social insurance.",
+    ],
+    inDemandOccupations: {
+      count: 14,
+      occupations: [
+        "Software Engineers", "AI/ML Researchers", "Semiconductor Engineers",
+        "EV/Battery Engineers", "Mechanical Engineers", "Roboticists",
+        "English Teachers", "International Trade Specialists", "Doctors (MBBS graduates)",
+        "Marketing Specialists", "Sales Engineers", "Supply Chain Managers",
+        "5G/Telecom Engineers", "Renewable Energy Engineers",
+      ],
+    },
+    prPathways: "Z Visa (employer-sponsored work visa → 1 year, renewable), R Visa (for high-end talent), Highly Qualified Foreigner scheme (fast-track), Student Visa (X1/X2) → Z Visa (with job offer) → Residence Permit (1-5 years) → Permanent Residence (Green Card — for long-term, high-income, or investor foreigners, rare) → Citizenship (extremely rare, Chinese-origin only in practice).",
+  },
+]
+
+export const countryGuidanceByCode: Record<string, CountryGuidance> =
+  Object.fromEntries(countryGuidance.map((g) => [g.code, g]))

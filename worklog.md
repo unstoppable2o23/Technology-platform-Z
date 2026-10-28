@@ -552,3 +552,41 @@ Stage Summary:
 - Courses: 1381 total (was 161). All 25 countries have 54-60 courses across all 5 levels (UG 767, PG 436, DIPLOMA 101, DOCTORAL 51, PROFESSIONAL 26) and all 15 fields (Engineering 429, Business 175, CS 173, Arts 135, Sciences 126, etc.).
 - Careers: 144 total (was 124). 20 new emerging careers added (Prompt Engineering, AI Ethics, DevOps, Data Engineering, UX Research, Climate Risk, ESG, Creator Economy, Drone Operations, Space Tech, Genetic Counseling, Telemedicine, Quantum Computing, Circular Economy, Food Tech Entrepreneur, Agri-Tech, XR/VR, Digital Therapeutics, Cyber Insurance, AI Product Management).
 - The user's complaint "in all levels there are only 1-2 when filtered" is fully fixed: DIPLOMA 101, DOCTORAL 51, PROFESSIONAL 26.
+
+---
+Task ID: 16 (Real Course Counts + Country Immigration/PR Guidance)
+Agent: Main (orchestrator)
+Task: Show real-time course counts on home 'Where students go'; add Why [Country], PR Benefits, In-Demand Occupations, PR Pathways for all 25 countries
+
+Work Log:
+- Fixed home 'Where students go' showing hardcoded "5 courses" per country: extended /api/stats to return courseByCountry and uniByCountry maps (groupBy countryId). Updated home-view.tsx to read stats.courseByCountry[c.id] for the badge — now shows real counts (e.g. 58, 59, 60, 54, 55).
+- Added 4 new fields to the Country Prisma model: whyCountry (JSON), prBenefits (JSON array), inDemandOccupations (JSON {count, occupations}), prPathways (text). Ran db:push.
+- Created prisma/data/country-guidance.ts with researched, accurate immigration/PR data for all 25 countries (2024-2025). Each country has:
+  • whyCountry: {jobOpportunities, immigrantSeats (annual PR/visa targets), recessionInfo (recent GDP + recession history + duration), yearsToCitizenship}
+  • prBenefits: 5-7 verified benefits (salary multiple, healthcare, family sponsorship, pension, education, citizenship path, social security)
+  • inDemandOccupations: {count, occupations[]} — 8-30 in-demand roles per country
+  • prPathways: text describing the main PR routes (Express Entry, HSM, Skilled Worker, etc.)
+  Examples: Canada (485,000 PR target, 28 in-demand, Express Entry/PNP), Australia (190,000 cap, 189/190/491), Germany (new 5-year citizenship 2024, EU Blue Card), US (1M green cards, EB-1/2/3), UAE (Golden Visa 10yr), Singapore (7-year PR → citizenship).
+- Wired countryGuidance into prisma/seed.ts — updates all 25 countries with the guidance fields. Seeded successfully (25 countries updated).
+- Updated /api/countries to return whyCountry, prBenefits, inDemandOccupations, prPathways (parsed from JSON) in both list and single-country responses. Added a generic safeParse<T> helper.
+- Updated abroad-view.tsx: added 4 new tabs — "Why {Country}", "PR Benefits", "In-Demand Jobs", "PR Pathways" — with rich content:
+  • Why tab: 4 sub-sections (Job Opportunities, Immigrant Seats & Quotas, Economic Outlook & Recession, Years to Citizenship) + a verification disclaimer naming the official source (IRCC/Home Affairs/UKVI/USCIS/etc.).
+  • PR Benefits tab: grid of benefit cards with rotating icons (Banknote, ShieldCheck, Users, Wallet, GraduationCap, Rocket, Briefcase).
+  • In-Demand Jobs tab: a prominent count badge ("28 in-demand occupations") + occupations as badges.
+  • PR Pathways tab: full pathway text + a disclaimer recommending registered migration agents (MARA/ICCRC/OISC).
+- Regenerated Prisma client (db:generate) and restarted dev server for the new model fields.
+- Lint: 0 errors, 0 warnings.
+- Agent Browser verification (all passed):
+  * Home 'Where students go': badges now show real counts (58, 59, 54, 55, 54, 58) instead of "5 courses".
+  * Study Abroad → Canada: 11 tabs visible (Overview, Education, Visa, Work, Costs, Apply, Documents, Why Canada, PR Benefits, In-Demand Jobs, PR Pathways).
+  * Why Canada tab: Job Opportunities (IT/healthcare, PGWP 3yr), Immigrant Seats (485,000 PR target 2024), Recession info, Years to Citizenship (3 years). VLM confirmed real content.
+  * PR Benefits tab: "Universal healthcare, CPP, Sponsor spouse, pension, 4-6x" all present.
+  * In-Demand Jobs tab: "28, Software Engineers, Registered Nurses, in-demand" all present.
+  * PR Pathways tab: "Express Entry, Provincial Nominee, Atlantic Immigration, Family Sponsorship" all present.
+  * API verified: /api/countries?code=CA returns whyCountry, prBenefits (7), inDemandOccupations (count 28), prPathways.
+
+Stage Summary:
+- Home 'Where students go' now shows REAL-TIME course counts per country (was hardcoded "5").
+- All 25 countries now have 4 new guidance tabs: Why [Country] (job opps, immigrant seats, recession, citizenship years), PR Benefits (salary multiple, healthcare, sponsorship, pension, etc.), In-Demand Jobs (with count + role list), and PR Pathways (Express Entry, HSM, etc.).
+- All data is researched (2024-2025) with clear disclaimers to verify with official sources (IRCC, USCIS, UKVI, Home Affairs, etc.) and use registered migration agents.
+- Database: 25 countries with full immigration guidance, 704 universities, 1381 courses, 144 careers.

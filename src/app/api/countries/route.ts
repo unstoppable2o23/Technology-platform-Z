@@ -22,6 +22,10 @@ type RawCountry = {
   intakeMonths: string | null
   workWhileStudy: string | null
   imageUrl: string | null
+  whyCountry: string | null
+  prBenefits: string | null
+  inDemandOccupations: string | null
+  prPathways: string | null
 }
 
 function safeParseArray(value: string | null | undefined): string[] {
@@ -31,6 +35,15 @@ function safeParseArray(value: string | null | undefined): string[] {
     return Array.isArray(parsed) ? parsed.map(String) : []
   } catch {
     return []
+  }
+}
+
+function safeParse<T>(value: string | null | undefined, fallback: T): T {
+  if (!value) return fallback
+  try {
+    return JSON.parse(value) as T
+  } catch {
+    return fallback
   }
 }
 
@@ -56,6 +69,10 @@ function parseCountry(c: RawCountry) {
     documentsRequired: safeParseArray(c.documentsRequired),
     popularCourses: safeParseArray(c.popularCourses),
     intakeMonths: safeParseArray(c.intakeMonths),
+    whyCountry: safeParse(c.whyCountry, null as any),
+    prBenefits: safeParseArray(c.prBenefits),
+    inDemandOccupations: safeParse(c.inDemandOccupations, null as any),
+    prPathways: c.prPathways,
   }
 }
 
@@ -103,6 +120,10 @@ export async function GET(req: Request) {
         intakeMonths: true,
         workWhileStudy: true,
         imageUrl: true,
+        whyCountry: true,
+        prBenefits: true,
+        inDemandOccupations: true,
+        prPathways: true,
       },
     })) as RawCountry[]
 

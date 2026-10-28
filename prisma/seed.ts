@@ -5,6 +5,7 @@ import { allUniversities } from "./data/universities-data"
 import { medicalCourses } from "./data/medical-courses"
 import { eduArtsCourses, specialisedUniversities } from "./data/edu-arts-courses"
 import { comprehensiveCourses } from "./data/comprehensive-courses"
+import { countryGuidance } from "./data/country-guidance"
 import { careersData } from "./data/careers-data"
 
 async function main() {
@@ -204,6 +205,26 @@ async function main() {
     })
   }
   console.log("Extra countries created:", extraCountries.length)
+
+  // ---------- Country immigration & PR guidance ----------
+  // Why [Country] (job opportunities, immigrant seats, recession, years to citizenship),
+  // PR benefits, in-demand occupations, and PR pathways for each country.
+  let guidanceUpdated = 0
+  for (const g of countryGuidance) {
+    const country = await db.country.findUnique({ where: { code: g.code } })
+    if (!country) continue
+    await db.country.update({
+      where: { code: g.code },
+      data: {
+        whyCountry: JSON.stringify(g.whyCountry),
+        prBenefits: JSON.stringify(g.prBenefits),
+        inDemandOccupations: JSON.stringify(g.inDemandOccupations),
+        prPathways: g.prPathways,
+      },
+    })
+    guidanceUpdated++
+  }
+  console.log("Country guidance updated:", guidanceUpdated)
 
   // ---------- Courses ----------
   const usCountry = await db.country.findUnique({ where: { code: "US" } })

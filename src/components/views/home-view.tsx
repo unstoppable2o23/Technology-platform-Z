@@ -42,6 +42,8 @@ type Stats = {
   exams: number
   scholarships: number
   tests: number
+  courseByCountry?: Record<string, number>
+  uniByCountry?: Record<string, number>
 }
 
 type CountryCard = {
@@ -475,7 +477,7 @@ export function HomeView() {
                         </div>
                       </div>
                       <Badge variant="secondary" className="shrink-0">
-                        {c.popularCourses?.length ?? 0} courses
+                        {stats?.courseByCountry?.[c.id] ?? c.popularCourses?.length ?? 0} courses
                       </Badge>
                     </div>
                     <CardContent className="mt-4 px-0">

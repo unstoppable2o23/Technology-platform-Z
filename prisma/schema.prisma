@@ -62,6 +62,11 @@ model Country {
   intakeMonths      String?  // JSON array
   workWhileStudy    String?
   imageUrl          String?
+  // Immigration & PR guidance (researched, general guidance — verify with official sources)
+  whyCountry        String?  // JSON: {jobOpportunities, immigrantSeats, recessionInfo, yearsToCitizenship}
+  prBenefits        String?  // JSON array of benefit strings
+  inDemandOccupations String? // JSON: {count, occupations:[...]}
+  prPathways        String?  // text describing PR routes
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
