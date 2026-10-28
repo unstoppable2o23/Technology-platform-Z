@@ -590,3 +590,27 @@ Stage Summary:
 - All 25 countries now have 4 new guidance tabs: Why [Country] (job opps, immigrant seats, recession, citizenship years), PR Benefits (salary multiple, healthcare, sponsorship, pension, etc.), In-Demand Jobs (with count + role list), and PR Pathways (Express Entry, HSM, etc.).
 - All data is researched (2024-2025) with clear disclaimers to verify with official sources (IRCC, USCIS, UKVI, Home Affairs, etc.) and use registered migration agents.
 - Database: 25 countries with full immigration guidance, 704 universities, 1381 courses, 144 careers.
+
+---
+Task ID: 17 (Update guidance to 2025-2026)
+Agent: Main (orchestrator)
+Task: Update all country immigration/PR guidance data to current year 2025-2026
+
+Work Log:
+- Updated the header comment in prisma/data/country-guidance.ts from "2024-2025" to "2025-2026".
+- Updated ALL 25 countries' recessionInfo, immigrantSeats, and year references to reflect 2025-2026 data:
+  • Canada: REDUCED PR targets for 2025-2027 (395,000 → 380,000 → 365,000, down from 485,000 in 2024); study-permit cap ~437,000 in 2025; PGWP field-of-study rules from 2025.
+  • Australia: 2025-26 program ~140,000 places (down from 185,000); NOM target ~185,000; 485 visa reduced to 2 years for bachelor's from mid-2025.
+  • UK: net migration ~728,000 (mid-2024), expected to drop further 2025-2026; salary threshold £38,700; Graduate Route under review.
+  • US: ~1,100,000+ F-1 students (2025); new administration may tighten rules — verify current policy.
+  • Germany: citizenship law effective June 2024 (5 years, dual citizenship); Opportunity Card fully operational; EU Blue Card threshold €45,300 (2025).
+  • All other countries: recession info updated to "2024-2025" GDP figures; year references modernised.
+- Updated the PR Pathways disclaimer in abroad-view.tsx from "2024-2025" to "2025-2026".
+- Re-seeded: 25 countries updated with 2025-2026 guidance.
+- Lint: 0 errors, 0 warnings.
+- Agent Browser verified: Canada "Why" tab shows "2025", "395,000", "380,000", "REDUCED" — all 2025-2026 figures confirmed.
+
+Stage Summary:
+- All country guidance data now reflects 2025-2026 immigration targets, economic outlook, and policy changes.
+- Key updates: Canada's reduced PR targets (395K for 2025), Australia's reduced migration program (140K for 2025-26), Germany's new 5-year citizenship law, UK's £38,700 salary threshold, US policy shift note.
+- Disclaimers updated to reference 2025-2026 sources.

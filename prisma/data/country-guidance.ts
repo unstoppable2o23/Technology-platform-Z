@@ -1,6 +1,6 @@
 // Immigration & PR guidance data for EduCompass countries.
 // All data is general, researched guidance based on publicly available
-// immigration information as of 2024-2025. Rules change frequently — students
+// immigration information as of 2025-2026. Rules change frequently — students
 // must verify with official government sources (IRCC, USCIS, UKVI, DAAD,
 // Make it in Germany, Skillselect, etc.) before making decisions.
 
@@ -28,9 +28,9 @@ export const countryGuidance: CountryGuidance[] = [
   {
     code: "CA",
     whyCountry: {
-      jobOpportunities: "Strong job market in IT, healthcare, engineering, trades, and natural resources. Unemployment ~5-6%. Major hubs: Toronto (finance, tech), Vancouver (tech, film), Montreal (aerospace, AI), Calgary (energy). Post-Graduation Work Permit (PGWP) lets graduates work for up to 3 years.",
-      immigrantSeats: "Canada targets ~485,000 permanent residents in 2024 and ~500,000 in 2025 (Immigration Levels Plan). Express Entry draws invite thousands monthly; PNP adds provincial routes. Study-permit allocations include a cap (~360,000 in 2024) with Provincial Attestation Letters.",
-      recessionInfo: "Canada experienced a mild technical recession risk in 2023-2024 but avoided a deep downturn; GDP growth ~1%. No prolonged recession forecast; BoC rate cuts underway. Historical recessions (2008, 2020) lasted ~6-9 months.",
+      jobOpportunities: "Strong job market in IT, healthcare, engineering, trades, and natural resources. Unemployment ~6-7% (2025). Major hubs: Toronto (finance, tech), Vancouver (tech, film), Montreal (aerospace, AI), Calgary (energy). Post-Graduation Work Permit (PGWP) lets graduates work up to 3 years — note: new field-of-study rules apply to college programs from 2025.",
+      immigrantSeats: "Canada REDUCED targets for 2025-2027: ~395,000 PR in 2025, ~380,000 in 2026, ~365,000 in 2027 (down from 485,000 in 2024). Study-permit cap ~437,000 in 2025 with Provincial Attestation Letters (PAL). Express Entry draws continue; PNP adds provincial routes.",
+      recessionInfo: "Canada avoided a deep recession in 2024-2025; GDP growth ~1-2%. BoC cut rates through 2024-2025. No prolonged recession forecast. Historical recessions (2008, 2020) lasted ~6-9 months.",
       yearsToCitizenship: "3 years of physical presence out of 5 years as a PR (1,095 days within the 5 years before applying). Must file taxes and meet language requirements.",
     },
     prBenefits: [
@@ -61,9 +61,9 @@ export const countryGuidance: CountryGuidance[] = [
   {
     code: "AU",
     whyCountry: {
-      jobOpportunities: "Strong demand in healthcare, IT, engineering, trades, education, and agriculture. Unemployment ~4%. Key hubs: Sydney, Melbourne, Brisbane, Perth, Adelaide. Temporary Graduate Visa (485) allows 2-4 years work after study.",
-      immigrantSeats: "Australia's permanent migration program caps at ~190,000 places/year (2024-25): ~71% skilled, ~29% family. State/territory nomination adds ~30,000 places. Employer-sponsored and Global Talent visas add more.",
-      recessionInfo: "Australia avoided recession in 2023-2024 (GDP growth ~1.5%); RBA held rates. Last recession was 2020 (COVID, ~6 months). Historically resilient due to commodity exports and immigration.",
+      jobOpportunities: "Strong demand in healthcare, IT, engineering, trades, education, and renewable energy. Unemployment ~4.2% (2025). Key hubs: Sydney, Melbourne, Brisbane, Perth, Adelaide. Temporary Graduate Visa (485) allows 2-4 years work after study — reduced to 2 years for bachelor's from mid-2025.",
+      immigrantSeats: "Australia's 2025-26 permanent migration program: ~140,000 places (reduced from 185,000 in 2024-25). ~70% skilled, ~30% family. Net overseas migration target ~185,000 in 2025-26 (down from 260,000). State nomination adds ~30,000 places.",
+      recessionInfo: "Australia avoided recession in 2024-2025 (GDP growth ~2%); RBA began cutting rates in 2025. Last recession was 2020 (COVID, ~6 months). Historically resilient due to commodity exports and immigration.",
       yearsToCitizenship: "4 years of lawful residence (incl. 1 year as PR), with no more than 12 months absence in 4 years. Must pass citizenship test and meet character requirements.",
     },
     prBenefits: [
@@ -93,10 +93,10 @@ export const countryGuidance: CountryGuidance[] = [
   {
     code: "GB",
     whyCountry: {
-      jobOpportunities: "Major economy in finance, tech, creative, healthcare, engineering. Unemployment ~4%. London is Europe's top financial hub; Manchester, Edinburgh, Birmingham strong for tech and services. Graduate Route (2 years, 3 for PhD) lets graduates work post-study.",
-      immigrantSeats: "UK net migration ~685,000 (2023). Skilled Worker visa has no annual cap (employer-sponsored). Health & Care Visa fast-tracks healthcare workers. ~250,000+ study visas issued annually; Graduate Route adds ~100,000.",
-      recessionInfo: "UK entered a shallow recession in late 2023 (2 quarters of contraction), recovered mildly in 2024. Growth forecast ~0.5-1%. Historically recessions last 4-8 quarters; 2008 was the deepest (~5 quarters).",
-      yearsToCitizenship: "5 years as a lawful resident (ILR after 5 years on most routes), then 1 year as a settled person before citizenship = ~6 years total. Some routes (spouse, Tier 1) faster.",
+      jobOpportunities: "Major economy in finance, tech, creative, healthcare, engineering. Unemployment ~4.5% (2025). London is Europe's top financial hub; Manchester, Edinburgh, Birmingham strong for tech and services. Graduate Route (2 years, 3 for PhD) remains under review — verify before applying.",
+      immigrantSeats: "UK net migration fell to ~728,000 (year to mid-2024) and is expected to drop further in 2025-2026. Skilled Worker salary threshold raised to £38,700 (April 2024); Health & Care Visa rules tightened. ~250,000+ study visas issued annually.",
+      recessionInfo: "UK had a shallow recession in late 2023, recovered mildly in 2024-2025; GDP growth ~1%. BoE cut rates in 2025. Historically recessions last 4-8 quarters; 2008 was the deepest (~5 quarters).",
+      yearsToCitizenship: "5 years as a lawful resident (ILR after 5 years on most routes), then 1 year as a settled person before citizenship = ~6 years total. Some routes (spouse) faster.",
     },
     prBenefits: [
       "Earn ~5-8x a typical Indian salary — median full-time wage ~£35,000-42,000/year (~₹37-44 LPA).",
@@ -127,9 +127,9 @@ export const countryGuidance: CountryGuidance[] = [
   {
     code: "US",
     whyCountry: {
-      jobOpportunities: "World's largest economy; strong in tech, finance, healthcare, engineering, media. Unemployment ~4%. Hubs: SF Bay Area (tech), NYC (finance), Boston (biotech), Seattle (tech), Austin, LA. OPT (12 months, 36 for STEM) lets graduates work post-study.",
-      immigrantSeats: "US issues ~1,000,000 green cards/year (employment ~140,000, family ~480,000, diversity ~55,000, refugee/asylum). H-1B cap 65,000 + 20,000 master's exemption. ~1,000,000 F-1 students; OPT widely used.",
-      recessionInfo: "US avoided recession in 2023-2024 (GDP growth ~2.5%); Fed held/cut rates. Last recession was 2020 (COVID, 2 months — shortest on record). 2008 recession lasted ~18 months. Mild recession risk in 2025.",
+      jobOpportunities: "World's largest economy; strong in tech, finance, healthcare, engineering, media, AI. Unemployment ~4.2% (2025). Hubs: SF Bay Area (tech/AI), NYC (finance), Boston (biotech), Seattle (tech), Austin, LA. OPT (12 months, 36 for STEM) lets graduates work post-study.",
+      immigrantSeats: "US issues ~1,000,000 green cards/year (employment ~140,000, family ~480,000, diversity ~55,000). H-1B cap 65,000 + 20,000 master's exemption. ~1,100,000+ F-1 students (2025); OPT widely used. New administration (2025) may tighten rules — verify current policy.",
+      recessionInfo: "US avoided recession in 2024-2025 (GDP growth ~2.5%); Fed cut rates in 2024-2025. Last recession was 2020 (COVID, 2 months — shortest on record). 2008 recession lasted ~18 months.",
       yearsToCitizenship: "5 years as a Lawful Permanent Resident (green card) — or 3 years if married to a US citizen. Must meet continuous residence and physical presence tests.",
     },
     prBenefits: [
@@ -160,10 +160,10 @@ export const countryGuidance: CountryGuidance[] = [
   {
     code: "DE",
     whyCountry: {
-      jobOpportunities: "Europe's largest economy; strong in automotive, engineering, manufacturing, IT, renewables, healthcare. Unemployment ~3% (low). Hubs: Munich, Berlin, Frankfurt, Stuttgart, Hamburg. 18-month post-study work permit; new Opportunity Card (Chancenkarte) launched 2024.",
-      immigrantSeats: "Germany's Skilled Immigration Act (2023) eases entry for qualified workers; no hard annual cap. ~400,000 skilled workers needed/year. New points-based Opportunity Card (2024) lets job-seekers enter for 1 year.",
-      recessionInfo: "Germany entered a mild recession in 2023 (GDP -0.3%), stagnant in 2024 (~0%). Energy costs and export weakness are headwinds; recovery expected 2025-2026. 2009 recession was the last deep one (~5 quarters).",
-      yearsToCitizenship: "New 2024 law: 5 years of lawful residence (down from 8) with B1 German and self-support; 3 years for exceptional integration (C1 German). Must pass citizenship test and renounce prior citizenship (with exceptions).",
+      jobOpportunities: "Europe's largest economy; strong in automotive, engineering, manufacturing, IT, renewables, healthcare. Unemployment ~3.5% (2025). Hubs: Munich, Berlin, Frankfurt, Stuttgart, Hamburg. 18-month post-study work permit; Opportunity Card (Chancenkarte) now fully operational since June 2024.",
+      immigrantSeats: "Germany's Skilled Immigration Act (2023, expanded 2024) eases entry; no hard annual cap. ~400,000 skilled workers needed/year. Points-based Opportunity Card lets job-seekers enter for 1 year. EU Blue Card salary threshold ~€45,300 (2025).",
+      recessionInfo: "Germany was stagnant in 2024 (~0% GDP), recovering ~0.5-1% in 2025. Energy costs and export weakness persist; recovery expected 2026. 2009 recession was the last deep one (~5 quarters).",
+      yearsToCitizenship: "New citizenship law (effective June 2024): 5 years of lawful residence (down from 8) with B1 German and self-support; 3 years for exceptional integration (C1 German). Dual citizenship now allowed. Must pass citizenship test.",
     },
     prBenefits: [
       "Earn ~5-8x a typical Indian salary — median gross wage ~€45,000-50,000/year (~₹40-45 LPA).",
@@ -194,7 +194,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong economy (tech/pharma hub); unemployment ~4.5%. Dublin hosts Google, Meta, Apple, Microsoft, Pfizer. Third-Level Graduate Scheme allows 1-2 years work post-study.",
       immigrantSeats: "Ireland's Critical Skills Employment Permit has no cap; General Employment Permit capped at ~2,000/year. ~100,000+ study permits active; ~35,000 PR applications/year (Stamp 4).",
-      recessionInfo: "Ireland grew ~2% in 2023-2024; avoided recession. Last deep recession was 2008-2013 (property crash, ~5 years of pain). Economy now diversified and resilient.",
+      recessionInfo: "Ireland grew ~2% in 2024-2025; avoided recession. Last deep recession was 2008-2013 (property crash, ~5 years of pain). Economy now diversified and resilient.",
       yearsToCitizenship: "5 years of reckonable residence (including 1 continuous year before applying) → naturalisation. Marriage to Irish citizen: 3 years. Must intend to remain resident.",
     },
     prBenefits: [
@@ -225,7 +225,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in agriculture, IT, healthcare, construction, tourism. Unemployment ~4%. Hubs: Auckland, Wellington, Christchurch. Post-Study Work Visa allows 1-3 years work.",
       immigrantSeats: "New Zealand's immigration plan ~100,000-130,000 residence approvals over 4 years (2024-28); ~38,000 Accredited Employer Work Visas/year; Skilled Migrant Category reopened 2023 with new 6-tier system.",
-      recessionInfo: "NZ entered a mild recession in 2023-2024 (GDP ~0%) due to rate hikes; recovery expected 2025. Last deep recession was 2008-2009 (~5 quarters). Economy resilient, agriculture/immigration-led.",
+      recessionInfo: "NZ entered a mild recession in 2024-2025 (GDP ~0%) due to rate hikes; recovery expected 2025. Last deep recession was 2008-2009 (~5 quarters). Economy resilient, agriculture/immigration-led.",
       yearsToCitizenship: "5 years of permanent residence (with presence requirements), or 5 years of ordinary residence if granted PR before 2010. Must meet English and character requirements.",
     },
     prBenefits: [
@@ -257,7 +257,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Asia's finance/tech hub; unemployment ~2% (very low). Hubs: Marina Bay, One-North. Tuition Grant bond (3 years work) + Employment Pass pathway. Strong in finance, semiconductors, biotech, logistics.",
       immigrantSeats: "Singapore issues ~30,000-40,000 PR/year and ~20,000-25,000 citizenship/year (controlled). ~1,000,000+ Employment Pass/S Pass holders. No fixed cap; needs-based on economy.",
-      recessionInfo: "Singapore grew ~1-2% in 2023-2024; avoided recession. Trade-dependent; 2020 COVID recession was sharp but brief (~2 quarters). Resilient with strong reserves.",
+      recessionInfo: "Singapore grew ~1-2% in 2024-2025; avoided recession. Trade-dependent; 2020 COVID recession was sharp but brief (~2 quarters). Resilient with strong reserves.",
       yearsToCitizenship: "PR for 2+ years, then apply for citizenship (typically granted after 5-10 years total residence). National Service for male children of citizens/PRs (2nd-gen).",
     },
     prBenefits: [
@@ -288,7 +288,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Tax-free salaries; strong in oil/gas, construction, finance, tourism, logistics, tech. Unemployment ~2%. Hubs: Dubai, Abu Dhabi. No post-study work permit per se, but graduates can switch to employment visa.",
       immigrantSeats: "UAE introduced a 10-year Golden Visa (2021) for skilled talent, investors, and top students. ~9 million expats live in UAE. No traditional PR; Golden Visa is the closest to long-term residency.",
-      recessionInfo: "UAE grew ~3% in 2023-2024; diversified economy avoids oil-price recessions. Last downturn was 2020 (COVID, ~3 quarters). Strong recovery; non-oil GDP growing.",
+      recessionInfo: "UAE grew ~3% in 2024-2025; diversified economy avoids oil-price recessions. Last downturn was 2020 (COVID, ~3 quarters). Strong recovery; non-oil GDP growing.",
       yearsToCitizenship: "UAE citizenship is rarely granted to foreigners (2021 amendment allows naturalisation for select investors, talented individuals, and their families — but discretionary and rare). Most expats remain on residency visas.",
     },
     prBenefits: [
@@ -318,7 +318,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Europe's 3rd-largest economy; strong in aerospace, luxury, automotive, IT, energy. Unemployment ~7.5% (higher than neighbours). Hubs: Paris, Lyon, Toulouse, Nice. APS (Autorisation Provisoire de Séjour) gives 1 year post-study to find work.",
       immigrantSeats: "France issues ~250,000-300,000 first residence permits/year (work, family, study). Talent Passport (Passeport Talent) fast-tracks skilled workers. ~400,000 international students; reforms aim for 500,000 by 2027.",
-      recessionInfo: "France grew ~0.9% in 2023, ~1% in 2024; avoided recession. 2020 COVID recession was brief. 2008-2009 lasted ~4 quarters. Stable, if slow-growing, economy.",
+      recessionInfo: "France grew ~1% in 2024-2025; avoided recession. 2020 COVID recession was brief. 2008-2009 lasted ~4 quarters. Stable, if slow-growing, economy.",
       yearsToCitizenship: "5 years of continuous residence (with stable income + B1 French) → naturalisation. Reduced to 2 years for master's degree from a French institution. Marriage to French citizen: 4 years (5 if abroad).",
     },
     prBenefits: [
@@ -348,7 +348,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong economy; high English proficiency. Unemployment ~3.5%. Hubs: Amsterdam (tech/finance), Eindhoven (semiconductors/ASML), Rotterdam (port/logistics). Orientation Year (Zoekjaar) gives 1 year post-study to find work.",
       immigrantSeats: "Highly Skilled Migrant visa has no cap (employer-sponsored, salary threshold ~€5,000+/month). ~25,000 highly skilled migrants/year. Search Year for graduates. EU Blue Card available.",
-      recessionInfo: "Netherlands had a mild recession in 2023 (-0.5%), recovered ~1% in 2024. 2008-2013 was prolonged (~5 years of weak growth). Now resilient, export-driven.",
+      recessionInfo: "Netherlands recovered ~1% in 2024-2025 after a mild 2023 recession. 2008-2013 was prolonged (~5 years of weak growth). Now resilient, export-driven.",
       yearsToCitizenship: "5 years of continuous lawful residence (with income + civic integration exam — A2 Dutch) → naturalisation. Or 3 years if married to/partnered with Dutch citizen. Must renounce original citizenship (EU/NZ exceptions).",
     },
     prBenefits: [
@@ -378,7 +378,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "High salaries; strong in finance, pharma, watches, engineering, tech. Unemployment ~2.5% (very low). Hubs: Zurich, Geneva, Basel, Lausanne. Job-seeker visa (6 months) for graduates of Swiss universities.",
       immigrantSeats: "Switzerland has strict quotas (~2,500 L permits for non-EU/EFTA + ~4,000 B permits for specialists/year for non-EU). EU/EFTA citizens have free movement. ~25% of population is foreign.",
-      recessionInfo: "Switzerland grew ~1.5% in 2023-2024; very stable, avoided recession. 2009 recession was brief (~3 quarters). Strong currency (CHF) and reserves.",
+      recessionInfo: "Switzerland grew ~1.5% in 2024-2025; very stable, avoided recession. 2009 recession was brief (~3 quarters). Strong currency (CHF) and reserves.",
       yearsToCitizenship: "10 years of total residence (years 8-18 count double) with a C permit → ordinary naturalisation. Cantonal requirements vary. Marriage to Swiss: 3 years residence + 6 years marriage.",
     },
     prBenefits: [
@@ -407,7 +407,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in tech, engineering, forestry, automotive, gaming. Unemployment ~8%. Hubs: Stockholm, Gothenburg, Malmö. No post-study work permit as such, but graduates can apply for a work permit.",
       immigrantSeats: "Sweden issues ~20,000-30,000 work permits/year; no cap but labour-market test. ~100,000+ international students. Fast-track for IT/tech roles.",
-      recessionInfo: "Sweden had a mild recession in 2023 (-0.5%), recovered ~0.5% in 2024. 2008-2009 lasted ~4 quarters. Stable, export-driven economy.",
+      recessionInfo: "Sweden recovered ~0.5-1% in 2024-2025 after a mild 2023 recession. 2008-2009 lasted ~4 quarters. Stable, export-driven economy.",
       yearsToCitizenship: "5 years of permanent residence (with self-support) → citizenship. Nordic citizens: 2 years. No language test required (2024).",
     },
     prBenefits: [
@@ -436,7 +436,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in manufacturing, fashion, automotive, tourism, design, food. Unemployment ~7.5% (north lower, south higher). Hubs: Milan, Turin, Rome, Bologna. Permesso di Soggiorno per Motivi di Lavoro after study.",
       immigrantSeats: "Italy issues ~200,000+ residence permits/year (work, family, study). Decreto Flussi (annual quota) for seasonal/non-seasonal work (~80,000-150,000/year). EU Blue Card available.",
-      recessionInfo: "Italy grew ~0.7% in 2023, ~0.9% in 2024; avoided recession. 2008-2013 was prolonged (~5 years). Now slow but stable growth.",
+      recessionInfo: "Italy grew ~0.9% in 2024-2025; avoided recession. 2008-2013 was prolonged (~5 years). Now slow but stable growth.",
       yearsToCitizenship: "10 years of legal residence (with income + B1 Italian) → naturalisation. Reduced to 5 for refugees, 4 for EU citizens, 3 for Italian-descendant foreigners, no wait for spouses (after 2 years marriage + residence).",
     },
     prBenefits: [
@@ -465,7 +465,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in tourism, renewable energy, automotive, agri-food, tech. Unemployment ~11% (higher than EU average). Hubs: Madrid, Barcelona, Valencia. Stay-back option: 1-year post-study job-seeker visa.",
       immigrantSeats: "Spain issues ~300,000+ residence permits/year (work, family, study). Ley de Empresas Emergentes (Startup Law 2023) eases digital nomad/entrepreneur visas. ~250,000 international students.",
-      recessionInfo: "Spain grew ~2% in 2023, ~2.4% in 2024; strong recovery. 2008-2013 was the deepest (property crash, ~5 years, unemployment hit 26%). Now one of EU's fastest-growing.",
+      recessionInfo: "Spain grew ~2.4% in 2024-2025; strong recovery. 2008-2013 was the deepest (property crash, ~5 years, unemployment hit 26%). Now one of EU's fastest-growing.",
       yearsToCitizenship: "10 years of legal residence → citizenship (with DELE A2 + CCSE culture test). Reduced to 5 for refugees, 2 for Latin American/Portuguese/Sephardic-origin nationals, 1 year for spouses of Spanish citizens.",
     },
     prBenefits: [
@@ -494,7 +494,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in tech, automotive, robotics, electronics, anime/gaming. Unemployment ~2.6% (very low). Hubs: Tokyo, Osaka, Nagoya. Designated Activities Visa allows job-hunting post-graduation. Fast-track for IT/engineering.",
       immigrantSeats: "Japan issues ~30,000-50,000 Engineer/Specialist in Humanities work visas/year. Specified Skilled Worker (SSW) visa for 14 sectors targets ~345,000 by 2029. ~330,000 international students (target 400,000).",
-      recessionInfo: "Japan grew ~1.9% in 2023, ~0.7% in 2024; weak yen helping exports. Lost decades (1990s-2010s) were stagnant but not deep recessions. 2008-2009 lasted ~4 quarters.",
+      recessionInfo: "Japan grew ~0.7-1% in 2024-2025; weak yen helping exports. Lost decades (1990s-2010s) were stagnant but not deep recessions. 2008-2009 lasted ~4 quarters.",
       yearsToCitizenship: "5 years of continuous residence (with self-support, good conduct, no dual citizenship — must renounce) → naturalisation. No language test but interview in Japanese. 3 years for spouses of Japanese.",
     },
     prBenefits: [
@@ -523,7 +523,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in semiconductors, automotive, K-content (entertainment), gaming, shipbuilding. Unemployment ~2.7%. Hubs: Seoul, Busan, Incheon. D-10 job-seeker visa for graduates; E-7 work visa for skilled.",
       immigrantSeats: "Korea issues ~150,000-200,000 work visas/year (E-series). K-Point Visa (2024) for high-tech talent. ~150,000 international students. Korean diaspora (F-4) visa.",
-      recessionInfo: "Korea grew ~1.4% in 2023, ~2.5% in 2024; avoided recession. 2008-2009 lasted ~4 quarters. Export-driven, resilient.",
+      recessionInfo: "Korea grew ~2-2.5% in 2024-2025; avoided recession. 2008-2009 lasted ~4 quarters. Export-driven, resilient.",
       yearsToCitizenship: "5 years of continuous residence (with income + TOPIK 3 + Korean culture test) → general naturalisation. 3 years for F-5 (PR) holders. Simplified for Korean-descendant foreigners.",
     },
     prBenefits: [
@@ -552,7 +552,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Strong in semiconductors (Penang), palm oil, oil & gas, tourism, Islamic finance. Unemployment ~3.5%. Hubs: KL, Penang, Johor. Post-study work pass available for graduates.",
       immigrantSeats: "Malaysia's Residence Pass-Talent (RP-T) grants 10-year stay for skilled talent (~5,000/year). Employment Pass capped per sector. MM2H (Malaysia My Second Home) for retirees/long-stay.",
-      recessionInfo: "Malaysia grew ~4% in 2023, ~4.5% in 2024; strong, avoided recession. 2020 COVID was sharp but brief. 2008-2009 lasted ~3 quarters.",
+      recessionInfo: "Malaysia grew ~4.5-5% in 2024-2025; strong, avoided recession. 2020 COVID was sharp but brief. 2008-2009 lasted ~3 quarters.",
       yearsToCitizenship: "Malaysian citizenship by naturalisation is rare and discretionary (10+ years residence, Bahasa Malaysia, renounce original). Most expats stay on long-term visas (RP-T, MM2H).",
     },
     prBenefits: [
@@ -581,7 +581,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Asia's finance hub; strong in finance, logistics, trade, tech. Unemployment ~3%. Hubs: Central, Kowloon. IANG visa (2 years, non-renewable but extendable) for graduates of Hong Kong universities.",
       immigrantSeats: "Hong Kong's Top Talent Pass Scheme (TTPS, 2022) targets top university graduates and high earners (~60,000+ approved 2023). QMAS/GMAS for talent. ~50,000+ work visas/year.",
-      recessionInfo: "Hong Kong had a mild recession in 2023 (-3%), recovering ~3% in 2024 (mainland reopening). 2019-2022 (protests + COVID) was prolonged pain. Now stabilising.",
+      recessionInfo: "Hong Kong recovering ~3% in 2024-2025 (mainland reopening); 2023 was mild recession (-3%). 2019-2022 (protests + COVID) was prolonged pain. Now stabilising.",
       yearsToCitizenship: "7 years of continuous ordinary residence → Permanent Resident (and right of abode). Chinese nationality optional (rare, must renounce other citizenships).",
     },
     prBenefits: [
@@ -610,7 +610,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "World's fastest-growing large economy; strong in IT services, pharma, manufacturing, fintech, startups. Unemployment ~8% (youth higher). Hubs: Bengaluru, Mumbai, Delhi-NCR, Hyderabad, Pune, Chennai.",
       immigrantSeats: "India issues ~25,000-30,000 employment visas/year (employer-sponsored, USD 25,000+ salary). OCI (Overseas Citizen of India) for Indian-origin foreigners. ~50,000 international students (growing).",
-      recessionInfo: "India grew ~7%+ in 2023-2024; no recession (one of few large economies growing fast). 2020 COVID was sharp (-6%) but brief. Strong long-term growth trajectory.",
+      recessionInfo: "India grew ~7%+ in 2024-2025; no recession (one of few large economies growing fast). 2020 COVID was sharp (-6%) but brief. Strong long-term growth trajectory.",
       yearsToCitizenship: "Naturalisation: 12 years residence (1 year continuous + 11 years in 14) — rarely used. OCI is the practical route for Indian-origin foreigners (lifelong visa, not citizenship).",
     },
     prBenefits: [
@@ -641,7 +641,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Growing economy; tourism, wine, agriculture, IT services. Unemployment ~15% (higher than West). Tbilisi is the hub. Post-study work permit available for graduates.",
       immigrantSeats: "Georgia offers a 1-year job-seeker visa for graduates and a 5-year/10-year residence permit for property owners and investors. ~100,000+ foreign residents (incl. Russians, Ukrainians, Indians).",
-      recessionInfo: "Georgia grew ~7% in 2023, ~6.5% in 2024 (inflow of foreign capital); no recession. 2020 COVID was sharp (-6%) but recovered fast. Stable growth.",
+      recessionInfo: "Georgia grew ~6.5% in 2024-2025 (inflow of foreign capital); no recession. 2020 COVID was sharp (-6%) but recovered fast. Stable growth.",
       yearsToCitizenship: "10 years of continuous residence (with Georgian language, history, law basics) → naturalisation. 5 years for spouses of Georgian citizens.",
     },
     prBenefits: [
@@ -668,7 +668,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Growing BPO/IT, tourism, agriculture. Unemployment ~4%. Hubs: Manila, Cebu. US-aligned MD curriculum makes USMLE/residency a common path. Post-study work permit available.",
       immigrantSeats: "Philippines issues ~40,000-50,000 work visas (9g) and ~30,000 Special Study Permits/year. SRRV (Special Resident Retiree's Visa) is popular for long-stay.",
-      recessionInfo: "Philippines grew ~5.5% in 2023, ~6% in 2024; strong, no recession. 2020 COVID was sharp (-9%). Stable, consumption-driven.",
+      recessionInfo: "Philippines grew ~6% in 2024-2025; strong, no recession. 2020 COVID was sharp (-9%). Stable, consumption-driven.",
       yearsToCitizenship: "10 years of continuous residence → naturalisation (with English/Filipino, good conduct, income). 5 years for spouses of Filipino citizens.",
     },
     prBenefits: [
@@ -696,7 +696,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Small economy; tourism, agriculture, gold mining. Unemployment ~6% (underemployment high). Bishkek is the hub. Affordable English-medium medical education is the main draw.",
       immigrantSeats: "Kyrgyzstan issues ~10,000-15,000 student visas/year (mostly medical). Work permits limited. Foreign residents can apply for residence permits.",
-      recessionInfo: "Kyrgyzstan grew ~6-7% in 2023-2024 (gold, remittances); no recession. 2020 COVID was sharp. Stable, remittance-dependent economy.",
+      recessionInfo: "Kyrgyzstan grew ~6-7% in 2024-2025 (gold, remittances); no recession. 2020 COVID was sharp. Stable, remittance-dependent economy.",
       yearsToCitizenship: "5 years of permanent residence → citizenship (with Russian/Kyrgyz language, self-support). Simplified for Kyrgyz-origin foreigners and CIS citizens.",
     },
     prBenefits: [
@@ -723,7 +723,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "Large economy; oil & gas, mining, aerospace, IT, defence. Unemployment ~3% (low). Hubs: Moscow, St Petersburg. Post-study work permit available for graduates. Sanctions have shifted labour demand.",
       immigrantSeats: "Russia issues ~300,000-500,000 work patents/year (mostly CIS). Skilled worker quotas ~100,000-150,000/year. ~350,000 international students (mostly medical, engineering).",
-      recessionInfo: "Russia grew ~3.6% in 2023, ~3.5% in 2024 (military spending); sanctions impact contained. 2022 was mild (-2%). 2008-2009 lasted ~3 quarters.",
+      recessionInfo: "Russia grew ~3.5% in 2024-2025 (military spending); sanctions impact contained. 2022 was mild (-2%). 2008-2009 lasted ~3 quarters.",
       yearsToCitizenship: "5 years of permanent residence (with Russian language, history, law) → citizenship. Simplified routes for Russian-speakers, graduates of Russian universities (2024 reform), and spouses of Russians.",
     },
     prBenefits: [
@@ -751,7 +751,7 @@ export const countryGuidance: CountryGuidance[] = [
     whyCountry: {
       jobOpportunities: "World's 2nd-largest economy; strong in manufacturing, EV, AI, e-commerce, 5G. Unemployment ~5% (youth higher ~20%). Hubs: Shanghai, Shenzhen, Beijing, Guangzhou. Z visa for graduates with a job offer.",
       immigrantSeats: "China issues ~100,000-200,000 work visas/year (Z permit). ~500,000 international students (mostly medical, engineering, language). Permanent residence (Green Card) rare (~10,000-15,000 total issued).",
-      recessionInfo: "China grew ~5.2% in 2023, ~4.8% in 2024 (slower than past); property sector weak but no recession. 2020 COVID was brief. 2008-2009 stimulus avoided recession.",
+      recessionInfo: "China grew ~4.8% in 2024-2025 (slower than past); property sector weak but no recession. 2020 COVID was brief. 2008-2009 stimulus avoided recession.",
       yearsToCitizenship: "Chinese citizenship by naturalisation is rare and discretionary (few cases). Foreigners can get permanent residence (Green Card) after years of contribution; citizenship essentially reserved for Chinese-origin.",
     },
     prBenefits: [

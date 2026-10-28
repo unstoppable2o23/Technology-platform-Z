@@ -603,7 +603,7 @@ export function AbroadView() {
                             <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-muted-foreground">
                               <Info className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
                               The pathways above are general guidance compiled
-                              from publicly available sources (2024-2025).
+                              from publicly available sources (2025-2026).
                               Eligibility, points, and quotas change — always
                               verify with the official immigration authority
                               and consider a registered migration agent (MARA
