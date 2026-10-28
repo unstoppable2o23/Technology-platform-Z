@@ -4,6 +4,7 @@ import { extraCountries } from "./data/countries-extra"
 import { allUniversities } from "./data/universities-data"
 import { medicalCourses } from "./data/medical-courses"
 import { eduArtsCourses, specialisedUniversities } from "./data/edu-arts-courses"
+import { comprehensiveCourses } from "./data/comprehensive-courses"
 import { careersData } from "./data/careers-data"
 
 async function main() {
@@ -307,6 +308,38 @@ async function main() {
     eduArtsCreated++
   }
   console.log("Education/Arts/Hospitality courses created:", eduArtsCreated)
+
+  // ---------- Comprehensive courses (all fields, all levels, all countries) ----------
+  // ~49 courses per country across UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL and all
+  // fields (Engineering, CS, Business, Sciences, Arts, Law, Education, etc.).
+  // This ensures every country has a rich set of courses and every field/level
+  // filter returns substantial results.
+  let compCreated = 0
+  for (const c of comprehensiveCourses) {
+    const country = await db.country.findUnique({ where: { code: c.countryCode } })
+    if (!country) continue
+    // Uniqueness: title + countryId (same title can exist in different countries)
+    const existing = await db.course.findFirst({
+      where: { title: c.title, countryId: country.id },
+    })
+    if (existing) continue
+    await db.course.create({
+      data: {
+        title: c.title,
+        level: c.level,
+        field: c.field,
+        countryId: country.id,
+        description: c.description,
+        duration: c.duration,
+        mode: c.mode,
+        avgFees: c.avgFees,
+        eligibility: c.eligibility,
+        careerProspects: JSON.stringify(c.careerProspects),
+      },
+    })
+    compCreated++
+  }
+  console.log("Comprehensive courses created:", compCreated)
 
   // ---------- Specialised universities ----------
   // Education (normal/teacher-training), Arts & Humanities (art academies,

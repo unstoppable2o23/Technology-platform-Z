@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       where,
       include: { country: true },
       orderBy: { title: "asc" },
-      take: 100,
+      take: 500,
     })) as unknown as (RawCourse & {
       country: {
         id: string

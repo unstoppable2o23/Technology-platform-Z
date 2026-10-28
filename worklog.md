@@ -519,3 +519,36 @@ Stage Summary:
 - Flags appear in: home destinations, study-abroad selector + detail, country combobox (universities/courses filter), university cards/detail/compare, course cards/detail, scholarship dropdown/cards/detail, recommendation cards.
 - Reusable <CountryFlag> component with 5 sizes + fallback, used across 7 view files.
 - Verified via VLM that actual flag designs (Stars and Stripes, Union Jack, etc.) render correctly.
+
+---
+Task ID: 15 (Comprehensive Courses + Emerging Careers)
+Agent: Main (orchestrator)
+Task: Add up to 50 best courses per country across all levels; add latest/new emerging careers
+
+Work Log:
+- Created prisma/data/comprehensive-courses.ts with a helper-based generator that produces ~49 courses per country across all 5 levels (UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL) and all 15 fields. Uses country-specific profiles (degree naming, fees, entrance exams, language requirements) for 25 countries.
+  Per country: 10 Engineering UG + 4 Engineering PG + 4 CS UG + 2 CS/IT PG + 2 Business UG + 3 Business PG + 3 Sciences UG + 2 Sciences PG + 3 Arts UG + 2 Arts PG + 2 Law + 2 Education + 2 Hospitality + 2 Commerce + 3 Diplomas + 2 Doctoral + 1 Professional = 49.
+- Wired comprehensiveCourses into prisma/seed.ts with findFirst({where:{title,countryId}}) uniqueness check. Seeded 1220 new courses.
+- Raised courses API limit from 100 to 500 so the expanded catalog is browsable.
+- Added 20 emerging/new-age careers to prisma/data/careers-data.ts: Prompt Engineering, AI Ethics & Governance, DevOps Engineering, Data Engineering, UX Research, Climate Risk Analyst, ESG Analyst, Creator Economy Strategist, Drone Operations & Piloting, Space Technology, Genetic Counseling, Telemedicine Specialist, Quantum Computing Engineering, Circular Economy Specialist, Food Technology Entrepreneur, Agri-Tech Specialist, XR/VR Developer, Digital Therapeutics, Cyber Insurance Analyst, AI Product Management. Each has full details (summary, description, work nature, key skills, education path, 3-stage career roadmap, salary, outlook, related fields, exams, pros/cons).
+- Re-seeded: 144 careers total (was 124), 1381 courses total (was 161).
+- Lint: 0 errors, 0 warnings.
+- Agent Browser verification (all passed):
+  * Courses view: 500 courses shown (API cap raised to 500).
+  * Level=Diploma → 101 courses (was 1!).
+  * Level=Doctoral → 51 courses (was 1!).
+  * Level=Professional → 26 courses (was 1!).
+  * All 25 countries now have 54-60 courses each.
+  * All fields have 50+ courses (Engineering 429, Business 175, CS 173, Arts 135, Sciences 126, Law 51, Commerce 52, etc.).
+  * Careers view: 144 careers (was 124).
+  * Search "prompt" → Prompt Engineering found.
+  * Search "quantum" → Quantum Computing Engineering found.
+  * Search "ESG" → ESG Analyst found.
+  * Search "drone" → Drone Operations found.
+  * Search "space technology" → Space Technology found.
+  * Search "circular" → Circular Economy Specialist found.
+
+Stage Summary:
+- Courses: 1381 total (was 161). All 25 countries have 54-60 courses across all 5 levels (UG 767, PG 436, DIPLOMA 101, DOCTORAL 51, PROFESSIONAL 26) and all 15 fields (Engineering 429, Business 175, CS 173, Arts 135, Sciences 126, etc.).
+- Careers: 144 total (was 124). 20 new emerging careers added (Prompt Engineering, AI Ethics, DevOps, Data Engineering, UX Research, Climate Risk, ESG, Creator Economy, Drone Operations, Space Tech, Genetic Counseling, Telemedicine, Quantum Computing, Circular Economy, Food Tech Entrepreneur, Agri-Tech, XR/VR, Digital Therapeutics, Cyber Insurance, AI Product Management).
+- The user's complaint "in all levels there are only 1-2 when filtered" is fully fixed: DIPLOMA 101, DOCTORAL 51, PROFESSIONAL 26.
