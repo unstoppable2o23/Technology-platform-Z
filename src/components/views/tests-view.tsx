@@ -15,6 +15,7 @@ import {
 import { motion } from "framer-motion"
 import { toast } from "sonner"
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Brain,
@@ -44,6 +45,7 @@ import { Progress } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -454,6 +456,7 @@ function PaymentDialog({
   const [expiry, setExpiry] = React.useState("12/28")
   const [cvv, setCvv] = React.useState("123")
   const [name, setName] = React.useState("")
+  const [hasAgreed, setHasAgreed] = React.useState(false)
 
   const purchaseMutation = useMutation({
     mutationFn: async (testId: string) => {
@@ -481,6 +484,10 @@ function PaymentDialog({
     }
     if (!expiry || !cvv) {
       toast.error("Please complete card details")
+      return
+    }
+    if (!hasAgreed) {
+      toast.error("Please accept the no-refund policy to continue")
       return
     }
     purchaseMutation.mutate(test.id)
@@ -561,6 +568,33 @@ function PaymentDialog({
               </div>
             </div>
 
+            {/* No-refund policy + agreement */}
+            <div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                <AlertCircle className="size-3.5" />
+                No Refund Policy
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                All payments made for digital products or items are final and
+                non-refundable once the payment has been completed. No refunds
+                will be issued for digital items, whether used or unused.
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                By completing the purchase, you acknowledge and agree to this
+                no-refund policy, subject to applicable consumer protection laws.
+              </p>
+              <label className="flex cursor-pointer items-start gap-2 pt-1">
+                <Checkbox
+                  checked={hasAgreed}
+                  onCheckedChange={(v) => setHasAgreed(v === true)}
+                  className="mt-0.5"
+                />
+                <span className="text-xs font-medium text-foreground">
+                  I have read and agree to the No Refund Policy
+                </span>
+              </label>
+            </div>
+
             <div className="flex items-center gap-2 rounded-md bg-emerald-500/5 px-3 py-2 text-xs text-muted-foreground">
               <Lock className="size-3.5 text-emerald-600 dark:text-emerald-400" />
               This is a sandbox checkout — no real payment will be processed.
@@ -572,7 +606,7 @@ function PaymentDialog({
           <Button variant="outline" onClick={onClose} disabled={purchaseMutation.isPending}>
             Cancel
           </Button>
-          <Button onClick={handlePay} disabled={purchaseMutation.isPending || !test}>
+          <Button onClick={handlePay} disabled={purchaseMutation.isPending || !test || !hasAgreed}>
             {purchaseMutation.isPending ? (
               <>
                 <Loader2 className="size-4 animate-spin" /> Processing...
