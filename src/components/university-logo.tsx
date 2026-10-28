@@ -69,13 +69,25 @@ export function UniversityLogo({
 
   const px = SIZE_PX[size]
 
-  // Ordered list of logo sources — tried in sequence until one loads
+  // Domain without "www." prefix — some icon services find better icons
+  // for the bare domain (e.g. nus.edu.sg vs www.nus.edu.sg)
+  const bareDomain = domain.replace(/^www\./, "")
+
+  // Ordered list of logo sources — tried in sequence until one loads.
+  // icon.horse often finds higher-quality icons than DuckDuckGo/Google for
+  // non-Western university domains (.edu.cn, .edu.hk, .edu.sg).
   const sources: string[] = domain
     ? [
-        // 1. DuckDuckGo Icons — higher-res, reliable
+        // 1. icon.horse — finds high-quality icons from the site itself
+        `https://icon.horse/icon/${domain}`,
+        // 2. icon.horse with bare domain (no www)
+        `https://icon.horse/icon/${bareDomain}`,
+        // 3. DuckDuckGo Icons
         `https://icons.duckduckgo.com/ip3/${domain}.ico`,
-        // 2. Google favicon at max available size (fallback)
+        // 4. Google favicon at max available size
         `https://www.google.com/s2/favicons?domain=${domain}&sz=256`,
+        // 5. Google favicon with bare domain
+        `https://www.google.com/s2/favicons?domain=${bareDomain}&sz=256`,
       ]
     : []
 
