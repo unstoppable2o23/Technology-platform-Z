@@ -314,13 +314,9 @@ export function HomeView() {
                   <div className="text-sm text-muted-foreground">
                     Plus{" "}
                     <span className="font-semibold text-foreground">
-                      {statsLoading ? (
-                        <Skeleton className="inline-block h-4 w-6 align-middle" />
-                      ) : (
-                        stats?.tests ?? 0
-                      )}
+                      psychometric assessments
                     </span>{" "}
-                    psychometric assessments to map your career path.
+                    to map your career path.
                   </div>
                 </div>
               </Card>
