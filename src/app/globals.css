@@ -45,72 +45,96 @@
 
 :root {
   --radius: 0.7rem;
-  --background: oklch(0.99 0.005 160);
-  --foreground: oklch(0.18 0.02 165);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.02 165);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.02 165);
-  /* Emerald/teal primary */
-  --primary: oklch(0.55 0.13 168);
-  --primary-foreground: oklch(0.99 0.005 160);
-  --secondary: oklch(0.96 0.012 165);
-  --secondary-foreground: oklch(0.25 0.02 165);
-  --muted: oklch(0.96 0.008 165);
-  --muted-foreground: oklch(0.5 0.02 165);
-  --accent: oklch(0.94 0.03 165);
-  --accent-foreground: oklch(0.25 0.05 168);
-  --destructive: oklch(0.58 0.24 27);
-  --border: oklch(0.9 0.01 165);
-  --input: oklch(0.92 0.01 165);
-  --ring: oklch(0.55 0.13 168);
-  --chart-1: oklch(0.55 0.13 168);
-  --chart-2: oklch(0.65 0.15 145);
-  --chart-3: oklch(0.7 0.16 75);
-  --chart-4: oklch(0.6 0.18 30);
-  --chart-5: oklch(0.55 0.16 300);
-  --sidebar: oklch(0.985 0.005 160);
-  --sidebar-foreground: oklch(0.18 0.02 165);
-  --sidebar-primary: oklch(0.55 0.13 168);
-  --sidebar-primary-foreground: oklch(0.99 0.005 160);
-  --sidebar-accent: oklch(0.94 0.03 165);
-  --sidebar-accent-foreground: oklch(0.25 0.05 168);
-  --sidebar-border: oklch(0.9 0.01 165);
-  --sidebar-ring: oklch(0.55 0.13 168);
+
+  /* ===== EduCompass Pantone-Inspired Brand Palette =====
+   * Primary: Pantone 348 C — vibrant emerald (growth, education, energy)
+   * Chart-1: Pantone 348 C   — emerald green
+   * Chart-2: Pantone 2925 C  — sky blue (trust, clarity)
+   * Chart-3: Pantone 1375 C  — golden amber (optimism, achievement)
+   * Chart-4: Pantone 1785 C  — coral rose (passion, creativity)
+   * Chart-5: Pantone 2725 C  — vibrant violet (wisdom, ambition)
+   * These five create a youthful, energetic, yet professional palette
+   * that appeals to students while maintaining brand credibility.
+   */
+
+  --background: #fafdfb;
+  --foreground: #0f1f1a;
+  --card: #ffffff;
+  --card-foreground: #0f1f1a;
+  --popover: #ffffff;
+  --popover-foreground: #0f1f1a;
+
+  /* Pantone 348 C — vibrant emerald */
+  --primary: #00754a;
+  --primary-foreground: #ffffff;
+
+  --secondary: #f0f5f2;
+  --secondary-foreground: #1a3a2e;
+  --muted: #f2f6f4;
+  --muted-foreground: #5a6b63;
+  --accent: #e8f5ee;
+  --accent-foreground: #006334;
+  --destructive: #dc2626;
+  --border: #e0e8e4;
+  --input: #e5ede9;
+  --ring: #00754a;
+
+  /* Pantone chart palette */
+  --chart-1: #00754a; /* Pantone 348 C  — emerald */
+  --chart-2: #0a84d8; /* Pantone 2925 C — sky blue */
+  --chart-3: #f5a623; /* Pantone 1375 C — golden amber */
+  --chart-4: #e8456b; /* Pantone 1785 C — coral rose */
+  --chart-5: #7c3aed; /* Pantone 2725 C — vibrant violet */
+
+  --sidebar: #f8fbf9;
+  --sidebar-foreground: #0f1f1a;
+  --sidebar-primary: #00754a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8f5ee;
+  --sidebar-accent-foreground: #006334;
+  --sidebar-border: #e0e8e4;
+  --sidebar-ring: #00754a;
 }
 
 .dark {
-  --background: oklch(0.16 0.015 168);
-  --foreground: oklch(0.97 0.005 160);
-  --card: oklch(0.21 0.02 168);
-  --card-foreground: oklch(0.97 0.005 160);
-  --popover: oklch(0.21 0.02 168);
-  --popover-foreground: oklch(0.97 0.005 160);
-  --primary: oklch(0.7 0.14 168);
-  --primary-foreground: oklch(0.16 0.015 168);
-  --secondary: oklch(0.27 0.02 168);
-  --secondary-foreground: oklch(0.97 0.005 160);
-  --muted: oklch(0.27 0.02 168);
-  --muted-foreground: oklch(0.72 0.015 165);
-  --accent: oklch(0.32 0.04 168);
-  --accent-foreground: oklch(0.97 0.005 160);
-  --destructive: oklch(0.7 0.19 22);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.7 0.14 168);
-  --chart-1: oklch(0.7 0.14 168);
-  --chart-2: oklch(0.72 0.15 145);
-  --chart-3: oklch(0.78 0.16 75);
-  --chart-4: oklch(0.68 0.19 30);
-  --chart-5: oklch(0.65 0.16 300);
-  --sidebar: oklch(0.21 0.02 168);
-  --sidebar-foreground: oklch(0.97 0.005 160);
-  --sidebar-primary: oklch(0.7 0.14 168);
-  --sidebar-primary-foreground: oklch(0.16 0.015 168);
-  --sidebar-accent: oklch(0.32 0.04 168);
-  --sidebar-accent-foreground: oklch(0.97 0.005 160);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.7 0.14 168);
+  /* ===== Dark mode — same Pantone palette, adjusted for dark backgrounds ===== */
+  --background: #0d1714;
+  --foreground: #e8f5ee;
+  --card: #16221e;
+  --card-foreground: #e8f5ee;
+  --popover: #16221e;
+  --popover-foreground: #e8f5ee;
+
+  /* Pantone 348 C — slightly brighter for dark mode contrast */
+  --primary: #00b573;
+  --primary-foreground: #0d1714;
+
+  --secondary: #1e2c27;
+  --secondary-foreground: #e8f5ee;
+  --muted: #1e2c27;
+  --muted-foreground: #8a9d93;
+  --accent: #1a3a2e;
+  --accent-foreground: #4dd9a0;
+  --destructive: #f87171;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #00b573;
+
+  /* Chart colors — brighter for dark mode */
+  --chart-1: #00b573; /* emerald */
+  --chart-2: #2da4f5; /* sky blue */
+  --chart-3: #ffb84d; /* amber */
+  --chart-4: #ff5c7a; /* coral */
+  --chart-5: #a78bfa; /* violet */
+
+  --sidebar: #16221e;
+  --sidebar-foreground: #e8f5ee;
+  --sidebar-primary: #00b573;
+  --sidebar-primary-foreground: #0d1714;
+  --sidebar-accent: #1a3a2e;
+  --sidebar-accent-foreground: #4dd9a0;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #00b573;
 }
 
 @layer base {
@@ -147,9 +171,9 @@
   -webkit-text-fill-color: transparent;
 }
 
-/* Rainbow gradient text — energetic, multi-color, animated */
+/* Rainbow gradient text — Pantone-inspired, energetic, animated */
 .gradient-text-rainbow {
-  background: linear-gradient(120deg, #10b981, #06b6d4, #8b5cf6, #f59e0b, #ec4899);
+  background: linear-gradient(120deg, #00754a, #0a84d8, #7c3aed, #f5a623, #e8456b);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -170,25 +194,25 @@
   background-position: 0 0, 16px 16px;
 }
 
-/* Hero blobs — soft, colorful, animated background circles */
+/* Hero blobs — Pantone-inspired, colorful, animated background circles */
 .hero-blobs {
   background:
-    radial-gradient(ellipse 600px 400px at 15% 20%, rgba(16, 185, 129, 0.15), transparent),
-    radial-gradient(ellipse 500px 350px at 85% 15%, rgba(139, 92, 246, 0.13), transparent),
-    radial-gradient(ellipse 550px 400px at 70% 80%, rgba(245, 158, 11, 0.12), transparent),
-    radial-gradient(ellipse 450px 300px at 30% 70%, rgba(236, 72, 153, 0.10), transparent);
+    radial-gradient(ellipse 600px 400px at 15% 20%, rgba(0, 117, 74, 0.15), transparent),
+    radial-gradient(ellipse 500px 350px at 85% 15%, rgba(124, 58, 237, 0.13), transparent),
+    radial-gradient(ellipse 550px 400px at 70% 80%, rgba(245, 166, 35, 0.12), transparent),
+    radial-gradient(ellipse 450px 300px at 30% 70%, rgba(232, 69, 107, 0.10), transparent);
 }
 :is(.dark) .hero-blobs {
   background:
-    radial-gradient(ellipse 600px 400px at 15% 20%, rgba(16, 185, 129, 0.18), transparent),
-    radial-gradient(ellipse 500px 350px at 85% 15%, rgba(139, 92, 246, 0.18), transparent),
-    radial-gradient(ellipse 550px 400px at 70% 80%, rgba(245, 158, 11, 0.15), transparent),
-    radial-gradient(ellipse 450px 300px at 30% 70%, rgba(236, 72, 153, 0.15), transparent);
+    radial-gradient(ellipse 600px 400px at 15% 20%, rgba(0, 181, 115, 0.18), transparent),
+    radial-gradient(ellipse 500px 350px at 85% 15%, rgba(167, 139, 250, 0.18), transparent),
+    radial-gradient(ellipse 550px 400px at 70% 80%, rgba(255, 184, 77, 0.15), transparent),
+    radial-gradient(ellipse 450px 300px at 30% 70%, rgba(255, 92, 122, 0.15), transparent);
 }
 
-/* Colorful gradient band */
+/* Colorful gradient band — Pantone palette */
 .gradient-band {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(139, 92, 246, 0.06), rgba(245, 158, 11, 0.08));
+  background: linear-gradient(135deg, rgba(0, 117, 74, 0.08), rgba(124, 58, 237, 0.06), rgba(245, 166, 35, 0.08));
 }
 
 .card-hover {
@@ -196,24 +220,24 @@
 }
 .card-hover:hover {
   transform: translateY(-3px);
-  box-shadow: 0 12px 28px -8px rgba(16, 185, 129, 0.18);
-  border-color: rgba(16, 185, 129, 0.4);
+  box-shadow: 0 12px 28px -8px rgba(0, 117, 74, 0.18);
+  border-color: rgba(0, 117, 74, 0.4);
 }
 
-/* Energetic button gradient — emerald → teal, animated */
+/* Energetic button gradient — Pantone 348 C emerald → sky blue */
 .btn-gradient {
-  background: linear-gradient(135deg, #10b981, #14b8a6, #06b6d4);
+  background: linear-gradient(135deg, #00754a, #0a84d8);
   background-size: 200% 200%;
   transition: background-position 0.4s ease, box-shadow 0.3s ease;
 }
 .btn-gradient:hover {
   background-position: 100% 100%;
-  box-shadow: 0 8px 24px -6px rgba(16, 185, 129, 0.45);
+  box-shadow: 0 8px 24px -6px rgba(0, 117, 74, 0.45);
 }
 
-/* Vibrant CTA banner gradient */
+/* Vibrant CTA banner gradient — Pantone emerald → sky → violet */
 .cta-gradient {
-  background: linear-gradient(135deg, #10b981, #06b6d4, #8b5cf6);
+  background: linear-gradient(135deg, #00754a, #0a84d8, #7c3aed);
   background-size: 200% 200%;
   animation: cta-shift 8s ease infinite;
 }

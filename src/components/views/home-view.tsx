@@ -238,7 +238,7 @@ export function HomeView() {
             >
               <motion.div variants={fadeUp}>
                 <Badge
-                  className="gap-1.5 rounded-full border-0 bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1 text-xs text-white shadow-sm"
+                  className="gap-1.5 rounded-full border-0 bg-gradient-to-r from-[#00754a] to-[#0a84d8] px-3 py-1 text-xs text-white shadow-sm"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Your complete education & career companion
