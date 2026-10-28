@@ -20,6 +20,7 @@ import {
   ClipboardCheck,
   Trophy,
   CheckCircle2,
+  Briefcase,
 } from "lucide-react"
 import { useAppStore, type ViewName } from "@/lib/store"
 import { Button } from "@/components/ui/button"
@@ -74,27 +75,31 @@ const FEATURES: {
   desc: string
   icon: React.ElementType
   tint: string
+  gradient: string
 }[] = [
   {
     view: "abroad",
     title: "Study Abroad",
     desc: "Country-by-country guidance on visas, costs, intakes & post-study work.",
     icon: Globe2,
-    tint: "bg-primary/10 text-primary",
+    tint: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+    gradient: "from-emerald-500 to-teal-500",
   },
   {
     view: "courses",
     title: "Courses",
     desc: "Explore UG, PG, diploma & professional programs across fields.",
     icon: BookOpen,
-    tint: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+    tint: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+    gradient: "from-sky-500 to-cyan-500",
   },
   {
     view: "universities",
     title: "Universities",
     desc: "Browse top-ranked universities with admissions, fees & rankings.",
     icon: Building2,
-    tint: "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+    tint: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
+    gradient: "from-violet-500 to-purple-500",
   },
   {
     view: "exams",
@@ -102,6 +107,7 @@ const FEATURES: {
     desc: "Patterns, syllabus, eligibility & dates for JEE, NEET, GRE, IELTS & more.",
     icon: FileText,
     tint: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+    gradient: "from-amber-500 to-orange-500",
   },
   {
     view: "scholarships",
@@ -109,13 +115,39 @@ const FEATURES: {
     desc: "Funding opportunities from governments, universities & private bodies.",
     icon: Award,
     tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
+    gradient: "from-rose-500 to-pink-500",
+  },
+  {
+    view: "careers",
+    title: "Career Library",
+    desc: "Explore 140+ careers with roadmaps, skills, salaries & pathways.",
+    icon: Briefcase,
+    tint: "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300",
+    gradient: "from-fuchsia-500 to-pink-500",
   },
   {
     view: "tests",
     title: "Psychometric Assessments",
     desc: "Scientific career, personality & aptitude tests with detailed reports.",
     icon: Brain,
-    tint: "bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300",
+    tint: "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300",
+    gradient: "from-indigo-500 to-blue-500",
+  },
+  {
+    view: "mocktests",
+    title: "Mock Tests",
+    desc: "Free practice tests for IELTS, TOEFL, SAT, GRE, GMAT & more — with instant scoring.",
+    icon: ClipboardCheck,
+    tint: "bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+    gradient: "from-teal-500 to-emerald-500",
+  },
+  {
+    view: "recommendations",
+    title: "Career Match",
+    desc: "Get personalised course & university recommendations based on your profile.",
+    icon: Compass,
+    tint: "bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300",
+    gradient: "from-cyan-500 to-blue-500",
   },
 ]
 
@@ -124,21 +156,29 @@ const STEPS = [
     icon: Compass,
     title: "Explore",
     desc: "Browse countries, courses, universities, exams & scholarships in one place.",
+    tint: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+    ring: "text-sky-500",
   },
   {
     icon: Brain,
     title: "Assess",
     desc: "Take scientifically designed psychometric tests to discover your fit.",
+    tint: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
+    ring: "text-violet-500",
   },
   {
     icon: ClipboardCheck,
     title: "Apply",
     desc: "Follow clear visa, document & admission checklists for each destination.",
+    tint: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+    ring: "text-amber-500",
   },
   {
     icon: Trophy,
     title: "Achieve",
     desc: "Track your journey, save favorites and reach your study & career goals.",
+    tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
+    ring: "text-rose-500",
   },
 ]
 
@@ -169,11 +209,11 @@ export function HomeView() {
   })
 
   const statsCards = [
-    { key: "countries", label: "Countries", icon: Globe2, value: stats?.countries },
-    { key: "courses", label: "Courses", icon: BookOpen, value: stats?.courses },
-    { key: "universities", label: "Universities", icon: Building2, value: stats?.universities },
-    { key: "exams", label: "Exams", icon: FileText, value: stats?.exams },
-    { key: "scholarships", label: "Scholarships", icon: Award, value: stats?.scholarships },
+    { key: "countries", label: "Countries", icon: Globe2, value: stats?.countries, tint: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" },
+    { key: "courses", label: "Courses", icon: BookOpen, value: stats?.courses, tint: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
+    { key: "universities", label: "Universities", icon: Building2, value: stats?.universities, tint: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
+    { key: "exams", label: "Exams", icon: FileText, value: stats?.exams, tint: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
+    { key: "scholarships", label: "Scholarships", icon: Award, value: stats?.scholarships, tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" },
   ]
 
   const popularDestinations = (countries ?? []).slice(0, 6)
@@ -183,8 +223,9 @@ export function HomeView() {
       {/* ---------- Hero ---------- */}
       <section className="relative overflow-hidden">
         <div className="hero-grid absolute inset-0" aria-hidden />
+        <div className="hero-blobs absolute inset-0" aria-hidden />
         <div
-          className="absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-background"
+          className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-background"
           aria-hidden
         />
         <div className="relative mx-auto max-w-7xl px-4 pb-16 pt-16 sm:px-6 sm:pt-20 lg:px-8 lg:pb-24 lg:pt-24">
@@ -197,10 +238,9 @@ export function HomeView() {
             >
               <motion.div variants={fadeUp}>
                 <Badge
-                  variant="secondary"
-                  className="gap-1.5 rounded-full px-3 py-1 text-xs"
+                  className="gap-1.5 rounded-full border-0 bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1 text-xs text-white shadow-sm"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-primary" />
+                  <Sparkles className="h-3.5 w-3.5" />
                   Your complete education & career companion
                 </Badge>
               </motion.div>
@@ -209,7 +249,7 @@ export function HomeView() {
                 className="text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl lg:text-6xl"
               >
                 Your Complete Guide to Studying in{" "}
-                <span className="gradient-text">India & Abroad</span>
+                <span className="gradient-text-rainbow">India & Abroad</span>
               </motion.h1>
               <motion.p
                 variants={fadeUp}
@@ -225,7 +265,7 @@ export function HomeView() {
               >
                 <Button
                   size="lg"
-                  className="h-11 px-6 text-sm"
+                  className="btn-gradient h-11 border-0 px-6 text-sm text-white shadow-md"
                   onClick={() => setView("abroad")}
                 >
                   <Globe2 className="h-4 w-4" />
@@ -234,7 +274,7 @@ export function HomeView() {
                 <Button
                   size="lg"
                   variant="outline"
-                  className="h-11 px-6 text-sm"
+                  className="h-11 border-violet-500/40 px-6 text-sm text-violet-600 hover:bg-violet-500/10 hover:text-violet-700 dark:text-violet-300 dark:hover:bg-violet-500/15"
                   onClick={() => setView("recommendations")}
                 >
                   <Compass className="h-4 w-4" />
@@ -246,15 +286,15 @@ export function HomeView() {
                 className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-sm text-muted-foreground"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
                   Trusted guidance
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-primary" />
+                  <Users className="h-4 w-4 text-sky-500" />
                   Built for students
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <TrendingUp className="h-4 w-4 text-primary" />
+                  <TrendingUp className="h-4 w-4 text-violet-500" />
                   Career-first approach
                 </span>
               </motion.div>
@@ -338,9 +378,10 @@ export function HomeView() {
             const Icon = s.icon
             return (
               <motion.div key={s.key} variants={fadeUp}>
-                <Card className="h-full gap-3 rounded-2xl p-4 sm:p-5">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <Card className="card-hover group relative h-full gap-3 overflow-hidden rounded-2xl p-4 sm:p-5">
+                  <div className={`absolute -right-6 -top-6 h-20 w-20 rounded-full ${s.tint} opacity-40 blur-xl transition-opacity group-hover:opacity-70`} />
+                  <div className="relative flex items-center gap-3">
+                    <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${s.tint}`}>
                       <Icon className="h-5 w-5" />
                     </div>
                     {statsLoading ? (
@@ -351,7 +392,7 @@ export function HomeView() {
                       </span>
                     )}
                   </div>
-                  <p className="text-sm font-medium text-muted-foreground">
+                  <p className="relative text-sm font-medium text-muted-foreground">
                     {s.label}
                   </p>
                 </Card>
@@ -364,11 +405,11 @@ export function HomeView() {
       {/* ---------- Feature cards ---------- */}
       <section className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="mb-10 text-center">
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+          <p className="text-sm font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
             What we offer
           </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-            One platform, every step of your journey
+            One platform, <span className="gradient-text">every step</span> of your journey
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
             From picking a country to cracking an exam and funding your degree —
@@ -388,12 +429,14 @@ export function HomeView() {
             return (
               <motion.div key={f.view} variants={fadeUp}>
                 <Card
-                  className="card-hover h-full cursor-pointer rounded-2xl"
+                  className="card-hover group relative h-full cursor-pointer overflow-hidden rounded-2xl"
                   onClick={() => setView(f.view)}
                 >
+                  {/* Colorful top gradient bar on hover */}
+                  <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${f.gradient} opacity-0 transition-opacity group-hover:opacity-100`} />
                   <CardHeader className="gap-3">
                     <div
-                      className={`flex h-12 w-12 items-center justify-center rounded-xl ${f.tint}`}
+                      className={`flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br ${f.gradient} text-white shadow-md`}
                     >
                       <Icon className="h-6 w-6" />
                     </div>
@@ -420,11 +463,11 @@ export function HomeView() {
         <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="mb-10 flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+              <p className="text-sm font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-400">
                 Popular destinations
               </p>
               <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-                Where students go
+                Where <span className="gradient-text">students go</span>
               </h2>
               <p className="mt-3 max-w-2xl text-muted-foreground">
                 Curated guidance for the most sought-after study destinations
@@ -509,14 +552,18 @@ export function HomeView() {
           viewport={{ once: true, margin: "-80px" }}
           transition={{ duration: 0.5 }}
         >
-          <Card className="relative overflow-hidden rounded-3xl border-primary/20 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-6 sm:p-10">
+          <Card className="relative overflow-hidden rounded-3xl border-violet-500/20 bg-gradient-to-br from-emerald-500/10 via-violet-500/8 to-amber-500/10 p-6 sm:p-10">
             <div
-              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-primary/15 blur-3xl"
+              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-violet-500/20 blur-3xl"
+              aria-hidden
+            />
+            <div
+              className="pointer-events-none absolute -bottom-16 -left-16 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl"
               aria-hidden
             />
             <div className="relative flex flex-col items-start gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-col gap-4">
-                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md">
                   <Brain className="h-7 w-7" />
                 </div>
                 <div>
@@ -531,13 +578,13 @@ export function HomeView() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Badge variant="secondary" className="gap-1">
+                  <Badge className="gap-1 border-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                     <Sparkles className="h-3 w-3" /> RIASEC / Holland
                   </Badge>
-                  <Badge variant="secondary" className="gap-1">
+                  <Badge className="gap-1 border-0 bg-violet-500/15 text-violet-700 dark:text-violet-300">
                     <Sparkles className="h-3 w-3" /> Big Five Personality
                   </Badge>
-                  <Badge variant="secondary" className="gap-1">
+                  <Badge className="gap-1 border-0 bg-amber-500/15 text-amber-700 dark:text-amber-300">
                     <Sparkles className="h-3 w-3" /> Aptitude & Direction
                   </Badge>
                 </div>
@@ -545,7 +592,7 @@ export function HomeView() {
               <div className="flex shrink-0 flex-col gap-3 sm:flex-row lg:flex-col">
                 <Button
                   size="lg"
-                  className="h-11 px-6"
+                  className="h-11 border-0 bg-gradient-to-r from-violet-500 to-fuchsia-500 px-6 text-white shadow-md hover:from-violet-600 hover:to-fuchsia-600"
                   onClick={() => setView("tests")}
                 >
                   <Brain className="h-4 w-4" />
@@ -554,7 +601,7 @@ export function HomeView() {
                 <Button
                   size="lg"
                   variant="outline"
-                  className="h-11 px-6"
+                  className="h-11 border-emerald-500/40 px-6 text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700 dark:text-emerald-300 dark:hover:bg-emerald-500/15"
                   onClick={() => setView("recommendations")}
                 >
                   <Compass className="h-4 w-4" />
@@ -567,14 +614,14 @@ export function HomeView() {
       </section>
 
       {/* ---------- How it works ---------- */}
-      <section className="bg-muted/30">
+      <section className="gradient-band">
         <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="mb-10 text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+            <p className="text-sm font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-400">
               How it works
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-              Your journey, in four steps
+              Your journey, in <span className="gradient-text-rainbow">four steps</span>
             </h2>
           </div>
 
@@ -589,11 +636,11 @@ export function HomeView() {
               const Icon = step.icon
               return (
                 <motion.div key={step.title} variants={fadeUp}>
-                  <Card className="relative h-full gap-3 rounded-2xl p-5">
-                    <div className="absolute right-4 top-4 text-5xl font-black text-primary/10">
+                  <Card className="card-hover relative h-full gap-3 rounded-2xl p-5">
+                    <div className={`absolute right-4 top-4 text-5xl font-black ${step.ring} opacity-10`}>
                       {i + 1}
                     </div>
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${step.tint}`}>
                       <Icon className="h-5 w-5" />
                     </div>
                     <CardTitle className="mt-2 text-lg">{step.title}</CardTitle>
@@ -608,15 +655,62 @@ export function HomeView() {
 
           <div className="mt-10 flex flex-col items-center gap-3 text-center">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 text-primary" />
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
               Ready when you are — start anywhere, finish ahead.
             </div>
-            <Button size="lg" onClick={() => setView("abroad")}>
+            <Button size="lg" className="btn-gradient border-0 text-white shadow-md" onClick={() => setView("abroad")}>
               <Globe2 className="h-4 w-4" />
               Start exploring
             </Button>
           </div>
         </div>
+      </section>
+
+      {/* ---------- Vibrant final CTA banner ---------- */}
+      <section className="mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.5 }}
+          className="cta-gradient relative overflow-hidden rounded-3xl p-8 text-center text-white shadow-xl sm:p-14"
+        >
+          {/* Floating decorative shapes */}
+          <div className="float-slow pointer-events-none absolute -left-8 top-6 h-24 w-24 rounded-2xl bg-white/15 backdrop-blur-sm" aria-hidden />
+          <div className="float-slow-delay pointer-events-none absolute -right-6 bottom-8 h-20 w-20 rounded-full bg-white/15 backdrop-blur-sm" aria-hidden />
+          <div className="float-slow pointer-events-none absolute right-16 top-10 h-12 w-12 rounded-lg bg-white/10" aria-hidden />
+          <div className="relative flex flex-col items-center gap-4">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
+              <GraduationCap className="h-8 w-8 text-white" />
+            </div>
+            <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
+              Your future starts with one step
+            </h2>
+            <p className="max-w-xl text-base text-white/90 sm:text-lg">
+              Join thousands of students exploring their path with EduCompass —
+              countries, courses, careers, scholarships & more, all in one place.
+            </p>
+            <div className="mt-2 flex flex-wrap justify-center gap-3">
+              <Button
+                size="lg"
+                className="border-0 bg-white px-6 text-emerald-700 shadow-md hover:bg-white/90"
+                onClick={() => setView("abroad")}
+              >
+                <Globe2 className="h-4 w-4" />
+                Start Exploring
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="border-white/50 bg-white/10 px-6 text-white backdrop-blur-sm hover:bg-white/20 hover:text-white"
+                onClick={() => setView("recommendations")}
+              >
+                <Compass className="h-4 w-4" />
+                Find Your Match
+              </Button>
+            </div>
+          </div>
+        </motion.div>
       </section>
     </div>
   )

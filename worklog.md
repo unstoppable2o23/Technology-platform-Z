@@ -748,3 +748,36 @@ Stage Summary:
 - Scholarships: 155 total (was 10), 6+ per country across all 25 countries.
 - Mock Tests: 15 exam types, 183 questions, full 4-step wizard with practice/exam modes, timer, scoring, explanations, topic-wise weaknesses.
 - Both features verified working end-to-end in the browser.
+
+---
+Task ID: 22 (Colorful & Energetic Home Redesign)
+Agent: Main (orchestrator)
+Task: Make the home page more colorful and energetic, pleasing to students; ensure dark mode toggle has no issues
+
+Work Log:
+- Updated src/app/globals.css with energetic, dark-mode-safe helpers:
+  • .gradient-text-rainbow: now uses 5-color animated gradient (emerald→cyan→violet→amber→pink) with rainbow-shift animation.
+  • .hero-blobs: now uses 4 colorful rgba blobs (emerald, violet, amber, pink) with a :is(.dark) variant for stronger opacity in dark mode.
+  • .cta-gradient: new animated 3-color gradient (emerald→cyan→violet) for the final CTA banner.
+  • .btn-gradient: now 3-color (emerald→teal→cyan) with animated background-position on hover.
+  • .float-slow / .float-slow-delay: new floating animations for decorative shapes.
+  • .card-hover: updated shadow/border to use rgba for dark-mode safety.
+  • .gradient-band: updated to rgba for dark-mode safety.
+- Updated src/components/views/home-view.tsx:
+  • Expanded FEATURES from 6 to 9 cards (added Career Library, Mock Tests, Career Match).
+  • Each feature card now has a `gradient` property and a vibrant gradient icon background (bg-gradient-to-br from-X to-Y text-white shadow-md) — emerald/teal, sky/cyan, violet/purple, amber/orange, rose/pink, fuchsia/pink, indigo/blue, teal/emerald, cyan/blue.
+  • Added a colorful top gradient bar on each card that appears on hover.
+  • Stats band cards now have a colorful blurred blob in the corner (using the card's tint) that intensifies on hover.
+  • Added a vibrant final CTA banner with .cta-gradient (animated emerald→cyan→violet), floating decorative shapes, white buttons, and a graduation cap icon — headline "Your future starts with one step".
+  • Imported Briefcase icon for the Career Library feature card.
+- Lint: 0 errors, 0 warnings.
+- Agent Browser + VLM verification (light AND dark mode):
+  * Light mode hero: rainbow gradient headline (teal→blue→purple→orange), fresh mint background, "very appealing and energetic for students".
+  * Light mode features: 9 cards with vibrant gradient icon backgrounds (teal/emerald, sky/cyan, violet, amber, rose, fuchsia) — "vibrant and appealing".
+  * Dark mode hero: "dark mode is implemented successfully with high accessibility standards", headline gradient "luminous and saturated", stats "perfectly visible", "no white-on-white or dark-on-dark issues".
+  * Dark mode features: "colorful icon backgrounds are highly vibrant and clearly visible", "dark mode actually enhances the vibrancy", text "easily readable", "no significant contrast issues".
+  * Dark mode toggle works correctly (html class switches to "dark").
+
+Stage Summary:
+- Home page redesigned to be more colorful and energetic: 9 feature cards with vibrant gradient icons, animated rainbow headline, colorful stats with blob accents, and a vibrant animated CTA banner with floating shapes.
+- Dark mode fully verified — no contrast issues, gradients pop even more, all text readable. The :is(.dark) variant on .hero-blobs ensures proper opacity in both modes.
