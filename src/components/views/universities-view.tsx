@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { UniversityLogo } from "@/components/university-logo"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -637,11 +637,7 @@ export function UniversitiesView() {
                         </label>
                       </div>
                       <div className="flex items-start gap-3">
-                        <Avatar className="h-12 w-12 shrink-0 border border-border bg-primary/10">
-                          <AvatarFallback className="bg-transparent text-sm font-bold text-primary">
-                            {initialsOf(uni.name)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <UniversityLogo name={uni.name} website={uni.website} size="md" />
                         <div className="min-w-0 flex-1">
                           <CardTitle className="line-clamp-2 pr-16 text-base leading-snug">
                             {uni.name}
@@ -762,11 +758,7 @@ export function UniversitiesView() {
             <>
               <DialogHeader>
                 <div className="flex items-start gap-4">
-                  <Avatar className="h-14 w-14 shrink-0 border border-border bg-primary/10">
-                    <AvatarFallback className="bg-transparent text-base font-bold text-primary">
-                      {initialsOf(selected.name)}
-                    </AvatarFallback>
-                  </Avatar>
+                  <UniversityLogo name={selected.name} website={selected.website} size="lg" />
                   <div className="min-w-0 flex-1 pr-8">
                     {selected.qsRanking && (
                       <div className="mb-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
@@ -987,11 +979,7 @@ export function UniversitiesView() {
                     icon={Building2}
                     render={(u) => (
                       <div className="flex items-center gap-2">
-                        <Avatar className="h-9 w-9 border border-border bg-primary/10">
-                          <AvatarFallback className="bg-transparent text-xs font-bold text-primary">
-                            {initialsOf(u.name)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <UniversityLogo name={u.name} website={u.website} size="sm" />
                         <span className="font-semibold leading-tight">
                           {u.name}
                         </span>

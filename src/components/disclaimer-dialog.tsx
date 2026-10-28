@@ -30,7 +30,7 @@ const SECTIONS = [
   {
     icon: ShieldCheck,
     title: "No Affiliation or Endorsement",
-    body: "EduCompass is an independent educational guidance platform. It is not affiliated with, endorsed by, or sponsored by any university, college, examination board, government authority, or scholarship provider referenced on this platform. All trademarks, examination names, and institutional names remain the property of their respective owners and are used solely for identification and informational purposes.",
+    body: "EduCompass is an independent educational guidance platform. It is not affiliated with, endorsed by, or sponsored by any university, college, examination board, government authority, or scholarship provider referenced on this platform. All university names, logos, and trademarks, examination names, and institutional names remain the property of their respective owners and are used solely for identification and informational purposes. University logos displayed on this platform are fetched directly from each institution's official website and are used in a directory context with links to the respective official websites.",
   },
   {
     icon: FileText,
