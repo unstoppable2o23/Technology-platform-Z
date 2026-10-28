@@ -1,7 +1,7 @@
 "use client"
 
 import { useAppStore, type ViewName } from "@/lib/store"
-import { GraduationCap, Mail, Phone, MapPin } from "lucide-react"
+import { GraduationCap, Mail, Phone, MapPin, ShieldCheck } from "lucide-react"
 
 const footerLinks: { title: string; links: { label: string; view?: ViewName }[] }[] = [
   {
@@ -30,6 +30,12 @@ const footerLinks: { title: string; links: { label: string; view?: ViewName }[] 
 
 export function SiteFooter() {
   const setView = useAppStore((s) => s.setView)
+
+  const openDisclaimer = () => {
+    if (typeof window !== "undefined" && (window as any).openDisclaimer) {
+      ;(window as any).openDisclaimer()
+    }
+  }
 
   return (
     <footer className="mt-auto border-t border-border/60 bg-muted/30">
@@ -84,7 +90,16 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border/60 pt-6 text-sm text-muted-foreground sm:flex-row">
-          <p>© {new Date().getFullYear()} EduCompass. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p>© {new Date().getFullYear()} EduCompass. All rights reserved.</p>
+            <button
+              onClick={openDisclaimer}
+              className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-primary"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Disclaimer &amp; Data Sources
+            </button>
+          </div>
           <p>Built for students, by educators.</p>
         </div>
       </div>

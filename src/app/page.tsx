@@ -4,6 +4,7 @@ import { useAppStore } from "@/lib/store"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { AuthDialog } from "@/components/auth-dialog"
+import { DisclaimerDialog } from "@/components/disclaimer-dialog"
 import { HomeView } from "@/components/views/home-view"
 import { AbroadView } from "@/components/views/abroad-view"
 import { CoursesView } from "@/components/views/courses-view"
@@ -90,6 +91,7 @@ export default function Home() {
       </main>
       <SiteFooter />
       <AuthDialog />
+      <DisclaimerDialog />
     </div>
   )
 }
