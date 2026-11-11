@@ -14,6 +14,7 @@ export type ViewName =
   | "admin"
   | "auth"
   | "mocktests"
+  | "join1"
 
 export type ViewParams = Record<string, any>
 

@@ -280,6 +280,15 @@ export function HomeView() {
                   <Compass className="h-4 w-4" />
                   Find Your Career Match
                 </Button>
+                {/* Join the 1% CTA */}
+                <Button
+                  size="lg"
+                  className="h-11 gap-2 rounded-xl border-0 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 px-6 text-sm font-bold text-white shadow-lg transition-all hover:scale-105 hover:shadow-xl"
+                  onClick={() => setView("join1")}
+                >
+                  <Trophy className="h-4 w-4" />
+                  Join the 1%
+                </Button>
               </motion.div>
               <motion.div
                 variants={fadeUp}

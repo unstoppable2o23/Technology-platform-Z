@@ -17,6 +17,7 @@ import { RecommendationsView } from "@/components/views/recommendations-view"
 import { DashboardView } from "@/components/views/dashboard-view"
 import { AdminView } from "@/components/views/admin-view"
 import { MockTestsView } from "@/components/views/mock-tests-view"
+import { Join1View } from "@/components/views/join1-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 
@@ -68,6 +69,8 @@ export default function Home() {
         return <AdminView />
       case "mocktests":
         return <MockTestsView />
+      case "join1":
+        return <Join1View />
       default:
         return <HomeView />
     }
