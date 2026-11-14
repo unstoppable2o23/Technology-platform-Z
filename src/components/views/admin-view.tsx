@@ -1236,15 +1236,15 @@ export function AdminView() {
         </div>
       </motion.div>
 
-      <Tabs value={active} onValueChange={setActive} className="mt-6 flex flex-col gap-4 lg:flex-row lg:items-start">
+      <Tabs value={active} onValueChange={setActive} className="mt-6 flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start">
         <TabsList
-          className="scroll-thin h-auto w-full shrink-0 overflow-x-auto rounded-lg p-1 lg:w-56 lg:flex-col"
+          className="scroll-thin h-auto w-full max-w-full shrink-0 overflow-x-auto rounded-lg p-1 lg:w-56 lg:flex-col"
         >
           {tabs.map((t) => (
             <TabsTrigger
               key={t.key}
               value={t.key}
-              className="flex items-center justify-start gap-2 px-3 py-2 lg:w-full"
+              className="flex shrink-0 items-center justify-start gap-2 px-3 py-2 lg:w-full"
             >
               {t.icon}
               <span className="whitespace-nowrap">{t.label}</span>
