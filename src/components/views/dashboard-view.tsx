@@ -18,6 +18,8 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Target,
+  TrendingUp,
 } from "lucide-react"
 
 import { useAppStore } from "@/lib/store"
@@ -240,12 +242,17 @@ export function DashboardView() {
       </div>
 
       {/* Tabs */}
-      <Tabs defaultValue="saved" className="mt-8">
+      <Tabs defaultValue="recommendations" className="mt-8">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+          <TabsTrigger value="recommendations">Smart Matches</TabsTrigger>
           <TabsTrigger value="saved">Saved Items</TabsTrigger>
           <TabsTrigger value="assessments">My Assessments</TabsTrigger>
           <TabsTrigger value="profile">Profile</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="recommendations" className="mt-4">
+          <SmartRecommendationsTab onExplore={() => setView("universities")} onExams={() => setView("exams")} />
+        </TabsContent>
 
         <TabsContent value="saved" className="mt-4">
           <SavedItemsTab
@@ -741,5 +748,295 @@ function ProfileForm({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+// ===== Smart Recommendations Tab =====
+type SmartRec = {
+  id: string
+  name: string
+  qsRanking: number | null
+  city: string | null
+  website: string | null
+  tuitionFeeRange: string | null
+  acceptanceRate: string | null
+  popularCourses: string[]
+  tier: "safety" | "target" | "reach"
+  fitScore: number
+  breakdown: { budget: number; academic: number; major: number; exam: number; location: number }
+  reasons: string[]
+  country: { id: string; name: string; code: string; flagEmoji: string | null } | null
+}
+
+function SmartRecommendationsTab({
+  onExplore,
+  onExams,
+}: {
+  onExplore: () => void
+  onExams: () => void
+}) {
+  const { data, isLoading, isError } = useQuery<{
+    safety: SmartRec[]
+    target: SmartRec[]
+    reach: SmartRec[]
+    totalMatched: number
+    profile: any
+  }>({
+    queryKey: ["smart-recs"],
+    queryFn: async () => {
+      const res = await fetch("/api/smart-recommendations")
+      if (!res.ok) throw new Error("Failed to load recommendations")
+      return res.json()
+    },
+  })
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-32 rounded-2xl" />
+        <Skeleton className="h-32 rounded-2xl" />
+        <Skeleton className="h-32 rounded-2xl" />
+      </div>
+    )
+  }
+
+  if (isError) {
+    return (
+      <Card className="rounded-2xl p-8 text-center">
+        <p className="text-sm text-muted-foreground">
+          Couldn't load recommendations. Please complete your profile first.
+        </p>
+      </Card>
+    )
+  }
+
+  if (!data || data.totalMatched === 0) {
+    return (
+      <Card className="rounded-2xl p-8 text-center">
+        <GraduationCap className="mx-auto h-10 w-10 text-muted-foreground" />
+        <h3 className="mt-3 text-lg font-semibold">No matches yet</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Complete your onboarding profile to get personalized university recommendations.
+        </p>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Profile summary banner */}
+      {data.profile && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card/50 p-4">
+          <Sparkles className="h-5 w-5 text-primary" />
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {data.profile.intendedField && (
+              <span><b className="text-foreground">{data.profile.intendedField}</b> <span className="text-muted-foreground">· {data.profile.targetLevel}</span></span>
+            )}
+            {data.profile.studyDestination && (
+              <span className="text-muted-foreground">→ {data.profile.studyDestination}</span>
+            )}
+            {data.profile.targetCountries?.length > 0 && (
+              <span className="text-muted-foreground">{data.profile.targetCountries.join(", ")}</span>
+            )}
+            {data.profile.budgetTotal && (
+              <span className="text-muted-foreground">· Budget: {data.profile.budgetTotal}</span>
+            )}
+          </div>
+          <Badge variant="secondary" className="ml-auto">
+            {data.totalMatched} universities matched
+          </Badge>
+        </div>
+      )}
+
+      {/* Safety tier */}
+      {data.safety.length > 0 && (
+        <RecTierSection
+          title="Safety Schools"
+          subtitle="High probability of admission — your profile exceeds their benchmarks"
+          icon={<CheckCircle2 className="h-5 w-5" />}
+          color="emerald"
+          recommendations={data.safety}
+          onExplore={onExplore}
+          onExams={onExams}
+        />
+      )}
+
+      {/* Target tier */}
+      {data.target.length > 0 && (
+        <RecTierSection
+          title="Target Schools"
+          subtitle="Good alignment — your profile matches their typical admits"
+          icon={<Target className="h-5 w-5" />}
+          color="amber"
+          recommendations={data.target}
+          onExplore={onExplore}
+          onExams={onExams}
+        />
+      )}
+
+      {/* Reach tier */}
+      {data.reach.length > 0 && (
+        <RecTierSection
+          title="Reach Schools"
+          subtitle="Highly competitive — consider strengthening your profile or test scores"
+          icon={<TrendingUp className="h-5 w-5" />}
+          color="rose"
+          recommendations={data.reach}
+          onExplore={onExplore}
+          onExams={onExams}
+        />
+      )}
+    </div>
+  )
+}
+
+const TIER_STYLES = {
+  emerald: { badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", ring: "ring-emerald-500/20", bar: "bg-emerald-500" },
+  amber: { badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300", ring: "ring-amber-500/20", bar: "bg-amber-500" },
+  rose: { badge: "bg-rose-500/15 text-rose-700 dark:text-rose-300", ring: "ring-rose-500/20", bar: "bg-rose-500" },
+}
+
+function RecTierSection({
+  title,
+  subtitle,
+  icon,
+  color,
+  recommendations,
+  onExplore,
+  onExams,
+}: {
+  title: string
+  subtitle: string
+  icon: React.ReactNode
+  color: "emerald" | "amber" | "rose"
+  recommendations: SmartRec[]
+  onExplore: () => void
+  onExams: () => void
+}) {
+  const styles = TIER_STYLES[color]
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3 }}
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <div className={cn("flex h-8 w-8 items-center justify-center rounded-lg", styles.badge)}>
+          {icon}
+        </div>
+        <div>
+          <h3 className="text-base font-semibold">{title}</h3>
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
+        </div>
+        <Badge variant="outline" className="ml-auto">{recommendations.length}</Badge>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {recommendations.map((rec, i) => (
+          <RecCard key={rec.id} rec={rec} color={color} delay={i * 0.04} onExplore={onExplore} onExams={onExams} />
+        ))}
+      </div>
+    </motion.div>
+  )
+}
+
+function RecCard({
+  rec,
+  color,
+  delay,
+  onExplore,
+  onExams,
+}: {
+  rec: SmartRec
+  color: "emerald" | "amber" | "rose"
+  delay: number
+  onExplore: () => void
+  onExams: () => void
+}) {
+  const styles = TIER_STYLES[color]
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, delay }}
+    >
+      <Card className={cn("card-hover relative overflow-hidden rounded-xl ring-1", styles.ring)}>
+        <div className={cn("absolute inset-x-0 top-0 h-1", styles.bar)} />
+        <CardContent className="p-4">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 text-sm font-semibold leading-snug">{rec.name}</p>
+              {rec.city && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {rec.city}{rec.country ? `, ${rec.country.name}` : ""}
+                </p>
+              )}
+            </div>
+            {/* Fit score circle */}
+            <div className={cn("flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-full", styles.badge)}>
+              <span className="text-lg font-black leading-none">{rec.fitScore}</span>
+              <span className="text-[8px] font-medium uppercase">Fit</span>
+            </div>
+          </div>
+
+          {/* QS ranking + acceptance */}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {rec.qsRanking && (
+              <Badge variant="outline" className="text-[10px]">QS #{rec.qsRanking}</Badge>
+            )}
+            {rec.acceptanceRate && (
+              <Badge variant="outline" className="text-[10px]">Accept: {rec.acceptanceRate}</Badge>
+            )}
+            {rec.tuitionFeeRange && (
+              <Badge variant="outline" className="max-w-[120px] truncate text-[10px]">{rec.tuitionFeeRange}</Badge>
+            )}
+          </div>
+
+          {/* Breakdown bars */}
+          <div className="mt-3 space-y-1.5">
+            {[
+              { label: "Budget", value: rec.breakdown.budget },
+              { label: "Academic", value: rec.breakdown.academic },
+              { label: "Major", value: rec.breakdown.major },
+              { label: "Exams", value: rec.breakdown.exam },
+              { label: "Location", value: rec.breakdown.location },
+            ].map((item) => (
+              <div key={item.label} className="flex items-center gap-2">
+                <span className="w-14 shrink-0 text-[10px] font-medium text-muted-foreground">{item.label}</span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className={cn("h-full rounded-full transition-all", styles.bar)}
+                    style={{ width: `${item.value}%` }}
+                  />
+                </div>
+                <span className="w-8 shrink-0 text-right text-[10px] font-semibold">{item.value}%</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Reasons */}
+          {rec.reasons.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1">
+              {rec.reasons.map((reason, i) => (
+                <Badge key={i} variant="secondary" className="bg-primary/5 text-[10px] font-normal text-muted-foreground">
+                  {reason}
+                </Badge>
+              ))}
+            </div>
+          )}
+
+          {/* Action buttons */}
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant="ghost" className="h-7 flex-1 text-xs" onClick={onExplore}>
+              <Building2 className="mr-1 h-3 w-3" /> Explore
+            </Button>
+            <Button size="sm" variant="ghost" className="h-7 flex-1 text-xs" onClick={onExams}>
+              <FileBarChart className="mr-1 h-3 w-3" /> Exams
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </motion.div>
   )
 }
