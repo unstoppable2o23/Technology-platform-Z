@@ -629,9 +629,10 @@ function ProfileForm({
       return res.json()
     },
     onSuccess: () => {
-      toast.success("Profile updated successfully")
+      toast.success("Profile updated — recommendations refreshed!")
       qc.invalidateQueries({ queryKey: ["dashboard"] })
       qc.invalidateQueries({ queryKey: ["profile"] })
+      qc.invalidateQueries({ queryKey: ["smart-recs"] })
       setDirty(false)
     },
     onError: () => toast.error("Could not save profile"),
@@ -788,6 +789,10 @@ function SmartRecommendationsTab({
       if (!res.ok) throw new Error("Failed to load recommendations")
       return res.json()
     },
+    // Always refetch when the component mounts or data is invalidated —
+    // ensures recommendations reflect the student's latest saved profile.
+    staleTime: 0,
+    refetchOnMount: true,
   })
 
   if (isLoading) {
@@ -851,7 +856,7 @@ function SmartRecommendationsTab({
       {/* Safety tier */}
       {data.safety.length > 0 && (
         <RecTierSection
-          title="Safety Schools"
+          title="Best Fit"
           subtitle="High probability of admission — your profile exceeds their benchmarks"
           icon={<CheckCircle2 className="h-5 w-5" />}
           color="emerald"
@@ -864,7 +869,7 @@ function SmartRecommendationsTab({
       {/* Target tier */}
       {data.target.length > 0 && (
         <RecTierSection
-          title="Target Schools"
+          title="Expected Goal"
           subtitle="Good alignment — your profile matches their typical admits"
           icon={<Target className="h-5 w-5" />}
           color="amber"
@@ -877,7 +882,7 @@ function SmartRecommendationsTab({
       {/* Reach tier */}
       {data.reach.length > 0 && (
         <RecTierSection
-          title="Reach Schools"
+          title="Aspirational"
           subtitle="Highly competitive — consider strengthening your profile or test scores"
           icon={<TrendingUp className="h-5 w-5" />}
           color="rose"
