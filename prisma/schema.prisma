@@ -28,13 +28,38 @@ model User {
 model StudentProfile {
   id                 String   @id @default(cuid())
   userId             String   @unique
-  educationLevel     String?  // 10th, 12th, UG, PG, Other
+  // Legacy fields (kept for backward compat with dashboard/recommendations)
+  educationLevel     String?
   currentQualification String?
   fieldOfInterest    String?
-  preferredCountries String?  // comma separated
+  preferredCountries String?
   budgetRange        String?
   careerGoals        String?
-  testScores         String?  // JSON: {ielts, toefl, gre, gmat, ...}
+  testScores         String?
+  // Onboarding fields (7-step wizard)
+  phone              String?
+  preferredChannel   String?  // WhatsApp, SMS, Email
+  currentGrade       String?  // 10th, 11th, 12th, UG, Gap Year, etc.
+  schoolName         String?
+  educationBoard     String?  // CBSE, ICSE, IB, Cambridge IGCSE, State Board
+  gpaOrScores        String?
+  parentName         String?
+  parentRelationship String?
+  parentPhone        String?
+  parentEmail        String?
+  parentInvolved     String?  // yes, no, somewhat
+  targetLevel        String?  // UG, PG, Diploma
+  intendedField      String?
+  examsPlanned       String?  // JSON array
+  studyDestination   String?  // India, Abroad, Both
+  targetCountries    String?  // JSON array
+  universityTier     String?  // Ivy League, Russell Group, NIRF, etc.
+  intakeTerm         String?  // Fall 2027, Spring 2028
+  budgetTotal        String?
+  fundingMechanism   String?  // Self-funded, Loan, Scholarship
+  extracurriculars   String?
+  careerObjective    String?  // Work abroad, Return to India, Research
+  onboardingComplete Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

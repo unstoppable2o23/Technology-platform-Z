@@ -32,6 +32,9 @@ interface AppState {
   // session
   session: { id: string; email: string; name: string; role: string } | null
   setSession: (s: AppState["session"]) => void
+  // onboarding
+  onboardingOpen: boolean
+  setOnboardingOpen: (open: boolean) => void
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -50,4 +53,6 @@ export const useAppStore = create<AppState>((set) => ({
   setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
   session: null,
   setSession: (session) => set({ session }),
+  onboardingOpen: false,
+  setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
 }))

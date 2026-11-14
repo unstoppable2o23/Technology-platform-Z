@@ -18,7 +18,7 @@ import { toast } from "sonner"
 import { Loader2, GraduationCap } from "lucide-react"
 
 export function AuthDialog() {
-  const { authOpen, authMode, setAuthOpen, setSession, setView } = useAppStore()
+  const { authOpen, authMode, setAuthOpen, setSession, setView, setOnboardingOpen } = useAppStore()
   const [loading, setLoading] = useState(false)
 
   // login state
@@ -103,7 +103,12 @@ export function AuthDialog() {
         setSuName("")
         setSuEmail("")
         setSuPassword("")
-        setView("dashboard")
+        // Trigger onboarding for new students
+        if (s.user.role === "STUDENT") {
+          setOnboardingOpen(true)
+        } else {
+          setView("dashboard")
+        }
       }
     } catch {
       toast.error("Something went wrong")

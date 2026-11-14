@@ -35,6 +35,30 @@ export async function GET() {
         budgetRange: profile.budgetRange,
         careerGoals: profile.careerGoals,
         testScores: safeParse(profile.testScores),
+        // Onboarding fields
+        phone: profile.phone,
+        preferredChannel: profile.preferredChannel,
+        currentGrade: profile.currentGrade,
+        schoolName: profile.schoolName,
+        educationBoard: profile.educationBoard,
+        gpaOrScores: profile.gpaOrScores,
+        parentName: profile.parentName,
+        parentRelationship: profile.parentRelationship,
+        parentPhone: profile.parentPhone,
+        parentEmail: profile.parentEmail,
+        parentInvolved: profile.parentInvolved,
+        targetLevel: profile.targetLevel,
+        intendedField: profile.intendedField,
+        examsPlanned: safeParse(profile.examsPlanned),
+        studyDestination: profile.studyDestination,
+        targetCountries: safeParse(profile.targetCountries),
+        universityTier: profile.universityTier,
+        intakeTerm: profile.intakeTerm,
+        budgetTotal: profile.budgetTotal,
+        fundingMechanism: profile.fundingMechanism,
+        extracurriculars: profile.extracurriculars,
+        careerObjective: profile.careerObjective,
+        onboardingComplete: profile.onboardingComplete,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
       },
@@ -48,23 +72,32 @@ export async function GET() {
   }
 }
 
-// PUT /api/profile — upsert StudentProfile
+// PUT /api/profile — upsert StudentProfile (supports onboarding fields)
 export async function PUT(req: Request) {
   try {
     const user = await requireUser()
 
     const body = await req.json().catch(() => ({}))
-    const data = {
-      educationLevel: typeof body.educationLevel === "string" ? body.educationLevel : null,
-      currentQualification:
-        typeof body.currentQualification === "string" ? body.currentQualification : null,
-      fieldOfInterest:
-        typeof body.fieldOfInterest === "string" ? body.fieldOfInterest : null,
-      preferredCountries:
-        typeof body.preferredCountries === "string" ? body.preferredCountries : null,
-      budgetRange: typeof body.budgetRange === "string" ? body.budgetRange : null,
-      careerGoals: typeof body.careerGoals === "string" ? body.careerGoals : null,
+
+    // Build data object from all known fields
+    const data: Record<string, any> = {}
+    const stringFields = [
+      "educationLevel", "currentQualification", "fieldOfInterest",
+      "preferredCountries", "budgetRange", "careerGoals",
+      "phone", "preferredChannel", "currentGrade", "schoolName",
+      "educationBoard", "gpaOrScores", "parentName", "parentRelationship",
+      "parentPhone", "parentEmail", "parentInvolved", "targetLevel",
+      "intendedField", "studyDestination", "universityTier", "intakeTerm",
+      "budgetTotal", "fundingMechanism", "extracurriculars", "careerObjective",
+    ]
+    for (const f of stringFields) {
+      if (typeof body[f] === "string") data[f] = body[f]
     }
+    // JSON array fields
+    if (typeof body.examsPlanned === "string") data.examsPlanned = body.examsPlanned
+    if (typeof body.targetCountries === "string") data.targetCountries = body.targetCountries
+    // Boolean
+    if (typeof body.onboardingComplete === "boolean") data.onboardingComplete = body.onboardingComplete
 
     const profile = await db.studentProfile.upsert({
       where: { userId: user.id },
@@ -83,6 +116,29 @@ export async function PUT(req: Request) {
         budgetRange: profile.budgetRange,
         careerGoals: profile.careerGoals,
         testScores: safeParse(profile.testScores),
+        phone: profile.phone,
+        preferredChannel: profile.preferredChannel,
+        currentGrade: profile.currentGrade,
+        schoolName: profile.schoolName,
+        educationBoard: profile.educationBoard,
+        gpaOrScores: profile.gpaOrScores,
+        parentName: profile.parentName,
+        parentRelationship: profile.parentRelationship,
+        parentPhone: profile.parentPhone,
+        parentEmail: profile.parentEmail,
+        parentInvolved: profile.parentInvolved,
+        targetLevel: profile.targetLevel,
+        intendedField: profile.intendedField,
+        examsPlanned: safeParse(profile.examsPlanned),
+        studyDestination: profile.studyDestination,
+        targetCountries: safeParse(profile.targetCountries),
+        universityTier: profile.universityTier,
+        intakeTerm: profile.intakeTerm,
+        budgetTotal: profile.budgetTotal,
+        fundingMechanism: profile.fundingMechanism,
+        extracurriculars: profile.extracurriculars,
+        careerObjective: profile.careerObjective,
+        onboardingComplete: profile.onboardingComplete,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
       },

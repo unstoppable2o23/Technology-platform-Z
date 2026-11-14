@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { AuthDialog } from "@/components/auth-dialog"
 import { DisclaimerDialog } from "@/components/disclaimer-dialog"
+import { OnboardingDialog } from "@/components/onboarding-dialog"
 import { HomeView } from "@/components/views/home-view"
 import { AbroadView } from "@/components/views/abroad-view"
 import { CoursesView } from "@/components/views/courses-view"
@@ -24,6 +25,9 @@ import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 export default function Home() {
   const view = useAppStore((s) => s.view)
   const session = useAppStore((s) => s.session)
+  const onboardingOpen = useAppStore((s) => s.onboardingOpen)
+  const setOnboardingOpen = useAppStore((s) => s.setOnboardingOpen)
+  const setView = useAppStore((s) => s.setView)
 
   const isAuthRequired =
     (view === "dashboard" || view === "admin") && !session
@@ -95,6 +99,14 @@ export default function Home() {
       <SiteFooter />
       <AuthDialog />
       <DisclaimerDialog />
+      <OnboardingDialog
+        open={onboardingOpen}
+        onClose={() => setOnboardingOpen(false)}
+        onComplete={() => {
+          setOnboardingOpen(false)
+          setView("dashboard")
+        }}
+      />
     </div>
   )
 }
