@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils"
 type Profile = {
   id: string
   userId: string
+  // Legacy
   educationLevel: string | null
   currentQualification: string | null
   fieldOfInterest: string | null
@@ -50,6 +51,32 @@ type Profile = {
   budgetRange: string | null
   careerGoals: string | null
   testScores: any
+  // Onboarding fields
+  phone: string | null
+  preferredChannel: string | null
+  currentGrade: string | null
+  schoolName: string | null
+  educationBoard: string | null
+  gpaOrScores: string | null
+  parentName: string | null
+  parentRelationship: string | null
+  parentPhone: string | null
+  parentEmail: string | null
+  parentInvolved: string | null
+  targetLevel: string | null
+  intendedField: string | null
+  examsPlanned: string[] | null
+  studyDestination: string | null
+  targetCountries: string[] | null
+  universityTier: string | null
+  intakeTerm: string | null
+  budgetTotal: string | null
+  fundingMechanism: string | null
+  extracurriculars: string | null
+  careerObjective: string | null
+  onboardingComplete: boolean
+  createdAt: string
+  updatedAt: string
 }
 
 type SavedItemT = {
@@ -609,12 +636,37 @@ function ProfileForm({
 }) {
   const qc = useQueryClient()
   const [form, setForm] = useState({
-    educationLevel: profile?.educationLevel ?? "",
-    currentQualification: profile?.currentQualification ?? "",
-    fieldOfInterest: profile?.fieldOfInterest ?? "",
+    // Personal & Contact
+    phone: profile?.phone ?? "",
+    preferredChannel: profile?.preferredChannel ?? "WhatsApp",
+    // Academic
+    currentGrade: profile?.currentGrade ?? profile?.educationLevel ?? "",
+    schoolName: profile?.schoolName ?? "",
+    educationBoard: profile?.educationBoard ?? "",
+    gpaOrScores: profile?.gpaOrScores ?? profile?.currentQualification ?? "",
+    // Parent
+    parentName: profile?.parentName ?? "",
+    parentRelationship: profile?.parentRelationship ?? "",
+    parentPhone: profile?.parentPhone ?? "",
+    parentEmail: profile?.parentEmail ?? "",
+    parentInvolved: profile?.parentInvolved ?? "yes",
+    // Goals
+    targetLevel: profile?.targetLevel ?? profile?.educationLevel ?? "",
+    intendedField: profile?.intendedField ?? profile?.fieldOfInterest ?? "",
+    examsPlanned: (profile?.examsPlanned ?? []) as string[],
+    // Destination
+    studyDestination: profile?.studyDestination ?? "",
+    targetCountries: (profile?.targetCountries ?? []) as string[],
+    universityTier: profile?.universityTier ?? "",
+    intakeTerm: profile?.intakeTerm ?? "",
+    // Budget
+    budgetTotal: profile?.budgetTotal ?? profile?.budgetRange ?? "",
+    fundingMechanism: profile?.fundingMechanism ?? "",
+    // Extra
+    extracurriculars: profile?.extracurriculars ?? "",
+    careerObjective: profile?.careerObjective ?? profile?.careerGoals ?? "",
+    // Legacy (kept for compat)
     preferredCountries: profile?.preferredCountries ?? "",
-    budgetRange: profile?.budgetRange ?? "",
-    careerGoals: profile?.careerGoals ?? "",
   })
   const [dirty, setDirty] = useState(false)
 
@@ -623,7 +675,18 @@ function ProfileForm({
       const res = await fetch("/api/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          // Sync legacy fields with new ones
+          educationLevel: data.currentGrade || data.targetLevel,
+          currentQualification: data.gpaOrScores,
+          fieldOfInterest: data.intendedField,
+          preferredCountries: data.targetCountries.join(", "),
+          budgetRange: data.budgetTotal,
+          careerGoals: data.careerObjective,
+          examsPlanned: JSON.stringify(data.examsPlanned),
+          targetCountries: JSON.stringify(data.targetCountries),
+        }),
       })
       if (!res.ok) throw new Error("Failed to save")
       return res.json()
@@ -638,117 +701,363 @@ function ProfileForm({
     onError: () => toast.error("Could not save profile"),
   })
 
-  const update = (key: keyof typeof form, value: string) => {
+  const update = (key: keyof typeof form, value: any) => {
     setForm((f) => ({ ...f, [key]: value }))
     setDirty(true)
   }
 
+  const toggleArrayItem = (key: "examsPlanned" | "targetCountries", item: string) => {
+    setForm((f) => {
+      const arr = f[key] as string[]
+      const newArr = arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]
+      return { ...f, [key]: newArr }
+    })
+    setDirty(true)
+  }
+
+  const EXAM_OPTIONS = ["SAT", "ACT", "JEE Main", "JEE Advanced", "NEET", "IELTS", "TOEFL", "PTE", "GRE", "GMAT", "CLAT", "UCAT", "MCAT", "GATE", "CAT"]
+  const COUNTRY_OPTIONS = ["India", "United States", "United Kingdom", "Canada", "Australia", "Germany", "France", "Netherlands", "Ireland", "New Zealand", "Singapore", "UAE", "Japan", "South Korea", "Switzerland", "Italy", "Spain", "Sweden", "Malaysia", "Hong Kong"]
+
   return (
     <Card className="py-6">
       <CardHeader>
-        <CardTitle className="text-lg">Student Profile</CardTitle>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <GraduationCap className="h-5 w-5 text-primary" />
+          Complete Profile Editor
+        </CardTitle>
         <p className="text-sm text-muted-foreground">
-          Keeping your profile up to date helps us recommend the right courses,
-          universities and careers.
+          Edit any field below — your university recommendations will recalculate
+          automatically when you save. All fields are editable.
         </p>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <div className="space-y-4">
-            {Array.from({ length: 6 }).map((_, i) => (
+            {Array.from({ length: 8 }).map((_, i) => (
               <Skeleton key={i} className="h-9 w-full" />
             ))}
           </div>
         ) : (
           <form
-            className="grid gap-4 md:grid-cols-2"
+            className="space-y-6"
             onSubmit={(e) => {
               e.preventDefault()
               saveMutation.mutate(form)
             }}
           >
-            <div className="space-y-2 md:col-span-1">
-              <Label htmlFor="educationLevel">Education Level</Label>
-              <Select
-                value={form.educationLevel}
-                onValueChange={(v) => update("educationLevel", v)}
-              >
-                <SelectTrigger id="educationLevel" className="w-full">
-                  <SelectValue placeholder="Select level" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="10th">10th</SelectItem>
-                  <SelectItem value="12th">12th</SelectItem>
-                  <SelectItem value="UG">Undergraduate</SelectItem>
-                  <SelectItem value="PG">Postgraduate</SelectItem>
-                  <SelectItem value="Other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2 md:col-span-1">
-              <Label htmlFor="currentQualification">Current Qualification</Label>
-              <Input
-                id="currentQualification"
-                value={form.currentQualification}
-                placeholder="e.g. Science (PCM), B.Tech CSE"
-                onChange={(e) => update("currentQualification", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2 md:col-span-1">
-              <Label htmlFor="fieldOfInterest">Field of Interest</Label>
-              <Input
-                id="fieldOfInterest"
-                value={form.fieldOfInterest}
-                placeholder="e.g. Engineering, Data Science"
-                onChange={(e) => update("fieldOfInterest", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2 md:col-span-1">
-              <Label htmlFor="preferredCountries">Preferred Countries</Label>
-              <Input
-                id="preferredCountries"
-                value={form.preferredCountries}
-                placeholder="e.g. USA, Germany, Canada"
-                onChange={(e) => update("preferredCountries", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2 md:col-span-1">
-              <Label htmlFor="budgetRange">Budget Range</Label>
-              <Input
-                id="budgetRange"
-                value={form.budgetRange}
-                placeholder="e.g. 20-40 Lakhs INR/year"
-                onChange={(e) => update("budgetRange", e.target.value)}
-              />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="careerGoals">Career Goals</Label>
-              <Textarea
-                id="careerGoals"
-                value={form.careerGoals}
-                rows={4}
-                placeholder="Describe your short and long-term career goals..."
-                onChange={(e) => update("careerGoals", e.target.value)}
-              />
-            </div>
-            <div className="md:col-span-2 flex items-center justify-end gap-2">
-              {dirty && (
-                <span className="text-xs text-muted-foreground">
-                  Unsaved changes
-                </span>
-              )}
-              <Button
-                type="submit"
-                disabled={saveMutation.isPending || !dirty}
-              >
+            {/* ===== Section: Personal & Contact ===== */}
+            <ProfileSection title="Personal & Contact" icon={Sparkles}>
+              <Field label="Phone Number">
+                <Input value={form.phone} placeholder="+91 98765 43210" onChange={(e) => update("phone", e.target.value)} />
+              </Field>
+              <Field label="Preferred Communication Channel">
+                <Select value={form.preferredChannel} onValueChange={(v) => update("preferredChannel", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="WhatsApp">WhatsApp</SelectItem>
+                    <SelectItem value="SMS">SMS</SelectItem>
+                    <SelectItem value="Email">Email</SelectItem>
+                    <SelectItem value="Call">Phone Call</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </ProfileSection>
+
+            {/* ===== Section: Academic Profile ===== */}
+            <ProfileSection title="Academic Profile" icon={GraduationCap}>
+              <Field label="Current Grade / Class">
+                <Select value={form.currentGrade} onValueChange={(v) => update("currentGrade", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select grade" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="8th">8th Standard</SelectItem>
+                    <SelectItem value="9th">9th Standard</SelectItem>
+                    <SelectItem value="10th">10th Standard</SelectItem>
+                    <SelectItem value="11th">11th Standard</SelectItem>
+                    <SelectItem value="12th">12th Standard</SelectItem>
+                    <SelectItem value="UG-1">UG - 1st Year</SelectItem>
+                    <SelectItem value="UG-2">UG - 2nd Year</SelectItem>
+                    <SelectItem value="UG-3">UG - 3rd Year</SelectItem>
+                    <SelectItem value="UG-4">UG - 4th Year</SelectItem>
+                    <SelectItem value="PG">Postgraduate</SelectItem>
+                    <SelectItem value="Gap Year">Gap Year</SelectItem>
+                    <SelectItem value="Working">Working Professional</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="School / College Name">
+                <Input value={form.schoolName} placeholder="e.g., Delhi Public School" onChange={(e) => update("schoolName", e.target.value)} />
+              </Field>
+              <Field label="Educational Board / Syllabus">
+                <Select value={form.educationBoard} onValueChange={(v) => update("educationBoard", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select board" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CBSE">CBSE</SelectItem>
+                    <SelectItem value="ICSE">ICSE / ISC</SelectItem>
+                    <SelectItem value="IB">IB</SelectItem>
+                    <SelectItem value="Cambridge IGCSE">Cambridge IGCSE / A-Levels</SelectItem>
+                    <SelectItem value="State Board">State Board</SelectItem>
+                    <SelectItem value="NIOS">NIOS</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="GPA / Marks / Recent Scores">
+                <Input value={form.gpaOrScores} placeholder="e.g., 95% in 10th, 8.5 CGPA" onChange={(e) => update("gpaOrScores", e.target.value)} />
+              </Field>
+            </ProfileSection>
+
+            {/* ===== Section: Parent / Guardian ===== */}
+            <ProfileSection title="Parent / Guardian Details" icon={Building2}>
+              <Field label="Parent / Guardian Name">
+                <Input value={form.parentName} placeholder="e.g., Rajesh Kumar" onChange={(e) => update("parentName", e.target.value)} />
+              </Field>
+              <Field label="Relationship">
+                <Select value={form.parentRelationship} onValueChange={(v) => update("parentRelationship", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Father">Father</SelectItem>
+                    <SelectItem value="Mother">Mother</SelectItem>
+                    <SelectItem value="Guardian">Guardian</SelectItem>
+                    <SelectItem value="Sibling">Sibling</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Parent Phone">
+                <Input value={form.parentPhone} placeholder="+91 98765 43210" onChange={(e) => update("parentPhone", e.target.value)} />
+              </Field>
+              <Field label="Parent Email">
+                <Input type="email" value={form.parentEmail} placeholder="parent@example.com" onChange={(e) => update("parentEmail", e.target.value)} />
+              </Field>
+              <Field label="Parent Involvement in Planning">
+                <Select value={form.parentInvolved} onValueChange={(v) => update("parentInvolved", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="yes">Yes — primary decision-makers</SelectItem>
+                    <SelectItem value="somewhat">Somewhat — we decide together</SelectItem>
+                    <SelectItem value="no">No — I decide independently</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </ProfileSection>
+
+            {/* ===== Section: Academic & Career Goals ===== */}
+            <ProfileSection title="Academic & Career Goals" icon={Target}>
+              <Field label="Target Study Level">
+                <Select value={form.targetLevel} onValueChange={(v) => update("targetLevel", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select level" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="UG">Undergraduate / Bachelor's</SelectItem>
+                    <SelectItem value="PG">Postgraduate / Master's</SelectItem>
+                    <SelectItem value="Diploma">Diploma / Certificate</SelectItem>
+                    <SelectItem value="Doctoral">PhD / Doctoral</SelectItem>
+                    <SelectItem value="Foundation">Foundation / Pathway</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Intended Field of Study / Major">
+                <Select value={form.intendedField} onValueChange={(v) => update("intendedField", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select field" /></SelectTrigger>
+                  <SelectContent className="max-h-72 scroll-thin">
+                    <SelectItem value="Computer Science">Computer Science / IT</SelectItem>
+                    <SelectItem value="Engineering">Engineering</SelectItem>
+                    <SelectItem value="Medicine">Medicine / Health Sciences</SelectItem>
+                    <SelectItem value="Business">Business / Management</SelectItem>
+                    <SelectItem value="Law">Law</SelectItem>
+                    <SelectItem value="Sciences">Sciences</SelectItem>
+                    <SelectItem value="Arts & Humanities">Arts & Humanities</SelectItem>
+                    <SelectItem value="Design">Design / Architecture</SelectItem>
+                    <SelectItem value="Data Science">Data Science / AI</SelectItem>
+                    <SelectItem value="Education">Education</SelectItem>
+                    <SelectItem value="Hospitality">Hospitality / Tourism</SelectItem>
+                    <SelectItem value="Commerce">Commerce / Finance</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <div className="md:col-span-2 space-y-2">
+                <Label>Exams Planned or Taken</Label>
+                <p className="text-xs text-muted-foreground">Click to toggle — currently selected: {form.examsPlanned.length}</p>
+                <div className="flex flex-wrap gap-2">
+                  {EXAM_OPTIONS.map((exam) => (
+                    <button
+                      key={exam}
+                      type="button"
+                      onClick={() => toggleArrayItem("examsPlanned", exam)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium transition-all",
+                        form.examsPlanned.includes(exam)
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border hover:border-primary/40"
+                      )}
+                    >
+                      {exam}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </ProfileSection>
+
+            {/* ===== Section: Destination Preferences ===== */}
+            <ProfileSection title="Destination Preferences" icon={ArrowRight}>
+              <Field label="Study Geography Preference">
+                <Select value={form.studyDestination} onValueChange={(v) => update("studyDestination", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select preference" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Abroad">Study Abroad</SelectItem>
+                    <SelectItem value="India">Study in India</SelectItem>
+                    <SelectItem value="Both">Open to Both</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="University Tier Preference">
+                <Select value={form.universityTier} onValueChange={(v) => update("universityTier", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select tier" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Ivy League">Ivy League (US)</SelectItem>
+                    <SelectItem value="Russell Group">Russell Group (UK)</SelectItem>
+                    <SelectItem value="Group of Eight">Group of Eight (Australia)</SelectItem>
+                    <SelectItem value="TU9">TU9 (Germany)</SelectItem>
+                    <SelectItem value="Top NIRF">Top NIRF (India)</SelectItem>
+                    <SelectItem value="IITs/NITs">IITs / NITs (India)</SelectItem>
+                    <SelectItem value="Top 100 QS">Top 100 QS</SelectItem>
+                    <SelectItem value="Top 500 QS">Top 500 QS</SelectItem>
+                    <SelectItem value="Any">Any accredited</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Intended Intake Term & Year">
+                <Select value={form.intakeTerm} onValueChange={(v) => update("intakeTerm", v)}>
+                  <SelectTrigger><SelectValue placeholder="e.g., Fall 2026" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Spring 2026">Spring 2026</SelectItem>
+                    <SelectItem value="Fall 2026">Fall 2026</SelectItem>
+                    <SelectItem value="Spring 2027">Spring 2027</SelectItem>
+                    <SelectItem value="Fall 2027">Fall 2027</SelectItem>
+                    <SelectItem value="Spring 2028">Spring 2028</SelectItem>
+                    <SelectItem value="Fall 2028">Fall 2028</SelectItem>
+                    <SelectItem value="2029+">2029 or later</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <div className="md:col-span-2 space-y-2">
+                <Label>Target Countries</Label>
+                <p className="text-xs text-muted-foreground">Click to toggle — currently selected: {form.targetCountries.length}</p>
+                <div className="flex flex-wrap gap-2">
+                  {COUNTRY_OPTIONS.map((country) => (
+                    <button
+                      key={country}
+                      type="button"
+                      onClick={() => toggleArrayItem("targetCountries", country)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium transition-all",
+                        form.targetCountries.includes(country)
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border hover:border-primary/40"
+                      )}
+                    >
+                      {country}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </ProfileSection>
+
+            {/* ===== Section: Budget Planning ===== */}
+            <ProfileSection title="Budget Planning" icon={Clock}>
+              <Field label="Total Budget Per Year">
+                <Select value={form.budgetTotal} onValueChange={(v) => update("budgetTotal", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select budget" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Under ₹5 Lakhs/year">Under ₹5 Lakhs/year</SelectItem>
+                    <SelectItem value="₹5-15 Lakhs/year">₹5-15 Lakhs/year</SelectItem>
+                    <SelectItem value="₹15-30 Lakhs/year">₹15-30 Lakhs/year</SelectItem>
+                    <SelectItem value="₹30-50 Lakhs/year">₹30-50 Lakhs/year</SelectItem>
+                    <SelectItem value="₹50+ Lakhs/year">₹50+ Lakhs/year</SelectItem>
+                    <SelectItem value="Not sure">Not sure yet</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Funding Mechanism">
+                <Select value={form.fundingMechanism} onValueChange={(v) => update("fundingMechanism", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select funding" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Self-funded">Self-funded / Family savings</SelectItem>
+                    <SelectItem value="Loan">Education loan</SelectItem>
+                    <SelectItem value="Scholarship">Scholarships / Financial aid</SelectItem>
+                    <SelectItem value="Mixed">Mixed</SelectItem>
+                    <SelectItem value="Not sure">Not sure</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </ProfileSection>
+
+            {/* ===== Section: Additional Context ===== */}
+            <ProfileSection title="Additional Context" icon={Sparkles}>
+              <div className="md:col-span-2 space-y-2">
+                <Label htmlFor="extracurriculars">Extracurricular Activities & Achievements</Label>
+                <Textarea
+                  id="extracurriculars"
+                  value={form.extracurriculars}
+                  rows={3}
+                  placeholder="e.g., National Science Olympiad Rank 47, School Head Boy, State Basketball..."
+                  onChange={(e) => update("extracurriculars", e.target.value)}
+                />
+              </div>
+              <Field label="Career Objective After Graduation">
+                <Select value={form.careerObjective} onValueChange={(v) => update("careerObjective", v)}>
+                  <SelectTrigger><SelectValue placeholder="Select objective" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Work Abroad">Work abroad (post-study visa)</SelectItem>
+                    <SelectItem value="Return India">Return to India</SelectItem>
+                    <SelectItem value="Research">Research / Academia / PhD</SelectItem>
+                    <SelectItem value="Entrepreneurship">Entrepreneurship</SelectItem>
+                    <SelectItem value="Not sure">Not sure yet</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </ProfileSection>
+
+            {/* ===== Save Bar ===== */}
+            <div className="flex items-center justify-between gap-2 border-t pt-4">
+              <div className="text-xs text-muted-foreground">
+                {dirty ? (
+                  <span className="font-medium text-amber-600">● Unsaved changes — recommendations will refresh on save</span>
+                ) : (
+                  <span>Last updated: {profile?.updatedAt ? new Date(profile.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}</span>
+                )}
+              </div>
+              <Button type="submit" disabled={saveMutation.isPending || !dirty}>
                 <Save className="h-4 w-4" />
-                {saveMutation.isPending ? "Saving..." : "Save Profile"}
+                {saveMutation.isPending ? "Saving..." : "Save Profile & Refresh Matches"}
               </Button>
             </div>
           </form>
         )}
       </CardContent>
     </Card>
+  )
+}
+
+// Helper components for the profile form
+function ProfileSection({ title, icon: Icon, children }: { title: string; icon: React.ElementType; children: React.ReactNode }) {
+  return (
+    <div className="space-y-3 rounded-xl border bg-card/30 p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold">
+        <Icon className="h-4 w-4 text-primary" />
+        {title}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">{children}</div>
+    </div>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      {children}
+    </div>
   )
 }
 
