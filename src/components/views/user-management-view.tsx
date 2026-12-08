@@ -189,9 +189,13 @@ function formatDate(iso: string): string {
   }
 }
 
-function absoluteShareUrl(sharePath: string): string {
-  if (typeof window === "undefined") return sharePath
-  return `${window.location.origin}${sharePath.startsWith("/") ? sharePath : `/${sharePath}`}`
+function absoluteShareUrl(shareUrl: string): string {
+  // The API now returns a full absolute URL (https://<site>/counsellor/<id>).
+  // If it's already absolute, return it as-is. Only prepend the current
+  // origin for relative paths (e.g. "/?ref=..." legacy format).
+  if (/^https?:\/\//i.test(shareUrl)) return shareUrl
+  if (typeof window === "undefined") return shareUrl
+  return `${window.location.origin}${shareUrl.startsWith("/") ? shareUrl : `/${shareUrl}`}`
 }
 
 // ============================================================
@@ -757,6 +761,7 @@ function PermissionsDialog({
 type CreateForm = {
   name: string
   email: string
+  phone: string
   password: string
   organisation: string
   specialisation: string
@@ -766,6 +771,7 @@ type CreateForm = {
 const EMPTY_FORM: CreateForm = {
   name: "",
   email: "",
+  phone: "",
   password: "",
   organisation: "",
   specialisation: "",
@@ -784,20 +790,28 @@ function CreateCounsellorDialog({
 
   const create = useMutation({
     mutationFn: (payload: CreateForm) =>
-      apiFetch<{ ok: boolean; userId: string; urlId: string; shareUrl: string }>(
-        "/api/admin/counsellors",
-        { method: "POST", body: JSON.stringify(payload) },
-      ),
+      apiFetch<{
+        ok: boolean
+        userId: string
+        urlId: string
+        counsellorId: string
+        shareUrl: string
+        name: string
+        email: string
+      }>("/api/admin/counsellors", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
     onSuccess: (res) => {
       const full = absoluteShareUrl(res.shareUrl)
       toast.success("Counsellor created", {
         description: (
           <span className="flex flex-col gap-1">
-            <span>Share this referral URL with the counsellor:</span>
+            <span>{res.name} can now log in. Share this referral URL:</span>
             <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{full}</code>
           </span>
         ),
-        duration: 8000,
+        duration: 10000,
         action: {
           label: "Copy",
           onClick: () => {
@@ -816,13 +830,37 @@ function CreateCounsellorDialog({
       void queryClient.invalidateQueries({ queryKey: ["admin", "audit-log"] })
     },
     onError: (err) => {
-      toast.error("Failed to create counsellor", { description: (err as Error).message })
+      toast.error("Failed to create counsellor", {
+        description: (err as Error).message,
+        duration: 8000,
+      })
+    },
+    // Safety net: guarantees isPending resets to false even if both onSuccess
+    // and onError somehow fail to fire (e.g. a component error mid-callback).
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "counsellors"] })
     },
   })
+
+  // Called by the Dialog whenever open changes. We block closing while a
+  // request is in-flight (prevents orphan submissions) and reset the form +
+  // mutation state when the dialog closes so the next open starts fresh.
+  const handleOpenChange = (v: boolean) => {
+    if (!v && create.isPending) return // don't close mid-request
+    if (!v) {
+      setForm(EMPTY_FORM)
+      create.reset()
+    }
+    onOpenChange(v)
+  }
 
   const submit = () => {
     if (!form.name.trim() || !form.email.trim() || !form.password.trim()) {
       toast.error("Name, email and password are required")
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("Please enter a valid email address")
       return
     }
     if (form.password.length < 6) {
@@ -836,12 +874,7 @@ function CreateCounsellorDialog({
     setForm((prev) => ({ ...prev, [key]: value }))
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(v) => {
-        if (!create.isPending) onOpenChange(v)
-      }}
-    >
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -874,6 +907,17 @@ function CreateCounsellorDialog({
               onChange={(e) => set("email", e.target.value)}
               placeholder="anjali@educompass.in"
               autoComplete="email"
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="cc-phone">Phone</Label>
+            <Input
+              id="cc-phone"
+              type="tel"
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+              placeholder="+91 90000 12345"
+              autoComplete="tel"
             />
           </div>
           <div className="grid gap-1.5 sm:col-span-2">

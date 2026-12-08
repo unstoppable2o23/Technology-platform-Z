@@ -1,4 +1,5 @@
 import { db } from "@/lib/db"
+import { randomBytes } from "crypto"
 
 /**
  * Permission system
@@ -125,8 +126,5 @@ export async function hasFeature(userId: string, role: RoleKey, feature: string)
  * clearly a counsellor slug and never collides with cuid user ids.
  */
 export function generateCounsellorUrlId(): string {
-  // crypto.randomBytes is available in Node 18+ server-side
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const crypto = require("crypto") as typeof import("crypto")
-  return "c-" + crypto.randomBytes(12).toString("hex")
+  return "c-" + randomBytes(12).toString("hex")
 }
