@@ -2,13 +2,15 @@ import { NextResponse } from "next/server"
 import { requireCounsellor } from "@/lib/session"
 import { db } from "@/lib/db"
 import { getUserPermissions } from "@/lib/permissions"
+import { buildCounsellorUrl } from "@/lib/counsellor-url"
 
 /**
  * Returns the authenticated counsellor's own profile:
- *  - unique referral URL id + full shareable URL
+ *  - unique COUNSELLOR-ID (urlId)
+ *  - full permanent referral URL: https://<site>/counsellor/<COUNSELLOR-ID>
  *  - organisation / specialisation / bio
  *  - their feature permissions (so the dashboard can show/hide modules)
- *  - counts of assigned students
+ *  - counts of assigned students (referral / registration count)
  */
 export async function GET() {
   try {
@@ -23,20 +25,18 @@ export async function GET() {
       return NextResponse.json({ error: "No counsellor profile for this account" }, { status: 404 })
     }
     const permissions = await getUserPermissions(user.id, user.role as "COUNSELLOR")
-    const origin =
-      typeof process.env.NEXTAUTH_URL === "string" && process.env.NEXTAUTH_URL.length > 0
-        ? process.env.NEXTAUTH_URL.replace(/\/$/, "")
-        : ""
-    const shareUrl = origin ? `${origin}/?ref=${cp.urlId}` : `/?ref=${cp.urlId}`
+    const shareUrl = buildCounsellorUrl(cp.urlId)
     return NextResponse.json({
       id: cp.id,
       urlId: cp.urlId,
+      counsellorId: cp.urlId, // alias for clarity in the "My Referral URL" section
       shareUrl,
       organisation: cp.organisation,
       specialisation: cp.specialisation,
       bio: cp.bio,
       isActive: cp.isActive,
       studentCount: cp._count.students,
+      referralCount: cp._count.students, // alias: students registered via this URL
       permissions,
     })
   } catch (e) {

@@ -229,19 +229,20 @@ export function CounsellorDashboardView() {
           </Badge>
         </div>
 
-        {/* Referral URL card */}
+        {/* My Referral URL card */}
         <Card className="mt-6 overflow-hidden border-primary/30">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Link2 className="h-4 w-4 text-primary" />
-              Your unique referral URL
+              My Referral URL
             </CardTitle>
             <CardDescription className="text-xs">
-              Share this link directly with students via WhatsApp or email. When they sign up,
-              they&apos;ll be automatically linked to your account.
+              Share this link directly with students via WhatsApp or email. When they open it and
+              register, they&apos;ll be automatically linked to your account.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
+            {/* Complete referral URL + copy */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 readOnly
@@ -254,14 +255,44 @@ export function CounsellorDashboardView() {
                 {copied ? "Copied" : "Copy URL"}
               </Button>
             </div>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs text-muted-foreground">
+
+            {/* Unique Counsellor ID + registration count */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border bg-muted/30 p-3">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Unique Counsellor ID
+                </p>
+                <p className="mt-1 truncate font-mono text-sm font-semibold text-foreground">
+                  {profile.urlId}
+                </p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-3">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Students Registered
+                </p>
+                <p className="mt-1 text-2xl font-bold text-primary">
+                  {profile.studentCount}
+                </p>
+              </div>
+              <div className="rounded-lg border bg-muted/30 p-3">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Status
+                </p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold">
+                  <BadgeCheck className="h-4 w-4 text-emerald-600" />
+                  {profile.isActive ? "Active" : "Paused"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" />
-                Non-guessable unique ID
+                Non-guessable unique ID (96-bit)
               </span>
               <span className="flex items-center gap-1.5">
                 <Users className="h-3.5 w-3.5 text-primary" />
-                {profile.studentCount} student{profile.studentCount === 1 ? "" : "s"} assigned
+                Auto-links students on registration
               </span>
             </div>
           </CardContent>

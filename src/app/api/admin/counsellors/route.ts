@@ -8,12 +8,15 @@ import {
   setUserPermissions,
 } from "@/lib/permissions"
 import { logAudit } from "@/lib/audit"
+import { buildCounsellorUrl } from "@/lib/counsellor-url"
 
 /**
  * Super Admin: create a new counsellor account.
- * A unique, non-guessable URL id is generated automatically. Test Interpreter
- * (and all other default counsellor features) are enabled by default — the
- * Super Admin can disable them later from the permission management panel.
+ * A unique, non-guessable COUNSELLOR-ID is generated automatically and a
+ * permanent referral URL of the form https://<site>/counsellor/<ID> is
+ * returned. Test Interpreter (and all other default counsellor features)
+ * are enabled by default — the Super Admin can disable them later from the
+ * permission management panel.
  */
 export async function POST(req: Request) {
   try {
@@ -68,7 +71,8 @@ export async function POST(req: Request) {
       ok: true,
       userId: user.id,
       urlId,
-      shareUrl: `/?ref=${urlId}`,
+      counsellorId: urlId,
+      shareUrl: buildCounsellorUrl(urlId),
     })
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Server error"
@@ -96,7 +100,8 @@ export async function GET() {
         email: c.user.email,
         phone: c.user.phone,
         urlId: c.urlId,
-        shareUrl: `/?ref=${c.urlId}`,
+        counsellorId: c.urlId,
+        shareUrl: buildCounsellorUrl(c.urlId),
         organisation: c.organisation,
         specialisation: c.specialisation,
         bio: c.bio,
