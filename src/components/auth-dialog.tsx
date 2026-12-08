@@ -18,7 +18,7 @@ import { toast } from "sonner"
 import { Loader2, GraduationCap } from "lucide-react"
 
 export function AuthDialog() {
-  const { authOpen, authMode, setAuthOpen, setSession, setView, setOnboardingOpen } = useAppStore()
+  const { authOpen, authMode, setAuthOpen, setSession, setView, setOnboardingOpen, counsellorRef, setCounsellorRef } = useAppStore()
   const [loading, setLoading] = useState(false)
 
   // login state
@@ -70,6 +70,7 @@ export function AuthDialog() {
           name: suName,
           email: suEmail,
           password: suPassword,
+          counsellorReferralId: counsellorRef || undefined,
         }),
       })
       const data = await res.json()
@@ -77,6 +78,9 @@ export function AuthDialog() {
         toast.error(data.error || "Signup failed")
         setLoading(false)
         return
+      }
+      if (data.linkedCounsellor) {
+        toast.success(`Linked to counsellor ${data.linkedCounsellor}`)
       }
       // auto login
       const res2 = await signIn("credentials", {
@@ -103,6 +107,8 @@ export function AuthDialog() {
         setSuName("")
         setSuEmail("")
         setSuPassword("")
+        // Clear the referral once consumed.
+        if (counsellorRef) setCounsellorRef(null)
         // Trigger onboarding for new students
         if (s.user.role === "STUDENT") {
           setOnboardingOpen(true)

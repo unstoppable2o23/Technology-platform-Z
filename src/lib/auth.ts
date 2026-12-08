@@ -15,10 +15,15 @@ export const authOptions: NextAuthOptions = {
         if (!credentials?.email || !credentials?.password) return null
         const user = await db.user.findUnique({
           where: { email: credentials.email.toLowerCase() },
+          include: { counsellorProfile: { select: { isActive: true } } },
         })
         if (!user) return null
         const valid = verifyPassword(credentials.password, user.password)
         if (!valid) return null
+        // Deactivated counsellors cannot log in.
+        if (user.role === "COUNSELLOR" && user.counsellorProfile && !user.counsellorProfile.isActive) {
+          return null
+        }
         return {
           id: user.id,
           email: user.email,

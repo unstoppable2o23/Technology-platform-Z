@@ -15,6 +15,8 @@ export type ViewName =
   | "auth"
   | "mocktests"
   | "join1"
+  | "counsellor"
+  | "usermgmt"
 
 export type ViewParams = Record<string, any>
 
@@ -35,6 +37,12 @@ interface AppState {
   // onboarding
   onboardingOpen: boolean
   setOnboardingOpen: (open: boolean) => void
+  // counsellor referral — populated when a student arrives via /?ref=<urlId>
+  // or /counsellor/<urlId>. The signup flow auto-links the new student to
+  // this counsellor.
+  counsellorRef: string | null
+  counsellorRefName: string | null
+  setCounsellorRef: (id: string | null, name?: string | null) => void
 }
 
 export const useAppStore = create<AppState>((set) => ({
@@ -55,4 +63,7 @@ export const useAppStore = create<AppState>((set) => ({
   setSession: (session) => set({ session }),
   onboardingOpen: false,
   setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
+  counsellorRef: null,
+  counsellorRefName: null,
+  setCounsellorRef: (counsellorRef, counsellorRefName = null) => set({ counsellorRef, counsellorRefName }),
 }))

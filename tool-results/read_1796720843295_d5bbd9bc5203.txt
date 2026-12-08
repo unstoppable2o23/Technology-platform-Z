@@ -1,0 +1,1269 @@
+     1→"use client"
+     2→
+     3→import { useState, useMemo } from "react"
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+     5→import { motion } from "framer-motion"
+     6→import { toast } from "sonner"
+     7→import {
+     8→  LayoutDashboard,
+     9→  BookOpen,
+    10→  Building2,
+    11→  FileText,
+    12→  Award,
+    13→  Globe2,
+    14→  Brain,
+    15→  Plus,
+    16→  Pencil,
+    17→  Trash2,
+    18→  IndianRupee,
+    19→  Receipt,
+    20→  TrendingUp,
+    21→  CheckCircle2,
+    22→  Clock,
+    23→  XCircle,
+    24→  Loader2,
+    25→} from "lucide-react"
+    26→import {
+    27→  BarChart,
+    28→  Bar,
+    29→  XAxis,
+    30→  YAxis,
+    31→  Tooltip,
+    32→  ResponsiveContainer,
+    33→  CartesianGrid,
+    34→  Cell,
+    35→} from "recharts"
+    36→
+    37→import { useAppStore } from "@/lib/store"
+    38→import { Button } from "@/components/ui/button"
+    39→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+    40→import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+    41→import { Badge } from "@/components/ui/badge"
+    42→import { Skeleton } from "@/components/ui/skeleton"
+    43→import { Input } from "@/components/ui/input"
+    44→import { Textarea } from "@/components/ui/textarea"
+    45→import { Label } from "@/components/ui/label"
+    46→import { Switch } from "@/components/ui/switch"
+    47→import {
+    48→  Select,
+    49→  SelectTrigger,
+    50→  SelectValue,
+    51→  SelectContent,
+    52→  SelectItem,
+    53→} from "@/components/ui/select"
+    54→import {
+    55→  Table,
+    56→  TableHeader,
+    57→  TableBody,
+    58→  TableRow,
+    59→  TableHead,
+    60→  TableCell,
+    61→} from "@/components/ui/table"
+    62→import {
+    63→  Dialog,
+    64→  DialogContent,
+    65→  DialogHeader,
+    66→  DialogTitle,
+    67→  DialogDescription,
+    68→  DialogFooter,
+    69→  DialogClose,
+    70→} from "@/components/ui/dialog"
+    71→import {
+    72→  AlertDialog,
+    73→  AlertDialogAction,
+    74→  AlertDialogCancel,
+    75→  AlertDialogContent,
+    76→  AlertDialogDescription,
+    77→  AlertDialogFooter,
+    78→  AlertDialogHeader,
+    79→  AlertDialogTitle,
+    80→} from "@/components/ui/alert-dialog"
+    81→import { cn } from "@/lib/utils"
+    82→
+    83→// ============================================================
+    84→// Shared types & helpers
+    85→// ============================================================
+    86→
+    87→type Item = Record<string, any>
+    88→
+    89→type FieldDef = {
+    90→  key: string
+    91→  label: string
+    92→  type: "text" | "textarea" | "number" | "select" | "switch" | "json"
+    93→  options?: { label: string; value: string }[]
+    94→  placeholder?: string
+    95→  help?: string
+    96→  required?: boolean
+    97→  full?: boolean
+    98→  default?: any
+    99→}
+   100→
+   101→type ColumnDef = {
+   102→  key: string
+   103→  label: string
+   104→  render?: (item: Item) => React.ReactNode
+   105→  className?: string
+   106→}
+   107→
+   108→type ResourceConfig = {
+   109→  key: string
+   110→  label: string
+   111→  singular: string
+   112→  endpoint: string // e.g. "/api/admin/courses"
+   113→  icon: React.ReactNode
+   114→  columns: ColumnDef[]
+   115→  fields: FieldDef[]
+   116→}
+   117→
+   118→function safeParse(value: any): any {
+   119→  if (value == null) return null
+   120→  if (typeof value !== "string") return value
+   121→  try {
+   122→    return JSON.parse(value)
+   123→  } catch {
+   124→    return value
+   125→  }
+   126→}
+   127→
+   128→function fmtArrayPreview(val: any, max = 3): string {
+   129→  const parsed = safeParse(val)
+   130→  if (Array.isArray(parsed)) {
+   131→    if (parsed.length === 0) return "—"
+   132→    const shown = parsed.slice(0, max).map((p) =>
+   133→      typeof p === "object" && p ? p.event || p.name || p.title || JSON.stringify(p) : String(p)
+   134→    )
+   135→    return shown.join(", ") + (parsed.length > max ? ` +${parsed.length - max}` : "")
+   136→  }
+   137→  if (typeof parsed === "string" && parsed) return parsed.length > 60 ? parsed.slice(0, 60) + "…" : parsed
+   138→  return "—"
+   139→}
+   140→
+   141→function truncate(s: any, n = 60) {
+   142→  if (s == null) return "—"
+   143→  const str = String(s)
+   144→  return str.length > n ? str.slice(0, n) + "…" : str
+   145→}
+   146→
+   147→// ============================================================
+   148→// Overview tab
+   149→// ============================================================
+   150→
+   151→type PaymentsResponse = {
+   152→  purchases: Array<{
+   153→    id: string
+   154→    userName: string
+   155→    userEmail: string
+   156→    testName: string
+   157→    testCategory: string
+   158→    amount: number
+   159→    currency: string
+   160→    paymentStatus: string
+   161→    purchasedAt: string
+   162→  }>
+   163→  summary: {
+   164→    totalRevenue: number
+   165→    currency: string
+   166→    totalTransactions: number
+   167→    paidCount: number
+   168→    pendingCount: number
+   169→    failedCount: number
+   170→    byTest: Array<{ name: string; revenue: number; count: number }>
+   171→  }
+   172→}
+   173→
+   174→const CHART_COLORS = ["#10b981", "#14b8a6", "#0d9488", "#5eead4", "#34d399", "#2dd4bf"]
+   175→
+   176→function useCountQuery(endpoint: string) {
+   177→  return useQuery<{ items: Item[] }>({
+   178→    queryKey: ["admin", "count", endpoint],
+   179→    queryFn: async () => {
+   180→      const res = await fetch(endpoint)
+   181→      if (!res.ok) throw new Error("Failed")
+   182→      return res.json()
+   183→    },
+   184→    staleTime: 30_000,
+   185→  })
+   186→}
+   187→
+   188→function getCount(q: ReturnType<typeof useCountQuery>): number | null {
+   189→  if (q.isLoading) return null
+   190→  return q.data?.items?.length ?? 0
+   191→}
+   192→
+   193→function OverviewTab() {
+   194→  const { data: paymentsData, isLoading, isError } = useQuery<PaymentsResponse>({
+   195→    queryKey: ["admin-payments"],
+   196→    queryFn: async () => {
+   197→      const res = await fetch("/api/admin/payments")
+   198→      if (!res.ok) throw new Error("Failed to load payments")
+   199→      return res.json()
+   200→    },
+   201→  })
+   202→
+   203→  // Fetch counts for each resource (separate hooks so we comply with rules-of-hooks)
+   204→  const coursesQ = useCountQuery("/api/admin/courses")
+   205→  const universitiesQ = useCountQuery("/api/admin/universities")
+   206→  const examsQ = useCountQuery("/api/admin/exams")
+   207→  const scholarshipsQ = useCountQuery("/api/admin/scholarships")
+   208→  const countriesQ = useCountQuery("/api/admin/countries")
+   209→  const testsQ = useCountQuery("/api/admin/tests")
+   210→
+   211→  const resourceCounts: Record<string, number | null> = {
+   212→    courses: getCount(coursesQ),
+   213→    universities: getCount(universitiesQ),
+   214→    exams: getCount(examsQ),
+   215→    scholarships: getCount(scholarshipsQ),
+   216→    countries: getCount(countriesQ),
+   217→    tests: getCount(testsQ),
+   218→  }
+   219→
+   220→  const summary = paymentsData?.summary
+   221→  const currency = summary?.currency ?? "INR"
+   222→
+   223→  const countCards = [
+   224→    { key: "courses", label: "Courses", icon: <BookOpen className="h-4 w-4" /> },
+   225→    { key: "universities", label: "Universities", icon: <Building2 className="h-4 w-4" /> },
+   226→    { key: "exams", label: "Exams", icon: <FileText className="h-4 w-4" /> },
+   227→    { key: "scholarships", label: "Scholarships", icon: <Award className="h-4 w-4" /> },
+   228→    { key: "countries", label: "Countries", icon: <Globe2 className="h-4 w-4" /> },
+   229→    { key: "tests", label: "Assessments", icon: <Brain className="h-4 w-4" /> },
+   230→  ]
+   231→
+   232→  return (
+   233→    <div className="space-y-6">
+   234→      {/* Revenue + status cards */}
+   235→      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+   236→        <Card className="card-hover overflow-hidden py-5">
+   237→          <CardContent className="flex items-center gap-3 px-5">
+   238→            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+   239→              <IndianRupee className="h-6 w-6" />
+   240→            </div>
+   241→            <div>
+   242→              <div className="text-xs text-muted-foreground">Total Revenue</div>
+   243→              {isLoading ? (
+   244→                <Skeleton className="mt-1 h-7 w-24" />
+   245→              ) : (
+   246→                <div className="text-xl font-bold">
+   247→                  {new Intl.NumberFormat("en-IN", {
+   248→                    style: "currency",
+   249→                    currency,
+   250→                    maximumFractionDigits: 0,
+   251→                  }).format(summary?.totalRevenue ?? 0)}
+   252→                </div>
+   253→              )}
+   254→            </div>
+   255→          </CardContent>
+   256→        </Card>
+   257→
+   258→        <Card className="card-hover overflow-hidden py-5">
+   259→          <CardContent className="flex items-center gap-3 px-5">
+   260→            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400">
+   261→              <Receipt className="h-6 w-6" />
+   262→            </div>
+   263→            <div>
+   264→              <div className="text-xs text-muted-foreground">Transactions</div>
+   265→              {isLoading ? (
+   266→                <Skeleton className="mt-1 h-7 w-16" />
+   267→              ) : (
+   268→                <div className="text-xl font-bold">{summary?.totalTransactions ?? 0}</div>
+   269→              )}
+   270→            </div>
+   271→          </CardContent>
+   272→        </Card>
+   273→
+   274→        <Card className="card-hover overflow-hidden py-5">
+   275→          <CardContent className="flex items-center gap-3 px-5">
+   276→            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-600 dark:text-cyan-400">
+   277→              <CheckCircle2 className="h-6 w-6" />
+   278→            </div>
+   279→            <div>
+   280→              <div className="text-xs text-muted-foreground">Paid</div>
+   281→              {isLoading ? (
+   282→                <Skeleton className="mt-1 h-7 w-16" />
+   283→              ) : (
+   284→                <div className="text-xl font-bold">{summary?.paidCount ?? 0}</div>
+   285→              )}
+   286→            </div>
+   287→          </CardContent>
+   288→        </Card>
+   289→
+   290→        <Card className="card-hover overflow-hidden py-5">
+   291→          <CardContent className="flex items-center gap-3 px-5">
+   292→            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+   293→              <TrendingUp className="h-6 w-6" />
+   294→            </div>
+   295→            <div>
+   296→              <div className="text-xs text-muted-foreground">Pending</div>
+   297→              {isLoading ? (
+   298→                <Skeleton className="mt-1 h-7 w-16" />
+   299→              ) : (
+   300→                <div className="text-xl font-bold">{summary?.pendingCount ?? 0}</div>
+   301→              )}
+   302→            </div>
+   303→          </CardContent>
+   304→        </Card>
+   305→      </div>
+   306→
+   307→      {/* Chart + recent transactions */}
+   308→      <div className="grid gap-4 lg:grid-cols-5">
+   309→        <Card className="py-5 lg:col-span-3">
+   310→          <CardHeader>
+   311→            <CardTitle className="text-base">Revenue by Assessment</CardTitle>
+   312→          </CardHeader>
+   313→          <CardContent>
+   314→            {isLoading ? (
+   315→              <Skeleton className="h-64 w-full" />
+   316→            ) : isError ? (
+   317→              <p className="py-12 text-center text-sm text-muted-foreground">
+   318→                Failed to load chart.
+   319→              </p>
+   320→            ) : !summary?.byTest?.length ? (
+   321→              <p className="py-12 text-center text-sm text-muted-foreground">
+   322→                No paid transactions yet.
+   323→              </p>
+   324→            ) : (
+   325→              <div className="h-64 w-full">
+   326→                <ResponsiveContainer width="100%" height="100%">
+   327→                  <BarChart data={summary.byTest} margin={{ top: 8, right: 8, left: 0, bottom: 8 }}>
+   328→                    <CartesianGrid strokeDasharray="3 3" opacity={0.2} vertical={false} />
+   329→                    <XAxis
+   330→                      dataKey="name"
+   331→                      tick={{ fontSize: 11 }}
+   332→                      interval={0}
+   333→                      angle={-12}
+   334→                      textAnchor="end"
+   335→                      height={60}
+   336→                    />
+   337→                    <YAxis tick={{ fontSize: 11 }} />
+   338→                    <Tooltip
+   339→                      formatter={(v: any) => [
+   340→                        new Intl.NumberFormat("en-IN", {
+   341→                          style: "currency",
+   342→                          currency,
+   343→                          maximumFractionDigits: 0,
+   344→                        }).format(Number(v)),
+   345→                        "Revenue",
+   346→                      ]}
+   347→                      contentStyle={{
+   348→                        borderRadius: 8,
+   349→                        border: "1px solid var(--border)",
+   350→                        background: "var(--popover)",
+   351→                        color: "var(--popover-foreground)",
+   352→                      }}
+   353→                    />
+   354→                    <Bar dataKey="revenue" radius={[6, 6, 0, 0]}>
+   355→                      {summary.byTest.map((_, i) => (
+   356→                        <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+   357→                      ))}
+   358→                    </Bar>
+   359→                  </BarChart>
+   360→                </ResponsiveContainer>
+   361→              </div>
+   362→            )}
+   363→          </CardContent>
+   364→        </Card>
+   365→
+   366→        <Card className="py-5 lg:col-span-2">
+   367→          <CardHeader>
+   368→            <CardTitle className="text-base">Recent Transactions</CardTitle>
+   369→          </CardHeader>
+   370→          <CardContent>
+   371→            {isLoading ? (
+   372→              <div className="space-y-2">
+   373→                {Array.from({ length: 5 }).map((_, i) => (
+   374→                  <Skeleton key={i} className="h-9 w-full" />
+   375→                ))}
+   376→              </div>
+   377→            ) : !paymentsData?.purchases?.length ? (
+   378→              <p className="py-12 text-center text-sm text-muted-foreground">
+   379→                No transactions yet.
+   380→              </p>
+   381→            ) : (
+   382→              <div className="scroll-thin max-h-72 space-y-2 overflow-y-auto pr-1">
+   383→                {paymentsData.purchases.slice(0, 12).map((p) => (
+   384→                  <div
+   385→                    key={p.id}
+   386→                    className="flex items-center justify-between gap-2 rounded-lg border bg-card/50 px-3 py-2"
+   387→                  >
+   388→                    <div className="min-w-0">
+   389→                      <p className="truncate text-sm font-medium">{p.testName}</p>
+   390→                      <p className="truncate text-xs text-muted-foreground">
+   391→                        {p.userName} · {p.userEmail}
+   392→                      </p>
+   393→                    </div>
+   394→                    <div className="text-right">
+   395→                      <p className="text-sm font-semibold">
+   396→                        {new Intl.NumberFormat("en-IN", {
+   397→                          style: "currency",
+   398→                          currency: p.currency,
+   399→                          maximumFractionDigits: 0,
+   400→                        }).format(p.amount)}
+   401→                      </p>
+   402→                      <StatusBadge status={p.paymentStatus} />
+   403→                    </div>
+   404→                  </div>
+   405→                ))}
+   406→              </div>
+   407→            )}
+   408→          </CardContent>
+   409→        </Card>
+   410→      </div>
+   411→
+   412→      {/* Resource counts */}
+   413→      <div>
+   414→        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
+   415→          Catalog at a glance
+   416→        </h3>
+   417→        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+   418→          {countCards.map((c) => (
+   419→            <Card key={c.key} className="card-hover py-4">
+   420→              <CardContent className="flex flex-col items-center gap-1 px-3 text-center">
+   421→                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+   422→                  {c.icon}
+   423→                </div>
+   424→                <div className="text-2xl font-bold leading-tight">
+   425→                  {resourceCounts[c.key] === undefined || resourceCounts[c.key] === null ? (
+   426→                    <Skeleton className="h-6 w-8" />
+   427→                  ) : (
+   428→                    resourceCounts[c.key]
+   429→                  )}
+   430→                </div>
+   431→                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+   432→                  {c.label}
+   433→                </div>
+   434→              </CardContent>
+   435→            </Card>
+   436→          ))}
+   437→        </div>
+   438→      </div>
+   439→    </div>
+   440→  )
+   441→}
+   442→
+   443→function StatusBadge({ status }: { status: string }) {
+   444→  const variant =
+   445→    status === "PAID"
+   446→      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+   447→      : status === "PENDING"
+   448→      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+   449→      : "bg-destructive/15 text-destructive"
+   450→  return (
+   451→    <Badge variant="secondary" className={cn("text-[10px]", variant)}>
+   452→      {status}
+   453→    </Badge>
+   454→  )
+   455→}
+   456→
+   457→// ============================================================
+   458→// Resource form (Dialog)
+   459→// ============================================================
+   460→
+   461→function ResourceForm({
+   462→  config,
+   463→  initial,
+   464→  open,
+   465→  onOpenChange,
+   466→  countries,
+   467→}: {
+   468→  config: ResourceConfig
+   469→  initial: Item | null
+   470→  open: boolean
+   471→  onOpenChange: (v: boolean) => void
+   472→  countries: { id: string; name: string }[]
+   473→}) {
+   474→  const qc = useQueryClient()
+   475→  const isEdit = !!initial
+   476→
+   477→  const buildDefaults = () => {
+   478→    const d: Record<string, any> = {}
+   479→    for (const f of config.fields) {
+   480→      d[f.key] = initial?.[f.key] ?? f.default ?? (f.type === "switch" ? false : "")
+   481→    }
+   482→    return d
+   483→  }
+   484→
+   485→  const [values, setValues] = useState<Record<string, any>>(buildDefaults)
+   486→  const [errors, setErrors] = useState<Record<string, string>>({})
+   487→
+   488→  // No effect needed: the parent remounts this component (via key) whenever
+   489→  // the dialog opens for a different item, so `buildDefaults` re-runs.
+   490→
+   491→  const set = (k: string, v: any) => setValues((prev) => ({ ...prev, [k]: v }))
+   492→
+   493→  // For json fields stored as JSON string in DB, show a friendly editable string
+   494→  const getDisplayValue = (f: FieldDef): string => {
+   495→    const raw = values[f.key]
+   496→    if (raw == null) return ""
+   497→    if (f.type === "json") {
+   498→      // If string, show as-is; if array/object, JSON.stringify prettified
+   499→      if (typeof raw === "string") return raw
+   500→      try {
+   501→        return JSON.stringify(raw, null, 2)
+   502→      } catch {
+   503→        return String(raw)
+   504→      }
+   505→    }
+   506→    return String(raw ?? "")
+   507→  }
+   508→
+   509→  const mutation = useMutation({
+   510→    mutationFn: async (payload: Record<string, any>) => {
+   511→      const url = isEdit ? `${config.endpoint}/${initial!.id}` : config.endpoint
+   512→      const method = isEdit ? "PUT" : "POST"
+   513→      const res = await fetch(url, {
+   514→        method,
+   515→        headers: { "Content-Type": "application/json" },
+   516→        body: JSON.stringify(payload),
+   517→      })
+   518→      const data = await res.json().catch(() => ({}))
+   519→      if (!res.ok) throw new Error(data?.error || "Request failed")
+   520→      return data
+   521→    },
+   522→    onSuccess: () => {
+   523→      toast.success(isEdit ? `${config.singular} updated` : `${config.singular} created`)
+   524→      qc.invalidateQueries({ queryKey: ["admin", config.key] })
+   525→      onOpenChange(false)
+   526→    },
+   527→    onError: (e: any) => {
+   528→      toast.error(e?.message || "Could not save")
+   529→    },
+   530→  })
+   531→
+   532→  const handleSubmit = () => {
+   533→    const newErrors: Record<string, string> = {}
+   534→    for (const f of config.fields) {
+   535→      if (f.required) {
+   536→        const v = values[f.key]
+   537→        if (v === "" || v == null) {
+   538→          newErrors[f.key] = `${f.label} is required`
+   539→        }
+   540→      }
+   541→    }
+   542→    setErrors(newErrors)
+   543→    if (Object.keys(newErrors).length > 0) return
+   544→
+   545→    // Build payload: numbers as numbers, switches as bools, others as-is
+   546→    const payload: Record<string, any> = {}
+   547→    for (const f of config.fields) {
+   548→      let v = values[f.key]
+   549→      // Convert "— None —" sentinel to empty (clears optional relation)
+   550→      if (v === "__none") v = ""
+   551→      if (f.type === "number") {
+   552→        payload[f.key] = v === "" || v == null ? null : Number(v)
+   553→      } else if (f.type === "switch") {
+   554→        payload[f.key] = Boolean(v)
+   555→      } else {
+   556→        payload[f.key] = v
+   557→      }
+   558→    }
+   559→    mutation.mutate(payload)
+   560→  }
+   561→
+   562→  return (
+   563→    <Dialog open={open} onOpenChange={onOpenChange}>
+   564→      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+   565→        <DialogHeader>
+   566→          <DialogTitle>
+   567→            {isEdit ? `Edit ${config.singular}` : `New ${config.singular}`}
+   568→          </DialogTitle>
+   569→          <DialogDescription>
+   570→            {isEdit
+   571→              ? `Update the details for this ${config.singular.toLowerCase()}.`
+   572→              : `Fill in the details to create a new ${config.singular.toLowerCase()}.`}
+   573→          </DialogDescription>
+   574→        </DialogHeader>
+   575→
+   576→        <div className="grid gap-4 py-2 md:grid-cols-2">
+   577→          {config.fields.map((f) => {
+   578→            const colSpan = f.full ? "md:col-span-2" : "md:col-span-1"
+   579→            if (f.type === "switch") {
+   580→              return (
+   581→                <div key={f.key} className={cn("flex items-center justify-between rounded-lg border p-3", colSpan)}>
+   582→                  <div>
+   583→                    <Label htmlFor={f.key} className="text-sm font-medium">
+   584→                      {f.label}
+   585→                    </Label>
+   586→                    {f.help && (
+   587→                      <p className="text-xs text-muted-foreground">{f.help}</p>
+   588→                    )}
+   589→                  </div>
+   590→                  <Switch
+   591→                    id={f.key}
+   592→                    checked={!!values[f.key]}
+   593→                    onCheckedChange={(v) => set(f.key, v)}
+   594→                  />
+   595→                </div>
+   596→              )
+   597→            }
+   598→            return (
+   599→              <div key={f.key} className={cn("space-y-1.5", colSpan)}>
+   600→                <Label htmlFor={f.key} className="text-sm font-medium">
+   601→                  {f.label}
+   602→                  {f.required && <span className="ml-1 text-destructive">*</span>}
+   603→                </Label>
+   604→                {f.type === "select" ? (
+   605→                  <Select
+   606→                    value={values[f.key] || ""}
+   607→                    onValueChange={(v) => set(f.key, v)}
+   608→                  >
+   609→                    <SelectTrigger id={f.key} className="w-full">
+   610→                      <SelectValue placeholder={f.placeholder || "Select…"} />
+   611→                    </SelectTrigger>
+   612→                    <SelectContent>
+   613→                      {(f.options ?? []).map((o) => (
+   614→                        <SelectItem key={o.value} value={o.value}>
+   615→                          {o.label}
+   616→                        </SelectItem>
+   617→                      ))}
+   618→                      {/* For countryId-like fields, allow clearing */}
+   619→                      {f.key === "countryId" && (
+   620→                        <SelectItem value="__none">— None —</SelectItem>
+   621→                      )}
+   622→                    </SelectContent>
+   623→                  </Select>
+   624→                ) : f.type === "textarea" || f.type === "json" ? (
+   625→                  <Textarea
+   626→                    id={f.key}
+   627→                    value={getDisplayValue(f)}
+   628→                    rows={f.type === "json" ? 8 : 3}
+   629→                    placeholder={f.placeholder}
+   630→                    onChange={(e) => set(f.key, e.target.value)}
+   631→                    className={cn(f.type === "json" && "font-mono text-xs")}
+   632→                  />
+   633→                ) : (
+   634→                  <Input
+   635→                    id={f.key}
+   636→                    type={f.type === "number" ? "number" : "text"}
+   637→                    value={getDisplayValue(f)}
+   638→                    placeholder={f.placeholder}
+   639→                    onChange={(e) => set(f.key, e.target.value)}
+   640→                  />
+   641→                )}
+   642→                {f.help && (
+   643→                  <p className="text-xs text-muted-foreground">{f.help}</p>
+   644→                )}
+   645→                {errors[f.key] && (
+   646→                  <p className="text-xs text-destructive">{errors[f.key]}</p>
+   647→                )}
+   648→              </div>
+   649→            )
+   650→          })}
+   651→        </div>
+   652→
+   653→        <DialogFooter>
+   654→          <DialogClose asChild>
+   655→            <Button variant="outline">Cancel</Button>
+   656→          </DialogClose>
+   657→          <Button onClick={handleSubmit} disabled={mutation.isPending}>
+   658→            {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+   659→            {isEdit ? "Save Changes" : `Create ${config.singular}`}
+   660→          </Button>
+   661→        </DialogFooter>
+   662→      </DialogContent>
+   663→    </Dialog>
+   664→  )
+   665→}
+   666→
+   667→// ============================================================
+   668→// Resource manager (list + table + add/edit/delete)
+   669→// ============================================================
+   670→
+   671→function ResourceManager({ config }: { config: ResourceConfig }) {
+   672→  const qc = useQueryClient()
+   673→  const [dialogOpen, setDialogOpen] = useState(false)
+   674→  const [editing, setEditing] = useState<Item | null>(null)
+   675→  const [deleteTarget, setDeleteTarget] = useState<Item | null>(null)
+   676→  // Bump on each open so the form remounts with fresh defaults / item values.
+   677→  const [formKey, setFormKey] = useState(0)
+   678→
+   679→  const openAdd = () => {
+   680→    setEditing(null)
+   681→    setFormKey((k) => k + 1)
+   682→    setDialogOpen(true)
+   683→  }
+   684→  const openEdit = (item: Item) => {
+   685→    setEditing(item)
+   686→    setFormKey((k) => k + 1)
+   687→    setDialogOpen(true)
+   688→  }
+   689→
+   690→  // Fetch countries for select fields (only if needed)
+   691→  const needsCountries = config.fields.some((f) => f.key === "countryId")
+   692→  const { data: countriesData } = useQuery<{ items: { id: string; name: string }[] }>({
+   693→    queryKey: ["admin", "countries"],
+   694→    queryFn: async () => {
+   695→      const res = await fetch("/api/admin/countries")
+   696→      if (!res.ok) throw new Error("Failed to load countries")
+   697→      return res.json()
+   698→    },
+   699→    enabled: needsCountries,
+   700→  })
+   701→  const countries = countriesData?.items ?? []
+   702→
+   703→  // Build a fields copy enriched with country options
+   704→  const enrichedFields = useMemo(() => {
+   705→    if (!needsCountries) return config.fields
+   706→    return config.fields.map((f) =>
+   707→      f.key === "countryId"
+   708→        ? {
+   709→            ...f,
+   710→            options: countries.map((c) => ({ label: c.name, value: c.id })),
+   711→          }
+   712→        : f
+   713→    )
+   714→  }, [config.fields, needsCountries, countries])
+   715→
+   716→  const enrichedConfig: ResourceConfig = { ...config, fields: enrichedFields }
+   717→
+   718→  const { data, isLoading, isError, refetch } = useQuery<{ items: Item[] }>({
+   719→    queryKey: ["admin", config.key],
+   720→    queryFn: async () => {
+   721→      const res = await fetch(config.endpoint)
+   722→      if (!res.ok) throw new Error("Failed to load")
+   723→      return res.json()
+   724→    },
+   725→  })
+   726→
+   727→  const deleteMutation = useMutation({
+   728→    mutationFn: async (id: string) => {
+   729→      const res = await fetch(`${config.endpoint}/${id}`, { method: "DELETE" })
+   730→      const d = await res.json().catch(() => ({}))
+   731→      if (!res.ok) throw new Error(d?.error || "Failed to delete")
+   732→      return d
+   733→    },
+   734→    onSuccess: () => {
+   735→      toast.success(`${config.singular} deleted`)
+   736→      qc.invalidateQueries({ queryKey: ["admin", config.key] })
+   737→      setDeleteTarget(null)
+   738→    },
+   739→    onError: (e: any) => toast.error(e?.message || "Could not delete"),
+   740→  })
+   741→
+   742→  const items = data?.items ?? []
+   743→
+   744→  return (
+   745→    <Card className="py-5">
+   746→      <CardHeader className="flex-row items-center justify-between gap-3">
+   747→        <div>
+   748→          <CardTitle className="text-base">
+   749→            {config.label}
+   750→            <Badge variant="secondary" className="ml-2">
+   751→              {isLoading ? "…" : items.length}
+   752→            </Badge>
+   753→          </CardTitle>
+   754→        </div>
+   755→        <Button
+   756→          size="sm"
+   757→          onClick={openAdd}
+   758→        >
+   759→          <Plus className="h-4 w-4" />
+   760→          Add New
+   761→        </Button>
+   762→      </CardHeader>
+   763→      <CardContent>
+   764→        {isLoading ? (
+   765→          <div className="space-y-2">
+   766→            {Array.from({ length: 5 }).map((_, i) => (
+   767→              <Skeleton key={i} className="h-9 w-full" />
+   768→            ))}
+   769→          </div>
+   770→        ) : isError ? (
+   771→          <div className="py-10 text-center">
+   772→            <p className="text-sm text-muted-foreground">Failed to load {config.label.toLowerCase()}.</p>
+   773→            <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>
+   774→              Retry
+   775→            </Button>
+   776→          </div>
+   777→        ) : items.length === 0 ? (
+   778→          <div className="py-10 text-center">
+   779→            <p className="text-sm text-muted-foreground">No {config.label.toLowerCase()} yet.</p>
+   780→          </div>
+   781→        ) : (
+   782→          <div className="scroll-thin overflow-x-auto">
+   783→            <Table>
+   784→              <TableHeader>
+   785→                <TableRow>
+   786→                  {config.columns.map((c) => (
+   787→                    <TableHead key={c.key} className={c.className}>
+   788→                      {c.label}
+   789→                    </TableHead>
+   790→                  ))}
+   791→                  <TableHead className="text-right">Actions</TableHead>
+   792→                </TableRow>
+   793→              </TableHeader>
+   794→              <TableBody>
+   795→                {items.map((item) => (
+   796→                  <TableRow key={item.id}>
+   797→                    {config.columns.map((c) => (
+   798→                      <TableCell key={c.key} className={c.className}>
+   799→                        {c.render ? c.render(item) : truncate(item[c.key])}
+   800→                      </TableCell>
+   801→                    ))}
+   802→                    <TableCell className="text-right">
+   803→                      <div className="flex justify-end gap-1">
+   804→                        <Button
+   805→                          variant="ghost"
+   806→                          size="icon"
+   807→                          className="h-8 w-8"
+   808→                          onClick={() => openEdit(item)}
+   809→                          aria-label="Edit"
+   810→                        >
+   811→                          <Pencil className="h-4 w-4" />
+   812→                        </Button>
+   813→                        <Button
+   814→                          variant="ghost"
+   815→                          size="icon"
+   816→                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+   817→                          onClick={() => setDeleteTarget(item)}
+   818→                          aria-label="Delete"
+   819→                        >
+   820→                          <Trash2 className="h-4 w-4" />
+   821→                        </Button>
+   822→                      </div>
+   823→                    </TableCell>
+   824→                  </TableRow>
+   825→                ))}
+   826→              </TableBody>
+   827→            </Table>
+   828→          </div>
+   829→        )}
+   830→      </CardContent>
+   831→
+   832→      <ResourceForm
+   833→        key={formKey}
+   834→        config={enrichedConfig}
+   835→        initial={editing}
+   836→        open={dialogOpen}
+   837→        onOpenChange={setDialogOpen}
+   838→        countries={countries}
+   839→      />
+   840→
+   841→      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+   842→        <AlertDialogContent>
+   843→          <AlertDialogHeader>
+   844→            <AlertDialogTitle>Delete this {config.singular.toLowerCase()}?</AlertDialogTitle>
+   845→            <AlertDialogDescription>
+   846→              This action cannot be undone. The item
+   847→              {deleteTarget ? ` “${truncate(deleteTarget.name || deleteTarget.title, 40)}”` : ""} will
+   848→              be permanently removed.
+   849→            </AlertDialogDescription>
+   850→          </AlertDialogHeader>
+   851→          <AlertDialogFooter>
+   852→            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+   853→            <AlertDialogAction
+   854→              className="bg-destructive text-white hover:bg-destructive/90"
+   855→              disabled={deleteMutation.isPending}
+   856→              onClick={(e) => {
+   857→                e.preventDefault()
+   858→                if (deleteTarget) deleteMutation.mutate(deleteTarget.id)
+   859→              }}
+   860→            >
+   861→              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+   862→              Delete
+   863→            </AlertDialogAction>
+   864→          </AlertDialogFooter>
+   865→        </AlertDialogContent>
+   866→      </AlertDialog>
+   867→    </Card>
+   868→  )
+   869→}
+   870→
+   871→// ============================================================
+   872→// Resource configurations
+   873→// ============================================================
+   874→
+   875→const LEVEL_OPTIONS = [
+   876→  { label: "Undergraduate", value: "UG" },
+   877→  { label: "Postgraduate", value: "PG" },
+   878→  { label: "Diploma", value: "DIPLOMA" },
+   879→  { label: "Doctoral", value: "DOCTORAL" },
+   880→  { label: "Professional", value: "PROFESSIONAL" },
+   881→]
+   882→
+   883→const DIFFICULTY_OPTIONS = [
+   884→  { label: "Easy", value: "Easy" },
+   885→  { label: "Moderate", value: "Moderate" },
+   886→  { label: "Hard", value: "Hard" },
+   887→]
+   888→
+   889→const SCHOLARSHIP_TYPE_OPTIONS = [
+   890→  { label: "Government", value: "Government" },
+   891→  { label: "University", value: "University" },
+   892→  { label: "Private", value: "Private" },
+   893→]
+   894→
+   895→const SCHOLARSHIP_LEVEL_OPTIONS = [
+   896→  { label: "All", value: "All" },
+   897→  { label: "Undergraduate", value: "UG" },
+   898→  { label: "Postgraduate", value: "PG" },
+   899→]
+   900→
+   901→const TEST_CATEGORY_OPTIONS = [
+   902→  { label: "Interest", value: "Interest" },
+   903→  { label: "Personality", value: "Personality" },
+   904→  { label: "Aptitude", value: "Aptitude" },
+   905→  { label: "Career", value: "Career" },
+   906→]
+   907→
+   908→const RESOURCES: ResourceConfig[] = [
+   909→  // ---------------- Courses ----------------
+   910→  {
+   911→    key: "courses",
+   912→    label: "Courses",
+   913→    singular: "Course",
+   914→    endpoint: "/api/admin/courses",
+   915→    icon: <BookOpen className="h-4 w-4" />,
+   916→    columns: [
+   917→      { key: "title", label: "Title", render: (i) => <span className="font-medium">{i.title}</span> },
+   918→      {
+   919→        key: "level",
+   920→        label: "Level",
+   921→        render: (i) => <Badge variant="secondary">{i.level}</Badge>,
+   922→      },
+   923→      { key: "field", label: "Field", render: (i) => i.field || "—" },
+   924→      { key: "country", label: "Country", render: (i) => i.country?.name || "—" },
+   925→      { key: "duration", label: "Duration", render: (i) => i.duration || "—" },
+   926→      { key: "avgFees", label: "Avg Fees", render: (i) => i.avgFees || "—" },
+   927→      {
+   928→        key: "careerProspects",
+   929→        label: "Career Prospects",
+   930→        render: (i) => fmtArrayPreview(i.careerProspects),
+   931→      },
+   932→    ],
+   933→    fields: [
+   934→      { key: "title", label: "Title", type: "text", required: true, full: true, placeholder: "e.g. B.Tech in Computer Science" },
+   935→      { key: "level", label: "Level", type: "select", required: true, options: LEVEL_OPTIONS },
+   936→      { key: "field", label: "Field", type: "text", placeholder: "e.g. Engineering" },
+   937→      { key: "countryId", label: "Country", type: "select", placeholder: "Select country" },
+   938→      { key: "duration", label: "Duration", type: "text", placeholder: "e.g. 4 years" },
+   939→      { key: "mode", label: "Mode", type: "text", placeholder: "Full-time / Part-time / Online" },
+   940→      { key: "avgFees", label: "Average Fees", type: "text", placeholder: "e.g. $30,000/year" },
+   941→      { key: "eligibility", label: "Eligibility", type: "text", placeholder: "e.g. 12th with PCM" },
+   942→      { key: "description", label: "Description", type: "textarea", required: true, full: true, placeholder: "Detailed course description..." },
+   943→      {
+   944→        key: "careerProspects",
+   945→        label: "Career Prospects",
+   946→        type: "json",
+   947→        full: true,
+   948→        placeholder: "Software Engineer, Data Scientist, Analyst",
+   949→        help: "Comma-separated list or JSON array of career options.",
+   950→      },
+   951→    ],
+   952→  },
+   953→  // ---------------- Universities ----------------
+   954→  {
+   955→    key: "universities",
+   956→    label: "Universities",
+   957→    singular: "University",
+   958→    endpoint: "/api/admin/universities",
+   959→    icon: <Building2 className="h-4 w-4" />,
+   960→    columns: [
+   961→      { key: "name", label: "Name", render: (i) => <span className="font-medium">{i.name}</span> },
+   962→      { key: "country", label: "Country", render: (i) => i.country?.name || "—" },
+   963→      { key: "city", label: "City", render: (i) => i.city || "—" },
+   964→      { key: "qsRanking", label: "QS Rank", render: (i) => i.qsRanking ?? "—" },
+   965→      { key: "type", label: "Type", render: (i) => i.type || "—" },
+   966→      { key: "establishedYear", label: "Est.", render: (i) => i.establishedYear ?? "—" },
+   967→      {
+   968→        key: "popularCourses",
+   969→        label: "Popular Courses",
+   970→        render: (i) => fmtArrayPreview(i.popularCourses),
+   971→      },
+   972→    ],
+   973→    fields: [
+   974→      { key: "name", label: "Name", type: "text", required: true, full: true, placeholder: "e.g. Massachusetts Institute of Technology" },
+   975→      { key: "countryId", label: "Country", type: "select", placeholder: "Select country" },
+   976→      { key: "city", label: "City", type: "text" },
+   977→      { key: "type", label: "Type", type: "text", placeholder: "Public / Private" },
+   978→      { key: "qsRanking", label: "QS Ranking", type: "number", placeholder: "e.g. 1" },
+   979→      { key: "establishedYear", label: "Established Year", type: "number", placeholder: "e.g. 1861" },
+   980→      { key: "ranking", label: "Ranking (display)", type: "text", placeholder: "e.g. #1 World" },
+   981→      { key: "acceptanceRate", label: "Acceptance Rate", type: "text", placeholder: "e.g. 7%" },
+   982→      { key: "website", label: "Website", type: "text", placeholder: "https://..." },
+   983→      { key: "logoUrl", label: "Logo URL", type: "text" },
+   984→      { key: "imageUrl", label: "Image URL", type: "text" },
+   985→      { key: "tuitionFeeRange", label: "Tuition Fee Range", type: "text", placeholder: "e.g. $50,000-$60,000/year" },
+   986→      { key: "about", label: "About", type: "textarea", required: true, full: true },
+   987→      { key: "admissionRequirements", label: "Admission Requirements", type: "textarea", full: true },
+   988→      {
+   989→        key: "popularCourses",
+   990→        label: "Popular Courses",
+   991→        type: "json",
+   992→        full: true,
+   993→        placeholder: "Computer Science, Engineering, MBA",
+   994→        help: "Comma-separated list or JSON array.",
+   995→      },
+   996→    ],
+   997→  },
+   998→  // ---------------- Exams ----------------
+   999→  {
+  1000→    key: "exams",
+  1001→    label: "Exams",
+  1002→    singular: "Exam",
+  1003→    endpoint: "/api/admin/exams",
+  1004→    icon: <FileText className="h-4 w-4" />,
+  1005→    columns: [
+  1006→      { key: "name", label: "Name", render: (i) => <span className="font-medium">{i.name}</span> },
+  1007→      { key: "category", label: "Category", render: (i) => <Badge variant="secondary">{i.category}</Badge> },
+  1008→      { key: "conductingBody", label: "Body", render: (i) => i.conductingBody || "—" },
+  1009→      { key: "frequency", label: "Frequency", render: (i) => i.frequency || "—" },
+  1010→      { key: "avgDifficulty", label: "Difficulty", render: (i) => i.avgDifficulty || "—" },
+  1011→      {
+  1012→        key: "importantDates",
+  1013→        label: "Important Dates",
+  1014→        render: (i) => fmtArrayPreview(i.importantDates),
+  1015→      },
+  1016→    ],
+  1017→    fields: [
+  1018→      { key: "name", label: "Name", type: "text", required: true, full: true, placeholder: "e.g. JEE Main" },
+  1019→      { key: "category", label: "Category", type: "text", required: true, placeholder: "e.g. Engineering, Medical" },
+  1020→      { key: "conductingBody", label: "Conducting Body", type: "text", placeholder: "e.g. NTA" },
+  1021→      { key: "frequency", label: "Frequency", type: "text", placeholder: "e.g. Twice a year" },
+  1022→      { key: "avgDifficulty", label: "Difficulty", type: "select", options: DIFFICULTY_OPTIONS },
+  1023→      { key: "officialWebsite", label: "Official Website", type: "text", placeholder: "https://..." },
+  1024→      { key: "description", label: "Description", type: "textarea", required: true, full: true },
+  1025→      { key: "eligibility", label: "Eligibility", type: "textarea", full: true },
+  1026→      { key: "examPattern", label: "Exam Pattern", type: "textarea", full: true },
+  1027→      { key: "syllabus", label: "Syllabus", type: "textarea", full: true },
+  1028→      { key: "applicationProcess", label: "Application Process", type: "textarea", full: true },
+  1029→      { key: "preparationTips", label: "Preparation Tips", type: "textarea", full: true },
+  1030→      {
+  1031→        key: "importantDates",
+  1032→        label: "Important Dates",
+  1033→        type: "json",
+  1034→        full: true,
+  1035→        placeholder: '[{"event":"Application start","date":"Jan 2025"}]',
+  1036→        help: "JSON array of {event, date}. Leave as [] if none.",
+  1037→      },
+  1038→    ],
+  1039→  },
+  1040→  // ---------------- Scholarships ----------------
+  1041→  {
+  1042→    key: "scholarships",
+  1043→    label: "Scholarships",
+  1044→    singular: "Scholarship",
+  1045→    endpoint: "/api/admin/scholarships",
+  1046→    icon: <Award className="h-4 w-4" />,
+  1047→    columns: [
+  1048→      { key: "name", label: "Name", render: (i) => <span className="font-medium">{i.name}</span> },
+  1049→      { key: "provider", label: "Provider", render: (i) => i.provider || "—" },
+  1050→      { key: "country", label: "Country", render: (i) => i.country?.name || "—" },
+  1051→      { key: "amount", label: "Amount", render: (i) => i.amount || "—" },
+  1052→      { key: "type", label: "Type", render: (i) => i.type || "—" },
+  1053→      { key: "level", label: "Level", render: (i) => i.level || "—" },
+  1054→      { key: "deadline", label: "Deadline", render: (i) => i.deadline || "—" },
+  1055→    ],
+  1056→    fields: [
+  1057→      { key: "name", label: "Name", type: "text", required: true, full: true },
+  1058→      { key: "provider", label: "Provider", type: "text" },
+  1059→      { key: "countryId", label: "Country", type: "select", placeholder: "Select country" },
+  1060→      { key: "type", label: "Type", type: "select", options: SCHOLARSHIP_TYPE_OPTIONS },
+  1061→      { key: "level", label: "Level", type: "select", options: SCHOLARSHIP_LEVEL_OPTIONS },
+  1062→      { key: "amount", label: "Amount", type: "text", placeholder: "e.g. $25,000/year" },
+  1063→      { key: "deadline", label: "Deadline", type: "text", placeholder: "e.g. 15 March 2025" },
+  1064→      { key: "officialLink", label: "Official Link", type: "text", placeholder: "https://..." },
+  1065→      { key: "eligibility", label: "Eligibility", type: "textarea", required: true, full: true },
+  1066→      { key: "description", label: "Description", type: "textarea", required: true, full: true },
+  1067→    ],
+  1068→  },
+  1069→  // ---------------- Countries ----------------
+  1070→  {
+  1071→    key: "countries",
+  1072→    label: "Countries",
+  1073→    singular: "Country",
+  1074→    endpoint: "/api/admin/countries",
+  1075→    icon: <Globe2 className="h-4 w-4" />,
+  1076→    columns: [
+  1077→      { key: "flagEmoji", label: "Flag", render: (i) => i.flagEmoji || "—" },
+  1078→      { key: "name", label: "Name", render: (i) => <span className="font-medium">{i.name}</span> },
+  1079→      { key: "code", label: "Code", render: (i) => <Badge variant="secondary">{i.code}</Badge> },
+  1080→      { key: "region", label: "Region", render: (i) => i.region || "—" },
+  1081→      { key: "capital", label: "Capital", render: (i) => i.capital || "—" },
+  1082→      { key: "currency", label: "Currency", render: (i) => i.currency || "—" },
+  1083→      {
+  1084→        key: "popularCourses",
+  1085→        label: "Popular Courses",
+  1086→        render: (i) => fmtArrayPreview(i.popularCourses),
+  1087→      },
+  1088→    ],
+  1089→    fields: [
+  1090→      { key: "name", label: "Name", type: "text", required: true, placeholder: "e.g. United States" },
+  1091→      { key: "code", label: "Code (unique)", type: "text", required: true, placeholder: "e.g. US" },
+  1092→      { key: "flagEmoji", label: "Flag Emoji", type: "text", placeholder: "🇺🇸" },
+  1093→      { key: "region", label: "Region", type: "text", placeholder: "e.g. North America" },
+  1094→      { key: "capital", label: "Capital", type: "text" },
+  1095→      { key: "currency", label: "Currency", type: "text", placeholder: "e.g. USD ($)" },
+  1096→      { key: "language", label: "Language", type: "text" },
+  1097→      { key: "imageUrl", label: "Image URL", type: "text", full: true },
+  1098→      { key: "about", label: "About", type: "textarea", required: true, full: true },
+  1099→      { key: "educationSystem", label: "Education System", type: "textarea", full: true },
+  1100→      { key: "visaProcess", label: "Visa Process", type: "textarea", full: true },
+  1101→      { key: "postStudyWork", label: "Post-Study Work", type: "textarea", full: true },
+  1102→      { key: "costOfLiving", label: "Cost of Living", type: "textarea", full: true },
+  1103→      { key: "tuitionRange", label: "Tuition Range", type: "textarea", full: true },
+  1104→      { key: "admissionCycle", label: "Admission Cycle", type: "textarea", full: true },
+  1105→      { key: "workWhileStudy", label: "Work While Studying", type: "textarea", full: true },
+  1106→      {
+  1107→        key: "documentsRequired",
+  1108→        label: "Documents Required",
+  1109→        type: "json",
+  1110→        full: true,
+  1111→        placeholder: "Passport, Transcripts, SOP, LOR",
+  1112→        help: "Comma-separated list or JSON array.",
+  1113→      },
+  1114→      {
+  1115→        key: "popularCourses",
+  1116→        label: "Popular Courses",
+  1117→        type: "json",
+  1118→        full: true,
+  1119→        placeholder: "Computer Science, MBA, Engineering",
+  1120→        help: "Comma-separated list or JSON array.",
+  1121→      },
+  1122→      {
+  1123→        key: "intakeMonths",
+  1124→        label: "Intake Months",
+  1125→        type: "json",
+  1126→        full: true,
+  1127→        placeholder: "August, January",
+  1128→        help: "Comma-separated list or JSON array.",
+  1129→      },
+  1130→    ],
+  1131→  },
+  1132→  // ---------------- Psychometric Tests ----------------
+  1133→  {
+  1134→    key: "tests",
+  1135→    label: "Assessments",
+  1136→    singular: "Assessment",
+  1137→    endpoint: "/api/admin/tests",
+  1138→    icon: <Brain className="h-4 w-4" />,
+  1139→    columns: [
+  1140→      { key: "name", label: "Name", render: (i) => <span className="font-medium">{i.name}</span> },
+  1141→      { key: "category", label: "Category", render: (i) => <Badge variant="secondary">{i.category}</Badge> },
+  1142→      { key: "price", label: "Price", render: (i) => `₹${i.price}` },
+  1143→      { key: "duration", label: "Duration (min)", render: (i) => i.duration },
+  1144→      { key: "totalQuestions", label: "Questions", render: (i) => i.totalQuestions },
+  1145→      {
+  1146→        key: "isPublished",
+  1147→        label: "Status",
+  1148→        render: (i) =>
+  1149→          i.isPublished ? (
+  1150→            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Published</Badge>
+  1151→          ) : (
+  1152→            <Badge variant="secondary">Draft</Badge>
+  1153→          ),
+  1154→      },
+  1155→    ],
+  1156→    fields: [
+  1157→      { key: "name", label: "Name", type: "text", required: true, full: true, placeholder: "e.g. Career Interest Assessment" },
+  1158→      { key: "category", label: "Category", type: "select", required: true, options: TEST_CATEGORY_OPTIONS },
+  1159→      { key: "price", label: "Price (₹)", type: "number", required: true, default: 0 },
+  1160→      { key: "duration", label: "Duration (min)", type: "number", required: true, default: 15 },
+  1161→      { key: "totalQuestions", label: "Total Questions", type: "number", required: true, default: 10 },
+  1162→      { key: "currency", label: "Currency", type: "text", default: "INR" },
+  1163→      {
+  1164→        key: "isPublished",
+  1165→        label: "Published",
+  1166→        type: "switch",
+  1167→        default: true,
+  1168→        help: "Toggle to make this assessment visible to students.",
+  1169→      },
+  1170→      { key: "description", label: "Description", type: "textarea", required: true, full: true },
+  1171→      { key: "reportIntro", label: "Report Intro", type: "textarea", full: true },
+  1172→      {
+  1173→        key: "questions",
+  1174→        label: "Questions (JSON)",
+  1175→        type: "json",
+  1176→        full: true,
+  1177→        placeholder:
+  1178→          '[{"id":"q1","text":"Question?","options":[{"text":"A","scores":{"R":2}},{"text":"B","scores":{"I":2}}]}]',
+  1179→        help: "JSON array of question objects. Each: {id, text, options:[{text, scores:{dimension:points}}]}.",
+  1180→      },
+  1181→      {
+  1182→        key: "scoringLogic",
+  1183→        label: "Scoring Logic (JSON)",
+  1184→        type: "json",
+  1185→        full: true,
+  1186→        placeholder:
+  1187→          '{"dimensions":[{"key":"R","label":"Realistic"}],"topCareers":[...],"summary":"..."}',
+  1188→        help: "JSON object describing dimensions, career mappings, and summary.",
+  1189→      },
+  1190→    ],
+  1191→  },
+  1192→]
+  1193→
+  1194→// ============================================================
+  1195→// Admin view (top-level)
+  1196→// ============================================================
+  1197→
+  1198→export function AdminView() {
+  1199→  const session = useAppStore((s) => s.session)
+  1200→  const [active, setActive] = useState<string>("overview")
+  1201→
+  1202→  // Double-check admin role (page.tsx also guards)
+  1203→  if (session && session.role !== "ADMIN") {
+  1204→    return (
+  1205→      <div className="mx-auto max-w-2xl px-4 py-24 text-center">
+  1206→        <h2 className="text-2xl font-bold">Admin Access Required</h2>
+  1207→        <p className="mt-2 text-muted-foreground">
+  1208→          You need an administrator account to access this panel.
+  1209→        </p>
+  1210→      </div>
+  1211→    )
+  1212→  }
+  1213→
+  1214→  const tabs = [
+  1215→    { key: "overview", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" /> },
+  1216→    ...RESOURCES.map((r) => ({ key: r.key, label: r.label, icon: r.icon })),
+  1217→  ]
+  1218→
+  1219→  return (
+  1220→    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+  1221→      <motion.div
+  1222→        initial={{ opacity: 0, y: 6 }}
+  1223→        animate={{ opacity: 1, y: 0 }}
+  1224→        transition={{ duration: 0.25 }}
+  1225→      >
+  1226→        <div className="flex items-center gap-3">
+  1227→          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+  1228→            <LayoutDashboard className="h-5 w-5" />
+  1229→          </div>
+  1230→          <div>
+  1231→            <h1 className="text-2xl font-bold sm:text-3xl">Admin Panel</h1>
+  1232→            <p className="text-sm text-muted-foreground">
+  1233→              Manage courses, universities, exams, scholarships, countries and assessments.
+  1234→            </p>
+  1235→          </div>
+  1236→        </div>
+  1237→      </motion.div>
+  1238→
+  1239→      <Tabs value={active} onValueChange={setActive} className="mt-6 flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start">
+  1240→        <TabsList
+  1241→          className="scroll-thin h-auto w-full max-w-full shrink-0 overflow-x-auto rounded-lg p-1 lg:w-56 lg:flex-col"
+  1242→        >
+  1243→          {tabs.map((t) => (
+  1244→            <TabsTrigger
+  1245→              key={t.key}
+  1246→              value={t.key}
+  1247→              className="flex shrink-0 items-center justify-start gap-2 px-3 py-2 lg:w-full"
+  1248→            >
+  1249→              {t.icon}
+  1250→              <span className="whitespace-nowrap">{t.label}</span>
+  1251→            </TabsTrigger>
+  1252→          ))}
+  1253→        </TabsList>
+  1254→
+  1255→        <div className="min-w-0 flex-1">
+  1256→          <TabsContent value="overview" className="mt-0">
+  1257→            <OverviewTab />
+  1258→          </TabsContent>
+  1259→          {RESOURCES.map((r) => (
+  1260→            <TabsContent key={r.key} value={r.key} className="mt-0">
+  1261→              <ResourceManager config={r} />
+  1262→            </TabsContent>
+  1263→          ))}
+  1264→        </div>
+  1265→      </Tabs>
+  1266→    </div>
+  1267→  )
+  1268→}
+  1269→

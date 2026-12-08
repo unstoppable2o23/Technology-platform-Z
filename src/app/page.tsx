@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect } from "react"
 import { useAppStore } from "@/lib/store"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
@@ -19,6 +20,8 @@ import { DashboardView } from "@/components/views/dashboard-view"
 import { AdminView } from "@/components/views/admin-view"
 import { MockTestsView } from "@/components/views/mock-tests-view"
 import { Join1View } from "@/components/views/join1-view"
+import { CounsellorDashboardView } from "@/components/views/counsellor-dashboard-view"
+import { UserManagementView } from "@/components/views/user-management-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 
@@ -28,22 +31,62 @@ export default function Home() {
   const onboardingOpen = useAppStore((s) => s.onboardingOpen)
   const setOnboardingOpen = useAppStore((s) => s.setOnboardingOpen)
   const setView = useAppStore((s) => s.setView)
+  const setCounsellorRef = useAppStore((s) => s.setCounsellorRef)
+  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
+
+  // ---- Counsellor referral deep-link handling ---------------------------
+  // The platform uses a single `/` route, so a counsellor's shareable URL is
+  // `/?ref=<urlId>`. On first mount we sniff for that query param, resolve the
+  // counsellor's public name, and surface a banner prompting the visitor to
+  // sign up (which will auto-link them to the counsellor).
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const params = new URLSearchParams(window.location.search)
+    const ref = params.get("ref")
+    if (ref) {
+      setCounsellorRef(ref, null)
+      // Resolve the counsellor's public name for the banner.
+      fetch(`/api/counsellor/resolve?urlId=${encodeURIComponent(ref)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && data.name) {
+            setCounsellorRef(ref, data.name)
+          }
+        })
+        .catch(() => {})
+    }
+  }, [setCounsellorRef])
 
   const isAuthRequired =
-    (view === "dashboard" || view === "admin") && !session
+    (view === "dashboard" || view === "admin" || view === "counsellor" || view === "usermgmt") && !session
 
-  const isAdminRequired = view === "admin" && session?.role !== "ADMIN"
+  const roleGuard =
+    (view === "admin" || view === "usermgmt") && session?.role !== "ADMIN"
+      ? "admin"
+      : view === "counsellor" && session && session.role !== "COUNSELLOR" && session.role !== "ADMIN"
+        ? "counsellor"
+        : null
 
   const renderView = () => {
     if (isAuthRequired) {
       return <AuthRequiredNotice />
     }
-    if (isAdminRequired) {
+    if (roleGuard === "admin") {
       return (
         <div className="mx-auto max-w-2xl px-4 py-24 text-center">
           <h2 className="text-2xl font-bold">Admin Access Required</h2>
           <p className="mt-2 text-muted-foreground">
             You need an administrator account to access this panel.
+          </p>
+        </div>
+      )
+    }
+    if (roleGuard === "counsellor") {
+      return (
+        <div className="mx-auto max-w-2xl px-4 py-24 text-center">
+          <h2 className="text-2xl font-bold">Counsellor Access Required</h2>
+          <p className="mt-2 text-muted-foreground">
+            You need a counsellor account to access the counsellor dashboard.
           </p>
         </div>
       )
@@ -75,6 +118,10 @@ export default function Home() {
         return <MockTestsView />
       case "join1":
         return <Join1View />
+      case "counsellor":
+        return <CounsellorDashboardView />
+      case "usermgmt":
+        return <UserManagementView />
       default:
         return <HomeView />
     }
@@ -107,6 +154,60 @@ export default function Home() {
           setView("dashboard")
         }}
       />
+      {/* Hidden helper: if a referral is in the store, prompt signup */}
+      <ReferralPrompt />
+    </div>
+  )
+}
+
+/** When a counsellor referral is present (student arrived via share URL),
+ *  surface a one-time prompt encouraging them to sign up / log in. */
+function ReferralPrompt() {
+  const counsellorRef = useAppStore((s) => s.counsellorRef)
+  const counsellorRefName = useAppStore((s) => s.counsellorRefName)
+  const session = useAppStore((s) => s.session)
+  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
+  const setView = useAppStore((s) => s.setView)
+  const setOnboardingOpen = useAppStore((s) => s.setOnboardingOpen)
+
+  useEffect(() => {
+    if (!counsellorRef) return
+    if (session) {
+      // Already logged in — nothing to prompt. Route them home.
+      setView("home")
+      return
+    }
+    // Show the auth dialog in signup mode so the student can register
+    // and auto-link to the counsellor.
+    const t = setTimeout(() => setAuthOpen(true, "signup"), 600)
+    return () => clearTimeout(t)
+  }, [counsellorRef, session, setAuthOpen, setView, setOnboardingOpen])
+
+  if (!counsellorRef || session) return null
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-[60] px-4 pb-4 sm:px-6 sm:pb-6">
+      <div className="mx-auto max-w-2xl rounded-xl border border-primary/30 bg-primary/10 p-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-primary/15">
+        <p className="text-sm font-medium text-foreground">
+          {counsellorRefName ? `You were referred by ${counsellorRefName}.` : "You were referred by a counsellor."}
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Sign up to get started — you&apos;ll be automatically linked to your counsellor.
+        </p>
+        <div className="mt-3 flex gap-2">
+          <button
+            className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+            onClick={() => setAuthOpen(true, "signup")}
+          >
+            Sign up
+          </button>
+          <button
+            className="rounded-lg bg-background px-3 py-1.5 text-xs font-medium border hover:bg-accent"
+            onClick={() => setAuthOpen(true, "login")}
+          >
+            I already have an account
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

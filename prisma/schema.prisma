@@ -14,7 +14,7 @@ model User {
   email        String   @unique
   name         String
   password     String
-  role         String   @default("STUDENT") // STUDENT | ADMIN
+  role         String   @default("STUDENT") // STUDENT | ADMIN | COUNSELLOR
   phone        String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -23,6 +23,55 @@ model User {
   savedItems     SavedItem[]
   testPurchases  TestPurchase[]
   testAttempts   TestAttempt[]
+  counsellorProfile CounsellorProfile?
+  permissions    Permission?
+  auditLogs      AuditLog[]
+}
+
+// Counsellor profile — every counsellor has a unique, permanent URL ID
+// that students use to register and auto-link to this counsellor.
+model CounsellorProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  urlId           String   @unique // non-guessable cuid-style slug used in /counsellor/<urlId>
+  organisation    String?
+  specialisation  String?  // Career, Study Abroad, etc.
+  bio             String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students        StudentProfile[]
+}
+
+// Per-user feature permissions. Counsellor and student permissions are
+// stored independently so they can be toggled separately by the Super Admin.
+model Permission {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  // JSON map of permissionKey -> boolean (e.g. {"test_interpreter": true, ...})
+  features        String   @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Audit trail of every permission change made by the Super Admin.
+model AuditLog {
+  id              String   @id @default(cuid())
+  actorId         String   // who made the change (admin user id)
+  targetUserId    String   // whose permissions changed
+  action          String   // PERMISSION_UPDATE, PERMISSION_RESET, BULK_UPDATE, COUNSELLOR_CREATE, etc.
+  scope           String   // INDIVIDUAL | BULK_COUNSELLORS | BULK_STUDENTS
+  feature         String?  // which feature key was toggled (if applicable)
+  oldValue        String?  // JSON of previous state
+  newValue        String?  // JSON of new state
+  note            String?
+  createdAt       DateTime @default(now())
+
+  actor           User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
 }
 
 model StudentProfile {
@@ -60,10 +109,14 @@ model StudentProfile {
   extracurriculars   String?
   careerObjective    String?  // Work abroad, Return to India, Research
   onboardingComplete Boolean  @default(false)
+  // Counsellor linkage — set automatically when a student registers via
+  // a counsellor's unique referral URL (/counsellor/<urlId>).
+  counsellorId       String?  // refers to CounsellorProfile.id
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  counsellor         CounsellorProfile? @relation(fields: [counsellorId], references: [id], onDelete: SetNull)
 }
 
 model Country {

@@ -9,6 +9,11 @@ import { countryGuidance } from "./data/country-guidance"
 import { examsData as comprehensiveExams } from "./data/exams-data"
 import { careersData } from "./data/careers-data"
 import { scholarshipsData } from "./data/scholarships-data"
+import {
+  generateCounsellorUrlId,
+  defaultPermissionsFor,
+  setUserPermissions,
+} from "../src/lib/permissions"
 
 async function main() {
   console.log("Seeding database...")
@@ -47,6 +52,48 @@ async function main() {
     },
   })
   console.log("Users created:", admin.email, student.email)
+
+  // ---------- Demo counsellor account ----------
+  // Every counsellor gets a unique, non-guessable URL id. Test Interpreter
+  // and all default features are enabled automatically.
+  const counsellorUrlId = generateCounsellorUrlId()
+  const counsellor = await db.user.upsert({
+    where: { email: "counsellor@educompass.com" },
+    update: {},
+    create: {
+      email: "counsellor@educompass.com",
+      name: "Priya Sharma",
+      password: hashPassword("counsellor123"),
+      role: "COUNSELLOR",
+      phone: "+91 90000 12345",
+      counsellorProfile: {
+        create: {
+          urlId: counsellorUrlId,
+          organisation: "EduCompass Guidance Centre",
+          specialisation: "Career & Study Abroad",
+          bio: "Senior education counsellor helping students navigate international universities and career paths.",
+          isActive: true,
+        },
+      },
+    },
+    include: { counsellorProfile: true },
+  })
+  // Seed default permissions for the counsellor (Test Interpreter ON).
+  if (counsellor.counsellorProfile) {
+    const cPerms = defaultPermissionsFor("COUNSELLOR")
+    await setUserPermissions(counsellor.id, cPerms)
+  }
+  // Seed default permissions for the demo student too.
+  const sPerms = defaultPermissionsFor("STUDENT")
+  await setUserPermissions(student.id, sPerms)
+  // Link the demo student to the demo counsellor for an end-to-end demo.
+  if (counsellor.counsellorProfile) {
+    await db.studentProfile.updateMany({
+      where: { userId: student.id },
+      data: { counsellorId: counsellor.counsellorProfile.id },
+    })
+  }
+  console.log("Counsellor created:", counsellor.email, "URL id:", counsellorUrlId)
 
   // ---------- Countries ----------
   const countriesData = [

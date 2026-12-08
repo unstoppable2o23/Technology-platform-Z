@@ -33,6 +33,8 @@ import {
   Menu,
   LogOut,
   User,
+  Users,
+  UserCog,
   ChevronDown,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -139,11 +141,23 @@ export function SiteHeader() {
                   <LayoutDashboard className="mr-2 h-4 w-4" />
                   Dashboard
                 </DropdownMenuItem>
-                {session.role === "ADMIN" && (
-                  <DropdownMenuItem onClick={() => handleNav("admin")}>
-                    <Shield className="mr-2 h-4 w-4" />
-                    Admin Panel
+                {session.role === "COUNSELLOR" && (
+                  <DropdownMenuItem onClick={() => handleNav("counsellor")}>
+                    <Users className="mr-2 h-4 w-4" />
+                    Counsellor Dashboard
                   </DropdownMenuItem>
+                )}
+                {session.role === "ADMIN" && (
+                  <>
+                    <DropdownMenuItem onClick={() => handleNav("admin")}>
+                      <Shield className="mr-2 h-4 w-4" />
+                      Admin Panel
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleNav("usermgmt")}>
+                      <UserCog className="mr-2 h-4 w-4" />
+                      User & Permission Management
+                    </DropdownMenuItem>
+                  </>
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleLogout} className="text-destructive">
@@ -218,14 +232,32 @@ export function SiteHeader() {
                       <LayoutDashboard className="h-4 w-4" />
                       Dashboard
                     </button>
-                    {session.role === "ADMIN" && (
+                    {session.role === "COUNSELLOR" && (
                       <button
-                        onClick={() => handleNav("admin")}
+                        onClick={() => handleNav("counsellor")}
                         className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
                       >
-                        <Shield className="h-4 w-4" />
-                        Admin Panel
+                        <Users className="h-4 w-4" />
+                        Counsellor Dashboard
                       </button>
+                    )}
+                    {session.role === "ADMIN" && (
+                      <>
+                        <button
+                          onClick={() => handleNav("admin")}
+                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+                        >
+                          <Shield className="h-4 w-4" />
+                          Admin Panel
+                        </button>
+                        <button
+                          onClick={() => handleNav("usermgmt")}
+                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+                        >
+                          <UserCog className="h-4 w-4" />
+                          User & Permission Management
+                        </button>
+                      </>
                     )}
                     <button
                       onClick={handleLogout}
