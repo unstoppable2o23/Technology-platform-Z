@@ -1,4 +1,6 @@
 import { PrismaClient } from "@prisma/client"
+import { PrismaLibSQL } from "@prisma/adapter-libsql"
+import { createClient } from "@libsql/client"
 
 /**
  * Prisma client initialisation that works in BOTH environments:
@@ -23,12 +25,6 @@ function createPrismaClient(): PrismaClient {
   // Turso / libSQL connections start with "libsql://" or "libsql+ws://" or
   // "libsql+wss://". When we see one, wire up the libSQL adapter.
   if (url.startsWith("libsql://") || url.startsWith("libsql+")) {
-    // Dynamic import keeps the adapter out of the local-dev bundle.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PrismaLibSQL } = require("@prisma/adapter-libsql")
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { createClient } = require("@libsql/client")
-
     const libsqlClient = createClient({
       url,
       authToken: process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKEN || undefined,
