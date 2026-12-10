@@ -169,9 +169,6 @@ export function AuthDialog() {
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Log in
               </Button>
-              <p className="rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">
-                Demo: <b>student@educompass.com</b> / student123
-              </p>
             </form>
           </TabsContent>
 
