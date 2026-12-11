@@ -46,8 +46,9 @@ export async function GET() {
     })
   } catch (e) {
     console.error("Stats error:", e)
+    const msg = e instanceof Error ? e.message : String(e)
     return NextResponse.json(
-      { error: "Failed to load stats" },
+      { error: "Failed to load stats", detail: msg.substring(0, 500) },
       { status: 500 }
     )
   }
