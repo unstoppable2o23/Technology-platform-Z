@@ -48,7 +48,13 @@ import {
   FileText,
   Sparkles,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Award,
+  Wrench,
+  ListChecks,
 } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 type Country = {
   id: string
@@ -70,6 +76,9 @@ type Course = {
   eligibility: string | null
   avgFees: string | null
   careerProspects: string[]
+  skills: string[]
+  syllabus: string[]
+  certifications: string[]
   country: Country | null
 }
 
@@ -96,6 +105,30 @@ const FIELDS = [
   "Arts & Humanities",
   "Education",
 ]
+
+// Emerging technology category filter chips
+const EMERGING_CATEGORIES = [
+  "All",
+  "AI and Advanced Computing",
+  "Cybersecurity and Cloud Technology",
+  "Robotics and Engineering",
+  "Healthcare and Biotechnology",
+  "Green Energy and Sustainability",
+  "Finance and Business Technology",
+  "Creative Technology and Digital Media",
+]
+
+const CATEGORY_SHORT: Record<string, string> = {
+  "AI and Advanced Computing": "AI & Computing",
+  "Cybersecurity and Cloud Technology": "Cyber & Cloud",
+  "Robotics and Engineering": "Robotics",
+  "Healthcare and Biotechnology": "Health & Bio",
+  "Green Energy and Sustainability": "Green Energy",
+  "Finance and Business Technology": "Fin & Business",
+  "Creative Technology and Digital Media": "Creative Tech",
+}
+
+const PAGE_SIZE = 24
 
 const LEVEL_LABELS: Record<string, string> = {
   UG: "Undergraduate",
@@ -157,11 +190,13 @@ export function CoursesView() {
   const [debouncedQ, setDebouncedQ] = useState("")
   const [level, setLevel] = useState("All")
   const [field, setField] = useState("All")
+  const [category, setCategory] = useState("All")
   // Pre-filter from store params (e.g. when navigating from abroad view)
   const [countryId, setCountryId] = useState(
     params?.countryId ? String(params.countryId) : "all"
   )
   const [selected, setSelected] = useState<Course | null>(null)
+  const [page, setPage] = useState(1)
 
   // Debounce search input
   useEffect(() => {
@@ -196,10 +231,12 @@ export function CoursesView() {
     const p = new URLSearchParams()
     if (debouncedQ) p.set("q", debouncedQ)
     if (level && level !== "All") p.set("level", level)
-    if (field && field !== "All") p.set("field", field)
+    // When an emerging category is selected, it overrides the field filter
+    if (category && category !== "All") p.set("category", category)
+    else if (field && field !== "All") p.set("field", field)
     if (countryId && countryId !== "all") p.set("countryId", countryId)
     return p.toString()
-  }, [debouncedQ, level, field, countryId])
+  }, [debouncedQ, level, field, category, countryId])
 
   // Fetch courses with filters
   const { data: courses = [], isLoading } = useQuery<Course[]>({
@@ -210,6 +247,16 @@ export function CoursesView() {
       return r.json()
     },
   })
+
+  // Paginated courses (client-side pagination on the fetched results).
+  // Page is clamped to the valid range so filter changes don't leave the
+  // user on a non-existent page.
+  const totalPages = Math.max(1, Math.ceil(courses.length / PAGE_SIZE))
+  const currentPage = Math.min(Math.max(1, page), totalPages)
+  const paginatedCourses = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE
+    return courses.slice(start, start + PAGE_SIZE)
+  }, [courses, currentPage])
 
   // Save / unsave mutation with optimistic UI
   const saveMutation = useMutation({
@@ -311,6 +358,7 @@ export function CoursesView() {
     setQ("")
     setLevel("All")
     setField("All")
+    setCategory("All")
     setCountryId("all")
   }
 
@@ -318,6 +366,7 @@ export function CoursesView() {
     q.trim() !== "" ||
     level !== "All" ||
     field !== "All" ||
+    category !== "All" ||
     countryId !== "all"
 
   return (
@@ -337,6 +386,24 @@ export function CoursesView() {
           find the right fit for your career.
         </p>
       </header>
+
+      {/* Emerging Technology category chips */}
+      <div className="mb-6 flex flex-wrap gap-2">
+        {EMERGING_CATEGORIES.map((cat) => (
+          <button
+            key={cat}
+            onClick={() => setCategory(cat)}
+            className={cn(
+              "rounded-full px-3 py-1.5 text-xs font-medium transition-all",
+              category === cat
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+            )}
+          >
+            {cat === "All" ? "All Courses" : CATEGORY_SHORT[cat] || cat}
+          </button>
+        ))}
+      </div>
 
       {/* Filter bar (sticky below header) */}
       <div className="sticky top-16 z-30 -mx-4 mb-8 px-4 sm:mx-0 sm:px-0">
@@ -450,8 +517,9 @@ export function CoursesView() {
       ) : courses.length === 0 ? (
         <EmptyState onReset={clearFilters} />
       ) : (
+        <>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {courses.map((course, idx) => {
+          {paginatedCourses.map((course, idx) => {
             const saved = isSaved(course.id)
             return (
               <motion.div
@@ -470,7 +538,15 @@ export function CoursesView() {
                         {LEVEL_LABELS[course.level] || course.level}
                       </Badge>
                       {course.field && (
-                        <Badge variant="outline">{course.field}</Badge>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            course.skills.length > 0 && "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                          )}
+                        >
+                          {course.skills.length > 0 && <Sparkles className="mr-1 h-3 w-3" />}
+                          {course.field}
+                        </Badge>
                       )}
                     </div>
                     <CardTitle className="mt-2 line-clamp-2 text-base leading-snug">
@@ -508,6 +584,21 @@ export function CoursesView() {
                         </span>
                       )}
                     </div>
+                    {/* Skills preview (only for emerging courses) */}
+                    {course.skills.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 border-t pt-2.5">
+                        {course.skills.slice(0, 4).map((s, i) => (
+                          <span key={i} className="rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+                            {s}
+                          </span>
+                        ))}
+                        {course.skills.length > 4 && (
+                          <span className="text-[10px] text-muted-foreground">
+                            +{course.skills.length - 4} more
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </CardContent>
 
                   {/* Save button */}
@@ -531,6 +622,32 @@ export function CoursesView() {
             )
           })}
         </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="mt-8 flex items-center justify-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              <ChevronLeft className="mr-1 h-4 w-4" /> Prev
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page <span className="font-semibold text-foreground">{currentPage}</span> of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage === totalPages}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Next <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        )}
+        </>
       )}
 
       {/* Course detail dialog */}
@@ -646,6 +763,58 @@ export function CoursesView() {
                           className="bg-primary/10 text-primary"
                         >
                           {p}
+                        </Badge>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Skills you'll gain */}
+                {selected.skills.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      <Wrench className="h-3.5 w-3.5" /> Skills You'll Gain
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {selected.skills.map((s, i) => (
+                        <Badge key={i} variant="outline" className="bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                          {s}
+                        </Badge>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Syllabus / Curriculum */}
+                {selected.syllabus.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      <ListChecks className="h-3.5 w-3.5" /> Syllabus & Curriculum
+                    </h3>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {selected.syllabus.map((s, i) => (
+                        <div key={i} className="flex items-start gap-2 rounded-lg border bg-muted/30 p-2.5">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                            {i + 1}
+                          </span>
+                          <span className="text-sm text-foreground/90">{s}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Certifications */}
+                {selected.certifications.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      <Award className="h-3.5 w-3.5" /> Certifications
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {selected.certifications.map((c, i) => (
+                        <Badge key={i} variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                          <Award className="mr-1 h-3 w-3" />
+                          {c}
                         </Badge>
                       ))}
                     </div>

@@ -17,24 +17,48 @@ type RawCourse = {
   updatedAt: Date
 }
 
-function safeParseArray(value: string | null | undefined): string[] {
-  if (!value) return []
+/**
+ * careerProspects can be stored in two formats:
+ *  - Legacy: a JSON array of strings (e.g. ["AI Engineer", "Data Scientist"])
+ *  - Emerging: a JSON object { jobs, skills, syllabus, certifications }
+ * This helper normalises both into a consistent shape for the frontend.
+ */
+function parseRich(value: string | null | undefined): {
+  careerProspects: string[]
+  skills: string[]
+  syllabus: string[]
+  certifications: string[]
+} {
+  const empty = { careerProspects: [] as string[], skills: [] as string[], syllabus: [] as string[], certifications: [] as string[] }
+  if (!value) return empty
   try {
     const parsed = JSON.parse(value)
-    return Array.isArray(parsed) ? parsed.map(String) : []
+    if (Array.isArray(parsed)) {
+      return { ...empty, careerProspects: parsed.map(String) }
+    }
+    if (typeof parsed === "object" && parsed !== null) {
+      return {
+        careerProspects: Array.isArray(parsed.jobs) ? parsed.jobs.map(String) : Array.isArray(parsed.careerProspects) ? parsed.careerProspects.map(String) : [],
+        skills: Array.isArray(parsed.skills) ? parsed.skills.map(String) : [],
+        syllabus: Array.isArray(parsed.syllabus) ? parsed.syllabus.map(String) : [],
+        certifications: Array.isArray(parsed.certifications) ? parsed.certifications.map(String) : [],
+      }
+    }
+    return empty
   } catch {
-    return []
+    return empty
   }
 }
 
 // GET /api/courses
-// Query params: level, field, countryId, q (search title/description)
-// Returns courses with country relation included; careerProspects parsed to array.
+// Query params: level, field, category, countryId, q (search title/description)
+// Returns courses with country relation included; rich career data parsed.
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const level = searchParams.get("level")?.trim()
     const field = searchParams.get("field")?.trim()
+    const category = searchParams.get("category")?.trim()
     const countryId = searchParams.get("countryId")?.trim()
     const q = searchParams.get("q")?.trim()
 
@@ -46,7 +70,11 @@ export async function GET(req: Request) {
     } = {}
 
     if (level && level !== "ALL") where.level = level
-    if (field && field !== "ALL") where.field = field
+    // Both "field" and "category" filter on the same column; "category" is
+    // used by the new emerging-tech filter chips, "field" by the legacy
+    // dropdown. If both are set, category takes precedence.
+    const fieldFilter = category || field
+    if (fieldFilter && fieldFilter !== "ALL") where.field = fieldFilter
     if (countryId && countryId !== "all") where.countryId = countryId
     if (q) {
       where.OR = [
@@ -70,32 +98,39 @@ export async function GET(req: Request) {
     })[]
 
     return NextResponse.json(
-      courses.map((c) => ({
-        id: c.id,
-        title: c.title,
-        level: c.level,
-        field: c.field,
-        description: c.description,
-        duration: c.duration,
-        mode: c.mode,
-        countryId: c.countryId,
-        eligibility: c.eligibility,
-        avgFees: c.avgFees,
-        careerProspects: safeParseArray(c.careerProspects),
-        country: c.country
-          ? {
-              id: c.country.id,
-              name: c.country.name,
-              code: c.country.code,
-              flagEmoji: c.country.flagEmoji,
-            }
-          : null,
-      }))
+      courses.map((c) => {
+        const rich = parseRich(c.careerProspects)
+        return {
+          id: c.id,
+          title: c.title,
+          level: c.level,
+          field: c.field,
+          description: c.description,
+          duration: c.duration,
+          mode: c.mode,
+          countryId: c.countryId,
+          eligibility: c.eligibility,
+          avgFees: c.avgFees,
+          careerProspects: rich.careerProspects,
+          skills: rich.skills,
+          syllabus: rich.syllabus,
+          certifications: rich.certifications,
+          country: c.country
+            ? {
+                id: c.country.id,
+                name: c.country.name,
+                code: c.country.code,
+                flagEmoji: c.country.flagEmoji,
+              }
+            : null,
+        }
+      })
     )
   } catch (e) {
     console.error("Courses GET error:", e)
+    const msg = e instanceof Error ? e.message : String(e)
     return NextResponse.json(
-      { error: "Failed to load courses" },
+      { error: "Failed to load courses", detail: msg.substring(0, 300) },
       { status: 500 }
     )
   }
