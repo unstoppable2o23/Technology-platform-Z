@@ -34,14 +34,21 @@ function safeParseArray(value: string | null | undefined): string[] {
 }
 
 // GET /api/universities
-// Query params: countryId, q (search name/city), sort (ranking|name|year), field (canonical field filter), limit (max 120, default 24), offset (default 0)
+// Query params: countryId, q (search name/city), course (search popularCourses),
+//   field (canonical field filter), degreeType (UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL),
+//   budget (under-10L / under-20L / under-40L / any), type (Public/Private),
+//   sort (ranking|name|year), limit (max 120, default 24), offset (default 0)
 // Returns: { items: University[], total: number, hasMore: boolean }
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const countryId = searchParams.get("countryId")?.trim()
     const q = searchParams.get("q")?.trim()
+    const course = searchParams.get("course")?.trim()
     const field = searchParams.get("field")?.trim()
+    const degreeType = searchParams.get("degreeType")?.trim()
+    const budget = searchParams.get("budget")?.trim()
+    const type = searchParams.get("type")?.trim()
     const sort = searchParams.get("sort")?.trim() || "ranking"
     const limit = Math.min(
       Math.max(parseInt(searchParams.get("limit") || "24", 10) || 24, 1),
@@ -54,10 +61,12 @@ export async function GET(req: Request) {
 
     const where: {
       countryId?: string
+      type?: string
       OR?: Array<{ name?: { contains: string }; city?: { contains: string } }>
     } = {}
 
     if (countryId && countryId !== "all") where.countryId = countryId
+    if (type && type !== "all") where.type = type
     if (q) {
       where.OR = [{ name: { contains: q } }, { city: { contains: q } }]
     }
@@ -84,7 +93,7 @@ export async function GET(req: Request) {
     // Apply field filter in JS (matches against popularCourses via synonym map).
     let filtered = rows
     if (field && field !== "all") {
-      filtered = rows.filter((u) => {
+      filtered = filtered.filter((u) => {
         let arr: string[] = []
         try {
           arr = JSON.parse(u.popularCourses || "[]")
@@ -93,6 +102,60 @@ export async function GET(req: Request) {
         }
         return universityMatchesField(arr, field)
       })
+    }
+
+    // Apply course search filter (searches popularCourses for a specific course name)
+    if (course && course !== "all") {
+      const courseLower = course.toLowerCase()
+      filtered = filtered.filter((u) => {
+        let arr: string[] = []
+        try {
+          arr = JSON.parse(u.popularCourses || "[]")
+        } catch {
+          arr = []
+        }
+        return arr.some((c) => c.toLowerCase().includes(courseLower))
+      })
+    }
+
+    // Apply degree type filter (searches popularCourses for degree-level keywords)
+    if (degreeType && degreeType !== "all") {
+      const degreeKeywords: Record<string, string[]> = {
+        UG: ["bachelor", "b.tech", "bba", "b.sc", "b.com", "b.a", "b.pharm", "undergraduate"],
+        PG: ["master", "m.tech", "mba", "m.sc", "m.com", "m.a", "postgraduate", "ms "],
+        DIPLOMA: ["diploma", "certificate", "pg diploma"],
+        DOCTORAL: ["phd", "doctorate", "doctoral"],
+        PROFESSIONAL: ["professional", "executive", "pgp", "fellow"],
+      }
+      const keywords = degreeKeywords[degreeType] || []
+      if (keywords.length > 0) {
+        filtered = filtered.filter((u) => {
+          let arr: string[] = []
+          try {
+            arr = JSON.parse(u.popularCourses || "[]")
+          } catch {
+            arr = []
+          }
+          const allCourses = arr.join(" ").toLowerCase()
+          return keywords.some((kw) => allCourses.includes(kw))
+        })
+      }
+    }
+
+    // Apply budget filter (parses tuitionFeeRange for max amount in lakhs)
+    if (budget && budget !== "any") {
+      const budgetMax = budget === "under-10L" ? 10 : budget === "under-20L" ? 20 : budget === "under-40L" ? 40 : 0
+      if (budgetMax > 0) {
+        filtered = filtered.filter((u) => {
+          if (!u.tuitionFeeRange) return false
+          const nums = u.tuitionFeeRange.match(/(\d+(?:\.\d+)?)/g)
+          if (!nums) return false
+          const max = Math.max(...nums.map(Number))
+          // Convert to lakhs if the fee is in crores or thousands
+          const maxInLakhs = max >= 100 ? max / 10 : max // crude conversion
+          return maxInLakhs <= budgetMax
+        })
+      }
     }
     const total = filtered.length
 

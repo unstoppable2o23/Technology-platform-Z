@@ -62,6 +62,9 @@ import {
   GitCompare,
   Loader2,
   Trophy as TrophyIcon,
+  Award,
+  Download,
+  Wallet,
 } from "lucide-react"
 
 type Country = {
@@ -109,7 +112,7 @@ type SavedItem = {
 }
 
 const PAGE_SIZE = 24
-const MAX_COMPARE = 3
+const MAX_COMPARE = 4
 
 function initialsOf(name: string) {
   return name
@@ -182,6 +185,12 @@ export function UniversitiesView() {
   // Compare feature
   const [compareIds, setCompareIds] = useState<string[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
+  // Course-to-University finder enhancements
+  const [courseSearch, setCourseSearch] = useState("") // search by course name
+  const [degreeType, setDegreeType] = useState("all") // UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL
+  const [budget, setBudget] = useState("any") // under-10L/under-20L/under-40L/any
+  const [institutionType, setInstitutionType] = useState("all") // Public/Private
+  const [showPrintReport, setShowPrintReport] = useState(false)
 
   // Debounce search input
   useEffect(() => {
@@ -229,10 +238,14 @@ export function UniversitiesView() {
     if (debouncedQ) p.set("q", debouncedQ)
     if (countryId && countryId !== "all") p.set("countryId", countryId)
     if (field && field !== "all") p.set("field", field)
+    if (courseSearch) p.set("course", courseSearch)
+    if (degreeType !== "all") p.set("degreeType", degreeType)
+    if (budget !== "any") p.set("budget", budget)
+    if (institutionType !== "all") p.set("type", institutionType)
     if (sort) p.set("sort", sort)
     p.set("limit", String(PAGE_SIZE))
     return p.toString()
-  }, [debouncedQ, countryId, field, sort])
+  }, [debouncedQ, countryId, field, courseSearch, degreeType, budget, institutionType, sort])
 
   // Infinite query for pagination
   const {
@@ -390,12 +403,20 @@ export function UniversitiesView() {
     setCountryId("all")
     setField("all")
     setSort("ranking")
+    setCourseSearch("")
+    setDegreeType("all")
+    setBudget("any")
+    setInstitutionType("all")
   }
 
   const hasFilters =
     q.trim() !== "" ||
     countryId !== "all" ||
     field !== "all" ||
+    courseSearch.trim() !== "" ||
+    degreeType !== "all" ||
+    budget !== "any" ||
+    institutionType !== "all" ||
     sort !== "ranking"
 
   // Compare handlers
@@ -433,10 +454,28 @@ export function UniversitiesView() {
           <span className="gradient-text">Top Universities & Colleges</span>
         </h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          Discover leading universities across the world. Compare rankings,
-          tuition, acceptance rates and popular programs to shortlist the right
-          campuses for your application.
+          Discover leading universities across India and the world. Search by course,
+          country, degree type, budget and institution type. Compare up to 4 universities
+          and download your shortlist as a PDF.
         </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-primary/5 px-3 py-1.5 text-xs font-medium text-primary">
+            <BookOpen className="h-3.5 w-3.5" />
+            Search by course name
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-violet-500/5 px-3 py-1.5 text-xs font-medium text-violet-700 dark:text-violet-300">
+            <GraduationCap className="h-3.5 w-3.5" />
+            Filter by degree type
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/5 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+            <Wallet className="h-3.5 w-3.5" />
+            Filter by budget
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <GitCompare className="h-3.5 w-3.5" />
+            Compare up to 4
+          </span>
+        </div>
       </header>
 
       {/* Filter bar (sticky below header) */}
@@ -501,6 +540,55 @@ export function UniversitiesView() {
                 </SelectContent>
               </Select>
 
+              {/* Degree Type filter */}
+              <Select value={degreeType} onValueChange={setDegreeType}>
+                <SelectTrigger
+                  className="w-full lg:w-[150px]"
+                  aria-label="Degree type"
+                >
+                  <SelectValue placeholder="Degree" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Degrees</SelectItem>
+                  <SelectItem value="UG">Undergraduate</SelectItem>
+                  <SelectItem value="PG">Postgraduate</SelectItem>
+                  <SelectItem value="DIPLOMA">Diploma</SelectItem>
+                  <SelectItem value="DOCTORAL">Doctoral</SelectItem>
+                  <SelectItem value="PROFESSIONAL">Professional</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {/* Budget filter */}
+              <Select value={budget} onValueChange={setBudget}>
+                <SelectTrigger
+                  className="w-full lg:w-[150px]"
+                  aria-label="Budget"
+                >
+                  <SelectValue placeholder="Budget" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any Budget</SelectItem>
+                  <SelectItem value="under-10L">Under ₹10L</SelectItem>
+                  <SelectItem value="under-20L">Under ₹20L</SelectItem>
+                  <SelectItem value="under-40L">Under ₹40L</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {/* Institution Type filter */}
+              <Select value={institutionType} onValueChange={setInstitutionType}>
+                <SelectTrigger
+                  className="w-full lg:w-[140px]"
+                  aria-label="Institution type"
+                >
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="Public">Public</SelectItem>
+                  <SelectItem value="Private">Private</SelectItem>
+                </SelectContent>
+              </Select>
+
               {/* Sort */}
               <Select value={sort} onValueChange={setSort}>
                 <SelectTrigger
@@ -526,6 +614,29 @@ export function UniversitiesView() {
                   <X className="mr-1 h-4 w-4" /> Clear
                 </Button>
               )}
+            </div>
+
+            {/* Second row — search by course name */}
+            <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <BookOpen className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={courseSearch}
+                  onChange={(e) => setCourseSearch(e.target.value)}
+                  placeholder="Search by course name..."
+                  className="pl-9"
+                  aria-label="Search by course name"
+                />
+                {courseSearch && (
+                  <button
+                    onClick={() => setCourseSearch("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    aria-label="Clear course search"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -564,25 +675,109 @@ export function UniversitiesView() {
           )}
         </p>
 
-        {compareIds.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="gap-1">
-              <GitCompare className="h-3.5 w-3.5" />
-              {compareIds.length}/{MAX_COMPARE} selected
-            </Badge>
-            <Button
-              size="sm"
-              onClick={() => setCompareOpen(true)}
-              disabled={compareIds.length < 2}
-            >
-              <GitCompare className="mr-1 h-4 w-4" /> Compare
-            </Button>
-            <Button size="sm" variant="ghost" onClick={clearCompare}>
-              Clear
-            </Button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setShowPrintReport(true)
+              // Allow React to flush render before invoking print
+              setTimeout(() => {
+                window.print()
+                setShowPrintReport(false)
+              }, 50)
+            }}
+            disabled={universities.length === 0}
+            aria-label="Download PDF report"
+          >
+            <Download className="mr-1 h-4 w-4" /> Download PDF
+          </Button>
+
+          {compareIds.length > 0 && (
+            <>
+              <Badge variant="secondary" className="gap-1">
+                <GitCompare className="h-3.5 w-3.5" />
+                {compareIds.length}/{MAX_COMPARE} selected
+              </Badge>
+              <Button
+                size="sm"
+                onClick={() => setCompareOpen(true)}
+                disabled={compareIds.length < 2}
+              >
+                <GitCompare className="mr-1 h-4 w-4" /> Compare
+              </Button>
+              <Button size="sm" variant="ghost" onClick={clearCompare}>
+                Clear
+              </Button>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* Print-only report (gated by showPrintReport, hidden on screen, visible when printing) */}
+      {showPrintReport && (
+        <div className="hidden print:block">
+          <style>{`
+            @media print {
+              body * { visibility: hidden }
+              .print-report, .print-report * { visibility: visible }
+              .print-report { position: absolute; left: 0; top: 0; width: 100% }
+            }
+          `}</style>
+          <div className="print-report">
+          <h1 style={{ fontSize: "20px", fontWeight: "bold", marginBottom: "4px" }}>
+            Universities Report
+          </h1>
+          <p style={{ fontSize: "12px", color: "#555", marginBottom: "12px" }}>
+            Generated {new Date().toLocaleString()} · {universities.length} universit{universities.length === 1 ? "y" : "ies"}
+          </p>
+          <table
+            style={{
+              width: "100%",
+              borderCollapse: "collapse",
+              fontSize: "11px",
+            }}
+          >
+            <thead>
+              <tr>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>University</th>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>Location</th>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>Ranking</th>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>Tuition</th>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>Courses</th>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>Type</th>
+                <th style={{ border: "1px solid #ccc", padding: "4px", textAlign: "left" }}>Website</th>
+              </tr>
+            </thead>
+            <tbody>
+              {universities.map((u) => (
+                <tr key={u.id}>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>{u.name}</td>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>
+                    {[u.city, u.country?.name].filter(Boolean).join(", ")}
+                  </td>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>
+                    {u.qsRanking ? `QS #${u.qsRanking}` : u.ranking || "—"}
+                  </td>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>
+                    {u.tuitionFeeRange || "—"}
+                  </td>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>
+                    {u.popularCourses.length > 0 ? u.popularCourses.join(", ") : "—"}
+                  </td>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>
+                    {u.type || "—"}
+                  </td>
+                  <td style={{ border: "1px solid #ccc", padding: "4px" }}>
+                    {u.website || "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+        </div>
+      )}
 
       {/* Results */}
       {isLoading ? (
@@ -901,6 +1096,53 @@ export function UniversitiesView() {
                           {c}
                         </Badge>
                       ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Scholarships & Financial Aid */}
+                {selected.popularCourses.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      <Award className="h-3.5 w-3.5" /> Scholarships &amp; Financial Aid
+                    </h3>
+                    <div className="space-y-2">
+                      <p className="text-sm text-muted-foreground">
+                        Scholarships vary by program and eligibility. Visit the university website for the most up-to-date information on merit scholarships, need-based aid, and international student funding.
+                      </p>
+                      {selected.tuitionFeeRange && (
+                        <div className="rounded-lg bg-muted/30 p-2 text-sm">
+                          <span className="font-medium">Tuition Range:</span>{" "}
+                          {selected.tuitionFeeRange}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* Apply & Visit */}
+                {selected.website && (
+                  <section>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      <ExternalLink className="h-3.5 w-3.5" /> Apply &amp; Visit
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={selected.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        <Globe className="h-4 w-4" /> Official Website
+                      </a>
+                      <a
+                        href={selected.website}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-accent"
+                      >
+                        <ExternalLink className="h-4 w-4" /> Admissions Page
+                      </a>
                     </div>
                   </section>
                 )}
