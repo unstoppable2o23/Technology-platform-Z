@@ -37,6 +37,7 @@ import {
   UserCog,
   ChevronDown,
   Sparkles,
+  Target,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
@@ -107,6 +108,16 @@ export function SiteHeader() {
           >
             <Sparkles className="h-4 w-4" />
             AI Course Finder
+          </button>
+          <button
+            onClick={() => handleNav("predictor")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg bg-violet-500/10 px-3 py-2 text-sm font-semibold text-violet-700 transition-all hover:bg-violet-500/20 dark:text-violet-300",
+              view === "predictor" && "ring-2 ring-violet-500/30",
+            )}
+          >
+            <Target className="h-4 w-4" />
+            Career Predictor
           </button>
           {NAV_ITEMS.map((item) => (
             <button
@@ -226,6 +237,16 @@ export function SiteHeader() {
                 >
                   <Sparkles className="h-4 w-4" />
                   AI Course Finder
+                </button>
+                <button
+                  onClick={() => handleNav("predictor")}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg bg-violet-500/10 px-3 py-2.5 text-sm font-semibold text-violet-700 transition-colors dark:text-violet-300",
+                    view === "predictor" && "ring-2 ring-violet-500/30",
+                  )}
+                >
+                  <Target className="h-4 w-4" />
+                  Career Predictor
                 </button>
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon

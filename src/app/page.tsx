@@ -23,6 +23,7 @@ import { Join1View } from "@/components/views/join1-view"
 import { CounsellorDashboardView } from "@/components/views/counsellor-dashboard-view"
 import { UserManagementView } from "@/components/views/user-management-view"
 import { CourseFinderView } from "@/components/views/course-finder-view"
+import { CareerPredictorView } from "@/components/views/career-predictor-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 
@@ -125,6 +126,8 @@ export default function Home() {
         return <UserManagementView />
       case "finder":
         return <CourseFinderView />
+      case "predictor":
+        return <CareerPredictorView />
       default:
         return <HomeView />
     }

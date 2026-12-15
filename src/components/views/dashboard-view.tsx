@@ -236,6 +236,10 @@ export function DashboardView() {
               <Sparkles className="h-4 w-4" />
               AI Course Finder
             </Button>
+            <Button variant="outline" onClick={() => setView("predictor")}>
+              <Target className="h-4 w-4" />
+              Career Predictor
+            </Button>
             <Button variant="outline" onClick={() => setView("courses")}>
               <GraduationCap className="h-4 w-4" />
               Browse Courses
