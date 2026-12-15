@@ -17,6 +17,7 @@ export type ViewName =
   | "join1"
   | "counsellor"
   | "usermgmt"
+  | "finder"
 
 export type ViewParams = Record<string, any>
 

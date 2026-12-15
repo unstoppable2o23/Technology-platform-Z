@@ -232,9 +232,13 @@ export function DashboardView() {
               <ClipboardCheck className="h-4 w-4" />
               Take an Assessment
             </Button>
+            <Button variant="outline" onClick={() => setView("finder")}>
+              <Sparkles className="h-4 w-4" />
+              AI Course Finder
+            </Button>
             <Button variant="outline" onClick={() => setView("courses")}>
               <GraduationCap className="h-4 w-4" />
-              Find Courses
+              Browse Courses
             </Button>
           </div>
         </div>

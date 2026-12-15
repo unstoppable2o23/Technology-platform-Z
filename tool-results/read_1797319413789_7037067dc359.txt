@@ -1,0 +1,885 @@
+     1→     1→"use client"
+     2→     2→
+     3→     3→import { useEffect, useMemo, useState } from "react"
+     4→     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+     5→     5→import { useAppStore } from "@/lib/store"
+     6→     6→import {
+     7→     7→  Card,
+     8→     8→  CardContent,
+     9→     9→  CardHeader,
+    10→    10→  CardTitle,
+    11→    11→  CardDescription,
+    12→    12→} from "@/components/ui/card"
+    13→    13→import { Input } from "@/components/ui/input"
+    14→    14→import { Button } from "@/components/ui/button"
+    15→    15→import { Badge } from "@/components/ui/badge"
+    16→    16→import { Skeleton } from "@/components/ui/skeleton"
+    17→    17→import {
+    18→    18→  Dialog,
+    19→    19→  DialogContent,
+    20→    20→  DialogHeader,
+    21→    21→  DialogTitle,
+    22→    22→  DialogDescription,
+    23→    23→  DialogFooter,
+    24→    24→} from "@/components/ui/dialog"
+    25→    25→import {
+    26→    26→  Select,
+    27→    27→  SelectContent,
+    28→    28→  SelectItem,
+    29→    29→  SelectTrigger,
+    30→    30→  SelectValue,
+    31→    31→} from "@/components/ui/select"
+    32→    32→import { CountryCombobox } from "@/components/country-combobox"
+    33→    33→import { CountryFlag } from "@/components/country-flag"
+    34→    34→import { toast } from "sonner"
+    35→    35→import { motion } from "framer-motion"
+    36→    36→import {
+    37→    37→  Search,
+    38→    38→  Bookmark,
+    39→    39→  BookmarkCheck,
+    40→    40→  X,
+    41→    41→  Clock,
+    42→    42→  Wallet,
+    43→    43→  MapPin,
+    44→    44→  Briefcase,
+    45→    45→  GraduationCap,
+    46→    46→  ArrowRight,
+    47→    47→  Building2,
+    48→    48→  FileText,
+    49→    49→  Sparkles,
+    50→    50→  BookOpen,
+    51→    51→  ChevronLeft,
+    52→    52→  ChevronRight,
+    53→    53→  Award,
+    54→    54→  Wrench,
+    55→    55→  ListChecks,
+    56→    56→} from "lucide-react"
+    57→    57→import { cn } from "@/lib/utils"
+    58→    58→
+    59→    59→type Country = {
+    60→    60→  id: string
+    61→    61→  name: string
+    62→    62→  code: string
+    63→    63→  flagEmoji: string | null
+    64→    64→  region?: string | null
+    65→    65→}
+    66→    66→
+    67→    67→type Course = {
+    68→    68→  id: string
+    69→    69→  title: string
+    70→    70→  level: string
+    71→    71→  field: string | null
+    72→    72→  description: string
+    73→    73→  duration: string | null
+    74→    74→  mode: string | null
+    75→    75→  countryId: string | null
+    76→    76→  eligibility: string | null
+    77→    77→  avgFees: string | null
+    78→    78→  careerProspects: string[]
+    79→    79→  skills: string[]
+    80→    80→  syllabus: string[]
+    81→    81→  certifications: string[]
+    82→    82→  country: Country | null
+    83→    83→}
+    84→    84→
+    85→    85→type SavedItem = {
+    86→    86→  id: string
+    87→    87→  userId: string
+    88→    88→  itemType: string
+    89→    89→  itemId: string
+    90→    90→  title: string
+    91→    91→  subtitle: string | null
+    92→    92→  meta: string | null
+    93→    93→  createdAt: string
+    94→    94→}
+    95→    95→
+    96→    96→const LEVELS = ["All", "UG", "PG", "DIPLOMA", "DOCTORAL", "PROFESSIONAL"]
+    97→    97→const FIELDS = [
+    98→    98→  "All",
+    99→    99→  "Engineering",
+   100→   100→  "Computer Science",
+   101→   101→  "Business",
+   102→   102→  "Medicine",
+   103→   103→  "Law",
+   104→   104→  "Sciences",
+   105→   105→  "Arts & Humanities",
+   106→   106→  "Education",
+   107→   107→]
+   108→   108→
+   109→   109→// Emerging technology category filter chips
+   110→   110→const EMERGING_CATEGORIES = [
+   111→   111→  "All",
+   112→   112→  "AI and Advanced Computing",
+   113→   113→  "Cybersecurity and Cloud Technology",
+   114→   114→  "Robotics and Engineering",
+   115→   115→  "Healthcare and Biotechnology",
+   116→   116→  "Green Energy and Sustainability",
+   117→   117→  "Finance and Business Technology",
+   118→   118→  "Creative Technology and Digital Media",
+   119→   119→]
+   120→   120→
+   121→   121→const CATEGORY_SHORT: Record<string, string> = {
+   122→   122→  "AI and Advanced Computing": "AI & Computing",
+   123→   123→  "Cybersecurity and Cloud Technology": "Cyber & Cloud",
+   124→   124→  "Robotics and Engineering": "Robotics",
+   125→   125→  "Healthcare and Biotechnology": "Health & Bio",
+   126→   126→  "Green Energy and Sustainability": "Green Energy",
+   127→   127→  "Finance and Business Technology": "Fin & Business",
+   128→   128→  "Creative Technology and Digital Media": "Creative Tech",
+   129→   129→}
+   130→   130→
+   131→   131→const PAGE_SIZE = 24
+   132→   132→
+   133→   133→const LEVEL_LABELS: Record<string, string> = {
+   134→   134→  UG: "Undergraduate",
+   135→   135→  PG: "Postgraduate",
+   136→   136→  DIPLOMA: "Diploma",
+   137→   137→  DOCTORAL: "Doctoral",
+   138→   138→  PROFESSIONAL: "Professional",
+   139→   139→}
+   140→   140→
+   141→   141→function CourseCardSkeleton() {
+   142→   142→  return (
+   143→   143→    <Card className="rounded-2xl">
+   144→   144→      <CardHeader>
+   145→   145→        <div className="flex gap-2">
+   146→   146→          <Skeleton className="h-5 w-16" />
+   147→   147→          <Skeleton className="h-5 w-24" />
+   148→   148→        </div>
+   149→   149→        <Skeleton className="mt-1 h-5 w-3/4" />
+   150→   150→      </CardHeader>
+   151→   151→      <CardContent className="space-y-3">
+   152→   152→        <Skeleton className="h-4 w-full" />
+   153→   153→        <Skeleton className="h-4 w-5/6" />
+   154→   154→        <div className="flex flex-wrap gap-2">
+   155→   155→          <Skeleton className="h-5 w-20" />
+   156→   156→          <Skeleton className="h-5 w-24" />
+   157→   157→          <Skeleton className="h-5 w-28" />
+   158→   158→        </div>
+   159→   159→      </CardContent>
+   160→   160→    </Card>
+   161→   161→  )
+   162→   162→}
+   163→   163→
+   164→   164→function EmptyState({ onReset }: { onReset: () => void }) {
+   165→   165→  return (
+   166→   166→    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-muted/30 px-6 py-20 text-center">
+   167→   167→      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+   168→   168→        <Search className="h-8 w-8" />
+   169→   169→      </div>
+   170→   170→      <h3 className="mt-4 text-lg font-semibold">No courses found</h3>
+   171→   171→      <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+   172→   172→        Try adjusting your filters or search terms to explore more courses
+   173→   173→        across India and abroad.
+   174→   174→      </p>
+   175→   175→      <Button variant="outline" className="mt-5" onClick={onReset}>
+   176→   176→        <X className="mr-1 h-4 w-4" /> Clear filters
+   177→   177→      </Button>
+   178→   178→    </div>
+   179→   179→  )
+   180→   180→}
+   181→   181→
+   182→   182→export function CoursesView() {
+   183→   183→  const params = useAppStore((s) => s.params)
+   184→   184→  const setView = useAppStore((s) => s.setView)
+   185→   185→  const session = useAppStore((s) => s.session)
+   186→   186→  const setAuthOpen = useAppStore((s) => s.setAuthOpen)
+   187→   187→  const qc = useQueryClient()
+   188→   188→
+   189→   189→  const [q, setQ] = useState("")
+   190→   190→  const [debouncedQ, setDebouncedQ] = useState("")
+   191→   191→  const [level, setLevel] = useState("All")
+   192→   192→  const [field, setField] = useState("All")
+   193→   193→  const [category, setCategory] = useState("All")
+   194→   194→  // Pre-filter from store params (e.g. when navigating from abroad view)
+   195→   195→  const [countryId, setCountryId] = useState(
+   196→   196→    params?.countryId ? String(params.countryId) : "all"
+   197→   197→  )
+   198→   198→  const [selected, setSelected] = useState<Course | null>(null)
+   199→   199→  const [page, setPage] = useState(1)
+   200→   200→
+   201→   201→  // Debounce search input
+   202→   202→  useEffect(() => {
+   203→   203→    const t = setTimeout(() => setDebouncedQ(q), 350)
+   204→   204→    return () => clearTimeout(t)
+   205→   205→  }, [q])
+   206→   206→
+   207→   207→  // Fetch countries for filter dropdown
+   208→   208→  const { data: countries = [] } = useQuery<Country[]>({
+   209→   209→    queryKey: ["countries"],
+   210→   210→    queryFn: async () => {
+   211→   211→      const r = await fetch("/api/countries")
+   212→   212→      if (!r.ok) throw new Error("Failed to load countries")
+   213→   213→      return r.json()
+   214→   214→    },
+   215→   215→  })
+   216→   216→
+   217→   217→  // Fetch saved items (only if logged in)
+   218→   218→  const { data: savedItems = [] } = useQuery<SavedItem[]>({
+   219→   219→    queryKey: ["saved"],
+   220→   220→    queryFn: async () => {
+   221→   221→      const r = await fetch("/api/saved/list")
+   222→   222→      if (r.status === 401) return []
+   223→   223→      if (!r.ok) throw new Error("Failed to load saved items")
+   224→   224→      return r.json()
+   225→   225→    },
+   226→   226→    enabled: !!session,
+   227→   227→  })
+   228→   228→
+   229→   229→  // Build query string
+   230→   230→  const queryString = useMemo(() => {
+   231→   231→    const p = new URLSearchParams()
+   232→   232→    if (debouncedQ) p.set("q", debouncedQ)
+   233→   233→    if (level && level !== "All") p.set("level", level)
+   234→   234→    // When an emerging category is selected, it overrides the field filter
+   235→   235→    if (category && category !== "All") p.set("category", category)
+   236→   236→    else if (field && field !== "All") p.set("field", field)
+   237→   237→    if (countryId && countryId !== "all") p.set("countryId", countryId)
+   238→   238→    return p.toString()
+   239→   239→  }, [debouncedQ, level, field, category, countryId])
+   240→   240→
+   241→   241→  // Fetch courses with filters
+   242→   242→  const { data: courses = [], isLoading } = useQuery<Course[]>({
+   243→   243→    queryKey: ["courses", queryString],
+   244→   244→    queryFn: async () => {
+   245→   245→      const r = await fetch(`/api/courses?${queryString}`)
+   246→   246→      if (!r.ok) throw new Error("Failed to load courses")
+   247→   247→      return r.json()
+   248→   248→    },
+   249→   249→  })
+   250→   250→
+   251→   251→  // Paginated courses (client-side pagination on the fetched results).
+   252→   252→  // Page is clamped to the valid range so filter changes don't leave the
+   253→   253→  // user on a non-existent page.
+   254→   254→  const totalPages = Math.max(1, Math.ceil(courses.length / PAGE_SIZE))
+   255→   255→  const currentPage = Math.min(Math.max(1, page), totalPages)
+   256→   256→  const paginatedCourses = useMemo(() => {
+   257→   257→    const start = (currentPage - 1) * PAGE_SIZE
+   258→   258→    return courses.slice(start, start + PAGE_SIZE)
+   259→   259→  }, [courses, currentPage])
+   260→   260→
+   261→   261→  // Save / unsave mutation with optimistic UI
+   262→   262→  const saveMutation = useMutation({
+   263→   263→    mutationFn: async ({
+   264→   264→      action,
+   265→   265→      course,
+   266→   266→    }: {
+   267→   267→      action: "save" | "unsave"
+   268→   268→      course: Course
+   269→   269→    }) => {
+   270→   270→      if (action === "save") {
+   271→   271→        const r = await fetch("/api/saved", {
+   272→   272→          method: "POST",
+   273→   273→          headers: { "Content-Type": "application/json" },
+   274→   274→          body: JSON.stringify({
+   275→   275→            itemType: "COURSE",
+   276→   276→            itemId: course.id,
+   277→   277→            title: course.title,
+   278→   278→            subtitle: [LEVEL_LABELS[course.level] || course.level, course.field]
+   279→   279→              .filter(Boolean)
+   280→   280→              .join(" · "),
+   281→   281→            meta: course.country?.name || "",
+   282→   282→          }),
+   283→   283→        })
+   284→   284→        if (r.status === 401) throw new Error("UNAUTHORIZED")
+   285→   285→        if (!r.ok) throw new Error("Failed to save")
+   286→   286→        return r.json()
+   287→   287→      } else {
+   288→   288→        const r = await fetch("/api/saved", {
+   289→   289→          method: "DELETE",
+   290→   290→          headers: { "Content-Type": "application/json" },
+   291→   291→          body: JSON.stringify({ itemType: "COURSE", itemId: course.id }),
+   292→   292→        })
+   293→   293→        if (r.status === 401) throw new Error("UNAUTHORIZED")
+   294→   294→        if (!r.ok) throw new Error("Failed to remove")
+   295→   295→        return r.json()
+   296→   296→      }
+   297→   297→    },
+   298→   298→    onMutate: async ({ action, course }) => {
+   299→   299→      await qc.cancelQueries({ queryKey: ["saved"] })
+   300→   300→      const prev =
+   301→   301→        qc.getQueryData<SavedItem[]>(["saved"]) || []
+   302→   302→      if (action === "save") {
+   303→   303→        qc.setQueryData<SavedItem[]>(["saved"], [
+   304→   304→          ...prev,
+   305→   305→          {
+   306→   306→            id: "temp-" + course.id,
+   307→   307→            userId: session?.id || "",
+   308→   308→            itemType: "COURSE",
+   309→   309→            itemId: course.id,
+   310→   310→            title: course.title,
+   311→   311→            subtitle: course.field || null,
+   312→   312→            meta: course.country?.name || null,
+   313→   313→            createdAt: new Date().toISOString(),
+   314→   314→          },
+   315→   315→        ])
+   316→   316→      } else {
+   317→   317→        qc.setQueryData<SavedItem[]>(
+   318→   318→          ["saved"],
+   319→   319→          prev.filter(
+   320→   320→            (s) => !(s.itemType === "COURSE" && s.itemId === course.id)
+   321→   321→          )
+   322→   322→        )
+   323→   323→      }
+   324→   324→      return { prev }
+   325→   325→    },
+   326→   326→    onError: (err, _vars, ctx) => {
+   327→   327→      if (ctx?.prev) qc.setQueryData(["saved"], ctx.prev)
+   328→   328→      if (err instanceof Error && err.message === "UNAUTHORIZED") {
+   329→   329→        setAuthOpen(true, "login")
+   330→   330→        toast.error("Please log in to save items")
+   331→   331→      } else {
+   332→   332→        toast.error("Failed to update saved items")
+   333→   333→      }
+   334→   334→    },
+   335→   335→    onSuccess: (_d, { action }) => {
+   336→   336→      toast.success(
+   337→   337→        action === "save" ? "Course saved to your list" : "Course removed"
+   338→   338→      )
+   339→   339→    },
+   340→   340→  })
+   341→   341→
+   342→   342→  const isSaved = (id: string) =>
+   343→   343→    savedItems.some((s) => s.itemType === "COURSE" && s.itemId === id)
+   344→   344→
+   345→   345→  const handleSaveToggle = (course: Course) => {
+   346→   346→    if (!session) {
+   347→   347→      setAuthOpen(true, "login")
+   348→   348→      toast.error("Please log in to save items")
+   349→   349→      return
+   350→   350→    }
+   351→   351→    saveMutation.mutate({
+   352→   352→      action: isSaved(course.id) ? "unsave" : "save",
+   353→   353→      course,
+   354→   354→    })
+   355→   355→  }
+   356→   356→
+   357→   357→  const clearFilters = () => {
+   358→   358→    setQ("")
+   359→   359→    setLevel("All")
+   360→   360→    setField("All")
+   361→   361→    setCategory("All")
+   362→   362→    setCountryId("all")
+   363→   363→  }
+   364→   364→
+   365→   365→  const hasFilters =
+   366→   366→    q.trim() !== "" ||
+   367→   367→    level !== "All" ||
+   368→   368→    field !== "All" ||
+   369→   369→    category !== "All" ||
+   370→   370→    countryId !== "all"
+   371→   371→
+   372→   372→  return (
+   373→   373→    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+   374→   374→      {/* Header */}
+   375→   375→      <header className="mb-8">
+   376→   376→        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+   377→   377→          <BookOpen className="h-3.5 w-3.5" />
+   378→   378→          Explore Programs
+   379→   379→        </div>
+   380→   380→        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+   381→   381→          <span className="gradient-text">Courses in India & Abroad</span>
+   382→   382→        </h1>
+   383→   383→        <p className="mt-3 max-w-2xl text-muted-foreground">
+   384→   384→          Browse undergraduate, postgraduate, diploma and professional programs
+   385→   385→          across top study destinations. Filter by level, field and country to
+   386→   386→          find the right fit for your career.
+   387→   387→        </p>
+   388→   388→      </header>
+   389→   389→
+   390→   390→      {/* Emerging Technology category chips */}
+   391→   391→      <div className="mb-6 flex flex-wrap gap-2">
+   392→   392→        {EMERGING_CATEGORIES.map((cat) => (
+   393→   393→          <button
+   394→   394→            key={cat}
+   395→   395→            onClick={() => setCategory(cat)}
+   396→   396→            className={cn(
+   397→   397→              "rounded-full px-3 py-1.5 text-xs font-medium transition-all",
+   398→   398→              category === cat
+   399→   399→                ? "bg-primary text-primary-foreground shadow-sm"
+   400→   400→                : "bg-muted text-muted-foreground hover:bg-accent hover:text-foreground"
+   401→   401→            )}
+   402→   402→          >
+   403→   403→            {cat === "All" ? "All Courses" : CATEGORY_SHORT[cat] || cat}
+   404→   404→          </button>
+   405→   405→        ))}
+   406→   406→      </div>
+   407→   407→
+   408→   408→      {/* Filter bar (sticky below header) */}
+   409→   409→      <div className="sticky top-16 z-30 -mx-4 mb-8 px-4 sm:mx-0 sm:px-0">
+   410→   410→        <Card className="rounded-2xl bg-card/95 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80">
+   411→   411→          <CardContent className="gap-3 p-4">
+   412→   412→            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+   413→   413→              {/* Search */}
+   414→   414→              <div className="relative flex-1">
+   415→   415→                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   416→   416→                <Input
+   417→   417→                  value={q}
+   418→   418→                  onChange={(e) => setQ(e.target.value)}
+   419→   419→                  placeholder="Search courses by title or keyword..."
+   420→   420→                  className="pl-9"
+   421→   421→                  aria-label="Search courses"
+   422→   422→                />
+   423→   423→                {q && (
+   424→   424→                  <button
+   425→   425→                    onClick={() => setQ("")}
+   426→   426→                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+   427→   427→                    aria-label="Clear search"
+   428→   428→                  >
+   429→   429→                    <X className="h-4 w-4" />
+   430→   430→                  </button>
+   431→   431→                )}
+   432→   432→              </div>
+   433→   433→
+   434→   434→              {/* Level */}
+   435→   435→              <Select value={level} onValueChange={setLevel}>
+   436→   436→                <SelectTrigger className="w-full lg:w-[170px]" aria-label="Level">
+   437→   437→                  <SelectValue placeholder="Level" />
+   438→   438→                </SelectTrigger>
+   439→   439→                <SelectContent>
+   440→   440→                  {LEVELS.map((l) => (
+   441→   441→                    <SelectItem key={l} value={l}>
+   442→   442→                      {l === "All" ? "All levels" : LEVEL_LABELS[l] || l}
+   443→   443→                    </SelectItem>
+   444→   444→                  ))}
+   445→   445→                </SelectContent>
+   446→   446→              </Select>
+   447→   447→
+   448→   448→              {/* Field */}
+   449→   449→              <Select value={field} onValueChange={setField}>
+   450→   450→                <SelectTrigger className="w-full lg:w-[190px]" aria-label="Field">
+   451→   451→                  <SelectValue placeholder="Field" />
+   452→   452→                </SelectTrigger>
+   453→   453→                <SelectContent>
+   454→   454→                  {FIELDS.map((f) => (
+   455→   455→                    <SelectItem key={f} value={f}>
+   456→   456→                      {f === "All" ? "All fields" : f}
+   457→   457→                    </SelectItem>
+   458→   458→                  ))}
+   459→   459→                </SelectContent>
+   460→   460→              </Select>
+   461→   461→
+   462→   462→              {/* Country (searchable combobox — closes on selection) */}
+   463→   463→              <CountryCombobox
+   464→   464→                value={countryId}
+   465→   465→                onChange={setCountryId}
+   466→   466→                countries={countries.map((c) => ({
+   467→   467→                  id: c.id,
+   468→   468→                  name: c.name,
+   469→   469→                  code: c.code,
+   470→   470→                  flagEmoji: c.flagEmoji,
+   471→   471→                  region: c.region,
+   472→   472→                }))}
+   473→   473→                ariaLabel="Filter by country"
+   474→   474→              />
+   475→   475→
+   476→   476→              {hasFilters && (
+   477→   477→                <Button
+   478→   478→                  variant="ghost"
+   479→   479→                  size="sm"
+   480→   480→                  onClick={clearFilters}
+   481→   481→                  className="shrink-0"
+   482→   482→                >
+   483→   483→                  <X className="mr-1 h-4 w-4" /> Clear
+   484→   484→                </Button>
+   485→   485→              )}
+   486→   486→            </div>
+   487→   487→          </CardContent>
+   488→   488→        </Card>
+   489→   489→      </div>
+   490→   490→
+   491→   491→      {/* Result count */}
+   492→   492→      <div className="mb-5 flex items-center justify-between">
+   493→   493→        <p className="text-sm text-muted-foreground">
+   494→   494→          {isLoading ? (
+   495→   495→            <span className="inline-flex items-center gap-2">
+   496→   496→              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-primary" />
+   497→   497→              Loading courses...
+   498→   498→            </span>
+   499→   499→          ) : (
+   500→   500→            <>
+   501→   501→              <span className="font-semibold text-foreground">
+   502→   502→                {courses.length}
+   503→   503→              </span>{" "}
+   504→   504→              course{courses.length === 1 ? "" : "s"} found
+   505→   505→            </>
+   506→   506→          )}
+   507→   507→        </p>
+   508→   508→      </div>
+   509→   509→
+   510→   510→      {/* Results */}
+   511→   511→      {isLoading ? (
+   512→   512→        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+   513→   513→          {Array.from({ length: 6 }).map((_, i) => (
+   514→   514→            <CourseCardSkeleton key={i} />
+   515→   515→          ))}
+   516→   516→        </div>
+   517→   517→      ) : courses.length === 0 ? (
+   518→   518→        <EmptyState onReset={clearFilters} />
+   519→   519→      ) : (
+   520→   520→        <>
+   521→   521→        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+   522→   522→          {paginatedCourses.map((course, idx) => {
+   523→   523→            const saved = isSaved(course.id)
+   524→   524→            return (
+   525→   525→              <motion.div
+   526→   526→                key={course.id}
+   527→   527→                initial={{ opacity: 0, y: 12 }}
+   528→   528→                animate={{ opacity: 1, y: 0 }}
+   529→   529→                transition={{ duration: 0.25, delay: Math.min(idx * 0.03, 0.3) }}
+   530→   530→              >
+   531→   531→                <Card
+   532→   532→                  className="card-hover group relative h-full cursor-pointer rounded-2xl"
+   533→   533→                  onClick={() => setSelected(course)}
+   534→   534→                >
+   535→   535→                  <CardHeader>
+   536→   536→                    <div className="flex flex-wrap items-center gap-2">
+   537→   537→                      <Badge variant="secondary">
+   538→   538→                        {LEVEL_LABELS[course.level] || course.level}
+   539→   539→                      </Badge>
+   540→   540→                      {course.field && (
+   541→   541→                        <Badge
+   542→   542→                          variant="outline"
+   543→   543→                          className={cn(
+   544→   544→                            course.skills.length > 0 && "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+   545→   545→                          )}
+   546→   546→                        >
+   547→   547→                          {course.skills.length > 0 && <Sparkles className="mr-1 h-3 w-3" />}
+   548→   548→                          {course.field}
+   549→   549→                        </Badge>
+   550→   550→                      )}
+   551→   551→                    </div>
+   552→   552→                    <CardTitle className="mt-2 line-clamp-2 text-base leading-snug">
+   553→   553→                      {course.title}
+   554→   554→                    </CardTitle>
+   555→   555→                    {course.country && (
+   556→   556→                      <CardDescription className="flex items-center gap-1">
+   557→   557→                        <MapPin className="h-3.5 w-3.5" />
+   558→   558→                        <CountryFlag code={course.country.code} name={course.country.name} size="xs" className="mr-1" />
+   559→   559→                        {course.country.name}
+   560→   560→                      </CardDescription>
+   561→   561→                    )}
+   562→   562→                  </CardHeader>
+   563→   563→                  <CardContent className="space-y-3">
+   564→   564→                    <p className="line-clamp-2 text-sm text-muted-foreground">
+   565→   565→                      {course.description}
+   566→   566→                    </p>
+   567→   567→                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+   568→   568→                      {course.duration && (
+   569→   569→                        <span className="inline-flex items-center gap-1">
+   570→   570→                          <Clock className="h-3.5 w-3.5" />
+   571→   571→                          {course.duration}
+   572→   572→                        </span>
+   573→   573→                      )}
+   574→   574→                      {course.mode && (
+   575→   575→                        <span className="inline-flex items-center gap-1">
+   576→   576→                          <GraduationCap className="h-3.5 w-3.5" />
+   577→   577→                          {course.mode}
+   578→   578→                        </span>
+   579→   579→                      )}
+   580→   580→                      {course.avgFees && (
+   581→   581→                        <span className="inline-flex items-center gap-1">
+   582→   582→                          <Wallet className="h-3.5 w-3.5" />
+   583→   583→                          {course.avgFees}
+   584→   584→                        </span>
+   585→   585→                      )}
+   586→   586→                    </div>
+   587→   587→                    {/* Skills preview (only for emerging courses) */}
+   588→   588→                    {course.skills.length > 0 && (
+   589→   589→                      <div className="flex flex-wrap gap-1.5 border-t pt-2.5">
+   590→   590→                        {course.skills.slice(0, 4).map((s, i) => (
+   591→   591→                          <span key={i} className="rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:text-violet-300">
+   592→   592→                            {s}
+   593→   593→                          </span>
+   594→   594→                        ))}
+   595→   595→                        {course.skills.length > 4 && (
+   596→   596→                          <span className="text-[10px] text-muted-foreground">
+   597→   597→                            +{course.skills.length - 4} more
+   598→   598→                          </span>
+   599→   599→                        )}
+   600→   600→                      </div>
+   601→   601→                    )}
+   602→   602→                  </CardContent>
+   603→   603→
+   604→   604→                  {/* Save button */}
+   605→   605→                  <button
+   606→   606→                    onClick={(e) => {
+   607→   607→                      e.stopPropagation()
+   608→   608→                      handleSaveToggle(course)
+   609→   609→                    }}
+   610→   610→                    className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
+   611→   611→                    aria-label={saved ? "Unsave course" : "Save course"}
+   612→   612→                    aria-pressed={saved}
+   613→   613→                  >
+   614→   614→                    {saved ? (
+   615→   615→                      <BookmarkCheck className="h-5 w-5 text-primary" />
+   616→   616→                    ) : (
+   617→   617→                      <Bookmark className="h-5 w-5" />
+   618→   618→                    )}
+   619→   619→                  </button>
+   620→   620→                </Card>
+   621→   621→              </motion.div>
+   622→   622→            )
+   623→   623→          })}
+   624→   624→        </div>
+   625→   625→
+   626→   626→        {/* Pagination */}
+   627→   627→        {totalPages > 1 && (
+   628→   628→          <div className="mt-8 flex items-center justify-center gap-2">
+   629→   629→            <Button
+   630→   630→              variant="outline"
+   631→   631→              size="sm"
+   632→   632→              disabled={currentPage === 1}
+   633→   633→              onClick={() => setPage(currentPage - 1)}
+   634→   634→            >
+   635→   635→              <ChevronLeft className="mr-1 h-4 w-4" /> Prev
+   636→   636→            </Button>
+   637→   637→            <span className="text-sm text-muted-foreground">
+   638→   638→              Page <span className="font-semibold text-foreground">{currentPage}</span> of {totalPages}
+   639→   639→            </span>
+   640→   640→            <Button
+   641→   641→              variant="outline"
+   642→   642→              size="sm"
+   643→   643→              disabled={currentPage === totalPages}
+   644→   644→              onClick={() => setPage(currentPage + 1)}
+   645→   645→            >
+   646→   646→              Next <ChevronRight className="ml-1 h-4 w-4" />
+   647→   647→            </Button>
+   648→   648→          </div>
+   649→   649→        )}
+   650→   650→        </>
+   651→   651→      )}
+   652→   652→
+   653→   653→      {/* Course detail dialog */}
+   654→   654→      <Dialog
+   655→   655→        open={!!selected}
+   656→   656→        onOpenChange={(o) => !o && setSelected(null)}
+   657→   657→      >
+   658→   658→        <DialogContent className="max-h-[90vh] overflow-y-auto scroll-thin sm:max-w-2xl">
+   659→   659→          {selected && (
+   660→   660→            <>
+   661→   661→              <DialogHeader>
+   662→   662→                <div className="flex flex-wrap items-center gap-2">
+   663→   663→                  <Badge variant="secondary">
+   664→   664→                    {LEVEL_LABELS[selected.level] || selected.level}
+   665→   665→                  </Badge>
+   666→   666→                  {selected.field && (
+   667→   667→                    <Badge variant="outline">{selected.field}</Badge>
+   668→   668→                  )}
+   669→   669→                  {selected.country && (
+   670→   670→                    <Badge variant="outline">
+   671→   671→                      <CountryFlag code={selected.country.code} name={selected.country.name} size="xs" className="mr-1" />
+   672→   672→                      {selected.country.name}
+   673→   673→                    </Badge>
+   674→   674→                  )}
+   675→   675→                </div>
+   676→   676→                <DialogTitle className="pr-8 text-2xl">
+   677→   677→                  {selected.title}
+   678→   678→                </DialogTitle>
+   679→   679→                <DialogDescription className="sr-only">
+   680→   680→                  Course details
+   681→   681→                </DialogDescription>
+   682→   682→              </DialogHeader>
+   683→   683→
+   684→   684→              <div className="space-y-5">
+   685→   685→                {/* Quick facts */}
+   686→   686→                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+   687→   687→                  {selected.duration && (
+   688→   688→                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+   689→   689→                      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   690→   690→                        <Clock className="h-3.5 w-3.5" /> Duration
+   691→   691→                      </div>
+   692→   692→                      <p className="mt-1 text-sm font-semibold">
+   693→   693→                        {selected.duration}
+   694→   694→                      </p>
+   695→   695→                    </div>
+   696→   696→                  )}
+   697→   697→                  {selected.mode && (
+   698→   698→                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+   699→   699→                      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   700→   700→                        <GraduationCap className="h-3.5 w-3.5" /> Mode
+   701→   701→                      </div>
+   702→   702→                      <p className="mt-1 text-sm font-semibold">
+   703→   703→                        {selected.mode}
+   704→   704→                      </p>
+   705→   705→                    </div>
+   706→   706→                  )}
+   707→   707→                  {selected.avgFees && (
+   708→   708→                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+   709→   709→                      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   710→   710→                        <Wallet className="h-3.5 w-3.5" /> Avg Fees
+   711→   711→                      </div>
+   712→   712→                      <p className="mt-1 text-sm font-semibold">
+   713→   713→                        {selected.avgFees}
+   714→   714→                      </p>
+   715→   715→                    </div>
+   716→   716→                  )}
+   717→   717→                  {selected.country && (
+   718→   718→                    <div className="rounded-xl border border-border bg-muted/30 p-3">
+   719→   719→                      <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   720→   720→                        <MapPin className="h-3.5 w-3.5" /> Country
+   721→   721→                      </div>
+   722→   722→                      <p className="mt-1 inline-flex items-center gap-1 text-sm font-semibold">
+   723→   723→                        <CountryFlag code={selected.country.code} name={selected.country.name} size="sm" />
+   724→   724→                        {selected.country.name}
+   725→   725→                      </p>
+   726→   726→                    </div>
+   727→   727→                  )}
+   728→   728→                </div>
+   729→   729→
+   730→   730→                {/* Description */}
+   731→   731→                <section>
+   732→   732→                  <h3 className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   733→   733→                    Overview
+   734→   734→                  </h3>
+   735→   735→                  <p className="text-sm leading-relaxed text-foreground/90">
+   736→   736→                    {selected.description}
+   737→   737→                  </p>
+   738→   738→                </section>
+   739→   739→
+   740→   740→                {/* Eligibility */}
+   741→   741→                {selected.eligibility && (
+   742→   742→                  <section>
+   743→   743→                    <h3 className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   744→   744→                      Eligibility
+   745→   745→                    </h3>
+   746→   746→                    <p className="text-sm leading-relaxed text-foreground/90">
+   747→   747→                      {selected.eligibility}
+   748→   748→                    </p>
+   749→   749→                  </section>
+   750→   750→                )}
+   751→   751→
+   752→   752→                {/* Career prospects */}
+   753→   753→                {selected.careerProspects.length > 0 && (
+   754→   754→                  <section>
+   755→   755→                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   756→   756→                      <Briefcase className="h-3.5 w-3.5" /> Career Prospects
+   757→   757→                    </h3>
+   758→   758→                    <div className="flex flex-wrap gap-2">
+   759→   759→                      {selected.careerProspects.map((p, i) => (
+   760→   760→                        <Badge
+   761→   761→                          key={i}
+   762→   762→                          variant="secondary"
+   763→   763→                          className="bg-primary/10 text-primary"
+   764→   764→                        >
+   765→   765→                          {p}
+   766→   766→                        </Badge>
+   767→   767→                      ))}
+   768→   768→                    </div>
+   769→   769→                  </section>
+   770→   770→                )}
+   771→   771→
+   772→   772→                {/* Skills you'll gain */}
+   773→   773→                {selected.skills.length > 0 && (
+   774→   774→                  <section>
+   775→   775→                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   776→   776→                      <Wrench className="h-3.5 w-3.5" /> Skills You'll Gain
+   777→   777→                    </h3>
+   778→   778→                    <div className="flex flex-wrap gap-2">
+   779→   779→                      {selected.skills.map((s, i) => (
+   780→   780→                        <Badge key={i} variant="outline" className="bg-violet-500/10 text-violet-700 dark:text-violet-300">
+   781→   781→                          {s}
+   782→   782→                        </Badge>
+   783→   783→                      ))}
+   784→   784→                    </div>
+   785→   785→                  </section>
+   786→   786→                )}
+   787→   787→
+   788→   788→                {/* Syllabus / Curriculum */}
+   789→   789→                {selected.syllabus.length > 0 && (
+   790→   790→                  <section>
+   791→   791→                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   792→   792→                      <ListChecks className="h-3.5 w-3.5" /> Syllabus & Curriculum
+   793→   793→                    </h3>
+   794→   794→                    <div className="grid gap-2 sm:grid-cols-2">
+   795→   795→                      {selected.syllabus.map((s, i) => (
+   796→   796→                        <div key={i} className="flex items-start gap-2 rounded-lg border bg-muted/30 p-2.5">
+   797→   797→                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+   798→   798→                            {i + 1}
+   799→   799→                          </span>
+   800→   800→                          <span className="text-sm text-foreground/90">{s}</span>
+   801→   801→                        </div>
+   802→   802→                      ))}
+   803→   803→                    </div>
+   804→   804→                  </section>
+   805→   805→                )}
+   806→   806→
+   807→   807→                {/* Certifications */}
+   808→   808→                {selected.certifications.length > 0 && (
+   809→   809→                  <section>
+   810→   810→                    <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   811→   811→                      <Award className="h-3.5 w-3.5" /> Certifications
+   812→   812→                    </h3>
+   813→   813→                    <div className="flex flex-wrap gap-2">
+   814→   814→                      {selected.certifications.map((c, i) => (
+   815→   815→                        <Badge key={i} variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300">
+   816→   816→                          <Award className="mr-1 h-3 w-3" />
+   817→   817→                          {c}
+   818→   818→                        </Badge>
+   819→   819→                      ))}
+   820→   820→                    </div>
+   821→   821→                  </section>
+   822→   822→                )}
+   823→   823→              </div>
+   824→   824→
+   825→   825→              <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+   826→   826→                <Button
+   827→   827→                  variant={isSaved(selected.id) ? "secondary" : "outline"}
+   828→   828→                  onClick={() => handleSaveToggle(selected)}
+   829→   829→                  disabled={saveMutation.isPending}
+   830→   830→                >
+   831→   831→                  {isSaved(selected.id) ? (
+   832→   832→                    <>
+   833→   833→                      <BookmarkCheck className="mr-1 h-4 w-4" /> Saved
+   834→   834→                    </>
+   835→   835→                  ) : (
+   836→   836→                    <>
+   837→   837→                      <Bookmark className="mr-1 h-4 w-4" /> Save course
+   838→   838→                    </>
+   839→   839→                  )}
+   840→   840→                </Button>
+   841→   841→                <div className="flex flex-col gap-2 sm:flex-row">
+   842→   842→                  <Button
+   843→   843→                    variant="ghost"
+   844→   844→                    onClick={() => {
+   845→   845→                      setSelected(null)
+   846→   846→                      setView("exams")
+   847→   847→                    }}
+   848→   848→                  >
+   849→   849→                    <FileText className="mr-1 h-4 w-4" /> Related Exams
+   850→   850→                    <ArrowRight className="ml-1 h-4 w-4" />
+   851→   851→                  </Button>
+   852→   852→                  <Button
+   853→   853→                    onClick={() => {
+   854→   854→                      setSelected(null)
+   855→   855→                      setView("universities", {
+   856→   856→                        countryId: selected.countryId || undefined,
+   857→   857→                        field: selected.field || undefined,
+   858→   858→                      })
+   859→   859→                    }}
+   860→   860→                  >
+   861→   861→                    <Building2 className="mr-1 h-4 w-4" /> View Universities
+   862→   862→                    <ArrowRight className="ml-1 h-4 w-4" />
+   863→   863→                  </Button>
+   864→   864→                </div>
+   865→   865→              </DialogFooter>
+   866→   866→            </>
+   867→   867→          )}
+   868→   868→        </DialogContent>
+   869→   869→      </Dialog>
+   870→   870→
+   871→   871→      {/* Helper note for first-time visitors */}
+   872→   872→      {!session && (
+   873→   873→        <div className="mt-12 flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+   874→   874→          <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+   875→   875→          <p className="text-sm text-muted-foreground">
+   876→   876→            <span className="font-medium text-foreground">Tip:</span> Log in to
+   877→   877→            save courses to your personal list and track them from your
+   878→   878→            dashboard.
+   879→   879→          </p>
+   880→   880→        </div>
+   881→   881→      )}
+   882→   882→    </div>
+   883→   883→  )
+   884→   884→}
+   885→   885→

@@ -36,6 +36,7 @@ import {
   Users,
   UserCog,
   ChevronDown,
+  Sparkles,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
@@ -96,6 +97,17 @@ export function SiteHeader() {
 
         {/* Desktop nav */}
         <nav className="hidden items-center gap-0.5 lg:flex">
+          {/* AI Course Finder — highlighted */}
+          <button
+            onClick={() => handleNav("finder")}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary transition-all hover:bg-primary/20",
+              view === "finder" && "ring-2 ring-primary/30",
+            )}
+          >
+            <Sparkles className="h-4 w-4" />
+            AI Course Finder
+          </button>
           {NAV_ITEMS.map((item) => (
             <button
               key={item.view}
@@ -204,6 +216,17 @@ export function SiteHeader() {
                 </SheetTitle>
               </SheetHeader>
               <nav className="mt-6 flex flex-col gap-1">
+                {/* AI Course Finder — highlighted */}
+                <button
+                  onClick={() => handleNav("finder")}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg bg-primary/10 px-3 py-2.5 text-sm font-semibold text-primary transition-colors",
+                    view === "finder" && "ring-2 ring-primary/30",
+                  )}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  AI Course Finder
+                </button>
                 {NAV_ITEMS.map((item) => {
                   const Icon = item.icon
                   return (

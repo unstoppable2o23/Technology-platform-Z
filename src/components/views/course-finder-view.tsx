@@ -1,0 +1,2325 @@
+"use client"
+
+/**
+ * AI Course Finder — full view component
+ * ---------------------------------------
+ * 3 tabs:
+ *   1. Assessment — 7-step wizard that POSTs answers to /api/courses/finder
+ *      and renders the Top 10 recommended courses with compatibility scores.
+ *   2. Conversational Search — keyword-based natural language query against
+ *      /api/courses/search.
+ *   3. Compare Courses — side-by-side comparison of 2-3 selected courses,
+ *      backed by /api/courses/compare.
+ *
+ * No external AI APIs are used — the recommendation engine is a pure
+ * rule-based scoring system living in `@/lib/course-finder`.
+ *
+ * Design notes:
+ *   - Primary colour is emerald green (via `bg-primary` / `text-primary`).
+ *   - Result cards have an emerald accent border whose intensity reflects
+ *     the compatibility score.
+ *   - "Download Report" uses `window.print()` with a hidden print-only
+ *     `<div className="print:block hidden">` plus a print stylesheet that
+ *     hides every other element on the page during printing.
+ *   - All hooks are called unconditionally at the top level. No `useEffect`
+ *     calls `setState` directly — derived state, lazy initialisers, and
+ *     refs are used instead.
+ */
+
+import { useEffect, useMemo, useState } from "react"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { AnimatePresence, motion } from "framer-motion"
+import { toast } from "sonner"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Progress } from "@/components/ui/progress"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Separator } from "@/components/ui/separator"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  Bookmark,
+  BookmarkCheck,
+  Briefcase,
+  Building2,
+  Check,
+  ChevronRight,
+  Clock,
+  Compass,
+  Download,
+  FileText,
+  Gauge,
+  GitCompare,
+  GraduationCap,
+  Layers,
+  Lightbulb,
+  ListChecks,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Wallet,
+  Wrench,
+  X,
+} from "lucide-react"
+import { cn } from "@/lib/utils"
+import type { AssessmentAnswers, ScoredCourse } from "@/lib/course-finder"
+
+// ---- Types ----------------------------------------------------------------
+
+type Course = Omit<ScoredCourse, "score" | "reasons" | "scoreBreakdown">
+
+type FinderResponse = {
+  recommendations: ScoredCourse[]
+  totalCoursesScanned: number
+  answers: AssessmentAnswers
+}
+
+type SearchResponse = {
+  results: Course[]
+  intent: string
+  matchedFields: string[]
+  totalResults: number
+}
+
+type CompareResponse = {
+  courses: Course[]
+}
+
+// ---- Static configuration -------------------------------------------------
+
+const TOTAL_STEPS = 7
+
+const STEPS = [
+  { label: "Education", title: "What's your current education level?" },
+  { label: "Stream", title: "Which stream are you from?" },
+  { label: "Subjects", title: "Which subjects do you enjoy the most?" },
+  { label: "Skills", title: "Which skills do you currently have?" },
+  { label: "Interests", title: "Which fields interest you?" },
+  { label: "Budget", title: "What's your budget & preferred duration?" },
+  { label: "Goals", title: "What are your career goals & preferred mode?" },
+] as const
+
+const EDUCATION_LEVELS = [
+  { value: "10th", label: "10th Grade", desc: "Completed Class 10" },
+  { value: "12th", label: "12th Grade", desc: "Completed / appearing Class 12" },
+  { value: "UG", label: "UG Graduate", desc: "Completed undergraduate degree" },
+  { value: "PG", label: "PG Postgraduate", desc: "Completed postgraduate degree" },
+  { value: "Working", label: "Working Professional", desc: "Currently employed" },
+]
+
+const STREAMS = [
+  "Science",
+  "Commerce",
+  "Arts/Humanities",
+  "Engineering",
+  "Medicine",
+  "Other",
+]
+
+const SUBJECTS = [
+  "Mathematics",
+  "Physics",
+  "Chemistry",
+  "Biology",
+  "Computer Science",
+  "Economics",
+  "Accountancy",
+  "English",
+  "History",
+  "Geography",
+  "Political Science",
+  "Psychology",
+  "Sociology",
+  "Art",
+  "Music",
+]
+
+const SKILLS = [
+  "Python",
+  "Programming",
+  "Problem Solving",
+  "Analytical Thinking",
+  "Creativity",
+  "Communication",
+  "Leadership",
+  "Data Analysis",
+  "Design",
+  "Writing",
+  "Research",
+  "Mathematics",
+  "Logic",
+  "Attention to Detail",
+  "Teamwork",
+]
+
+const EMERGING_INTERESTS = [
+  "AI and Advanced Computing",
+  "Cybersecurity and Cloud Technology",
+  "Robotics and Engineering",
+  "Healthcare and Biotechnology",
+  "Green Energy and Sustainability",
+  "Finance and Business Technology",
+  "Creative Technology and Digital Media",
+]
+
+const CLASSIC_INTERESTS = [
+  "Engineering",
+  "Computer Science",
+  "Business",
+  "Medicine",
+  "Law",
+  "Sciences",
+  "Arts & Humanities",
+  "Education",
+]
+
+const BUDGETS = [
+  { value: "under-5L", label: "Under ₹5 Lakhs" },
+  { value: "5-10L", label: "₹5 - 10 Lakhs" },
+  { value: "10-20L", label: "₹10 - 20 Lakhs" },
+  { value: "20L+", label: "Above ₹20 Lakhs" },
+  { value: "any", label: "No preference" },
+]
+
+const DURATIONS = [
+  { value: "1-2", label: "1 - 2 Years" },
+  { value: "3-4", label: "3 - 4 Years" },
+  { value: "2", label: "Up to 2 Years" },
+  { value: "any", label: "No preference" },
+]
+
+const CAREER_SUGGESTIONS = [
+  "Software Engineer",
+  "Data Scientist",
+  "AI Engineer",
+  "Doctor",
+  "Lawyer",
+  "Entrepreneur",
+  "Designer",
+  "Researcher",
+  "Banker",
+  "Teacher",
+  "Consultant",
+  "Analyst",
+]
+
+const MODES = ["Full-time", "Online", "Part-time", "any"]
+
+const SUGGESTED_QUERIES = [
+  "affordable AI courses",
+  "online cybersecurity programs",
+  "short diploma in robotics",
+  "best courses for software engineer",
+]
+
+const LEVEL_LABELS: Record<string, string> = {
+  UG: "Undergraduate",
+  PG: "Postgraduate",
+  DIPLOMA: "Diploma",
+  DOCTORAL: "Doctoral",
+  PROFESSIONAL: "Professional",
+}
+
+const INTENT_LABELS: Record<string, string> = {
+  search: "Search",
+  recommend: "Recommend",
+  compare: "Compare",
+  budget: "Budget-friendly",
+  online: "Online programs",
+  short: "Short duration",
+}
+
+const COMPARE_STORAGE_KEY = "educompass-course-finder-compare"
+
+// ---- Helpers --------------------------------------------------------------
+
+/** Toggle a string in/out of an array (immutable). */
+function toggleInArray(arr: string[], item: string): string[] {
+  return arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]
+}
+
+/** Map a 0-100 compatibility score to an emerald border colour. */
+function scoreBorderClass(score: number): string {
+  if (score >= 80) return "border-emerald-500/70"
+  if (score >= 65) return "border-emerald-400/60"
+  if (score >= 50) return "border-emerald-400/40"
+  if (score >= 35) return "border-emerald-300/50"
+  return "border-border"
+}
+
+function scoreTextClass(score: number): string {
+  if (score >= 65) return "text-primary"
+  if (score >= 50) return "text-primary/80"
+  return "text-muted-foreground"
+}
+
+/** Read the saved compare list from sessionStorage (client only). */
+function readCompareFromStorage(): Course[] {
+  if (typeof window === "undefined") return []
+  try {
+    const raw = window.sessionStorage.getItem(COMPARE_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((c): c is Course =>
+        !!c &&
+        typeof c === "object" &&
+        typeof (c as Course).id === "string" &&
+        typeof (c as Course).title === "string"
+      )
+      .map((c) => ({
+        id: c.id,
+        title: c.title,
+        level: c.level,
+        field: c.field ?? null,
+        description: c.description ?? "",
+        duration: c.duration ?? null,
+        mode: c.mode ?? null,
+        eligibility: c.eligibility ?? null,
+        avgFees: c.avgFees ?? null,
+        careerProspects: Array.isArray(c.careerProspects) ? c.careerProspects : [],
+        skills: Array.isArray(c.skills) ? c.skills : [],
+        syllabus: Array.isArray(c.syllabus) ? c.syllabus : [],
+        certifications: Array.isArray(c.certifications) ? c.certifications : [],
+        country: c.country ?? null,
+      }))
+  } catch {
+    return []
+  }
+}
+
+// ---- Sub-components -------------------------------------------------------
+
+function ScoreCircle({ score, size = 72 }: { score: number; size?: number }) {
+  const stroke = 6
+  const radius = (size - stroke) / 2
+  const circumference = 2 * Math.PI * radius
+  const clamped = Math.max(0, Math.min(100, score))
+  const offset = circumference - (clamped / 100) * circumference
+  return (
+    <div
+      className="relative inline-flex shrink-0 items-center justify-center"
+      style={{ width: size, height: size }}
+      aria-label={`Compatibility score ${score} out of 100`}
+    >
+      <svg width={size} height={size} className="-rotate-90">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={stroke}
+          className="stroke-muted/40"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          className="stroke-primary transition-all duration-700 ease-out"
+        />
+      </svg>
+      <div
+        className={cn(
+          "absolute inset-0 flex flex-col items-center justify-center text-center",
+          scoreTextClass(score)
+        )}
+      >
+        <span className="text-lg font-bold leading-none tabular-nums">{score}</span>
+        <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider opacity-70">
+          match
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function ScoreBreakdownBars({
+  breakdown,
+}: {
+  breakdown: ScoredCourse["scoreBreakdown"]
+}) {
+  return (
+    <div className="space-y-2">
+      {breakdown.map((b) => {
+        const pct = b.max > 0 ? Math.round((b.score / b.max) * 100) : 0
+        return (
+          <div key={b.dimension}>
+            <div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground">
+              <span className="truncate pr-2">{b.dimension}</span>
+              <span className="shrink-0 tabular-nums">
+                {b.score}/{b.max}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn(
+                  "h-full rounded-full transition-all duration-700 ease-out",
+                  pct >= 70 ? "bg-primary" : pct >= 40 ? "bg-primary/70" : "bg-muted-foreground/40"
+                )}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Chip({
+  active,
+  onClick,
+  children,
+  className,
+}: {
+  active?: boolean
+  onClick?: () => void
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+        active
+          ? "border-primary bg-primary text-primary-foreground shadow-sm"
+          : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-accent",
+        className
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+function OptionCard({
+  active,
+  onClick,
+  label,
+  description,
+}: {
+  active: boolean
+  onClick: () => void
+  label: string
+  description?: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "group relative flex w-full flex-col items-start gap-1 rounded-xl border p-4 text-left transition-all",
+        active
+          ? "border-primary bg-primary/5 shadow-sm"
+          : "border-border bg-card hover:border-primary/40 hover:bg-accent/50"
+      )}
+    >
+      <div className="flex w-full items-center justify-between gap-2">
+        <span className="text-sm font-semibold">{label}</span>
+        <span
+          className={cn(
+            "flex h-4 w-4 items-center justify-center rounded-full border transition-colors",
+            active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/30"
+          )}
+        >
+          {active && <Check className="h-3 w-3" />}
+        </span>
+      </div>
+      {description && (
+        <span className="text-xs text-muted-foreground">{description}</span>
+      )}
+    </button>
+  )
+}
+
+function CourseResultCard({
+  course,
+  saved,
+  onToggleSave,
+  inCompare,
+  onToggleCompare,
+  onView,
+}: {
+  course: ScoredCourse
+  saved: boolean
+  onToggleSave: () => void
+  inCompare: boolean
+  onToggleCompare: () => void
+  onView: () => void
+}) {
+  return (
+    <Card
+      className={cn(
+        "relative flex h-full flex-col rounded-2xl transition-all",
+        scoreBorderClass(course.score)
+      )}
+    >
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <Badge variant="secondary">
+                {LEVEL_LABELS[course.level] || course.level}
+              </Badge>
+              {course.field && <Badge variant="outline">{course.field}</Badge>}
+              {course.country && (
+                <Badge variant="outline" className="gap-1">
+                  <MapPin className="h-3 w-3" />
+                  {course.country.name}
+                </Badge>
+              )}
+            </div>
+            <CardTitle className="line-clamp-2 text-base leading-snug">
+              {course.title}
+            </CardTitle>
+          </div>
+          <ScoreCircle score={course.score} size={70} />
+        </div>
+      </CardHeader>
+
+      <CardContent className="flex flex-1 flex-col gap-3.5">
+        {/* Why this matches */}
+        {course.reasons.length > 0 && (
+          <div className="space-y-1.5 rounded-lg bg-primary/5 p-3">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+              <Sparkles className="h-3 w-3" /> Why this matches
+            </div>
+            <ul className="space-y-1">
+              {course.reasons.slice(0, 4).map((r, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-1.5 text-xs text-foreground/80"
+                >
+                  <Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
+                  <span>{r}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Quick facts */}
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+          {course.duration && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              {course.duration}
+            </span>
+          )}
+          {course.mode && (
+            <span className="inline-flex items-center gap-1">
+              <GraduationCap className="h-3.5 w-3.5" />
+              {course.mode}
+            </span>
+          )}
+          {course.avgFees && (
+            <span className="inline-flex items-center gap-1">
+              <Wallet className="h-3.5 w-3.5" />
+              {course.avgFees}
+            </span>
+          )}
+        </div>
+
+        {/* Skills */}
+        {course.skills.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <Wrench className="h-3 w-3" /> Skills you&apos;ll gain
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {course.skills.slice(0, 5).map((s, i) => (
+                <span
+                  key={i}
+                  className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                >
+                  {s}
+                </span>
+              ))}
+              {course.skills.length > 5 && (
+                <span className="text-[10px] text-muted-foreground">
+                  +{course.skills.length - 5} more
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Career prospects */}
+        {course.careerProspects.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <Briefcase className="h-3 w-3" /> Career prospects
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {course.careerProspects.slice(0, 4).map((p, i) => (
+                <span
+                  key={i}
+                  className="rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"
+                >
+                  {p}
+                </span>
+              ))}
+              {course.careerProspects.length > 4 && (
+                <span className="text-[10px] text-muted-foreground">
+                  +{course.careerProspects.length - 4} more
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Score breakdown (collapsible) */}
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+            <Gauge className="h-3.5 w-3.5" />
+            Score breakdown
+            <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
+          </summary>
+          <div className="mt-2.5">
+            <ScoreBreakdownBars breakdown={course.scoreBreakdown} />
+          </div>
+        </details>
+
+        {/* Actions */}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+          <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox checked={inCompare} onCheckedChange={onToggleCompare} />
+            Add to Compare
+          </label>
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onToggleSave}
+              aria-label={saved ? "Unsave course" : "Save course"}
+              aria-pressed={saved}
+            >
+              {saved ? (
+                <BookmarkCheck className="h-4 w-4 text-primary" />
+              ) : (
+                <Bookmark className="h-4 w-4" />
+              )}
+            </Button>
+            <Button size="sm" variant="outline" onClick={onView}>
+              <FileText className="mr-1 h-3.5 w-3.5" /> View Details
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function CourseDetailDialog({
+  course,
+  open,
+  onOpenChange,
+  saved,
+  onToggleSave,
+  inCompare,
+  onToggleCompare,
+}: {
+  course: ScoredCourse | null
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  saved: boolean
+  onToggleSave: () => void
+  inCompare: boolean
+  onToggleCompare: () => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        {course && (
+          <>
+            <DialogHeader>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary">
+                  {LEVEL_LABELS[course.level] || course.level}
+                </Badge>
+                {course.field && <Badge variant="outline">{course.field}</Badge>}
+                {course.country && (
+                  <Badge variant="outline" className="gap-1">
+                    <MapPin className="h-3 w-3" />
+                    {course.country.name}
+                  </Badge>
+                )}
+                <Badge variant="outline" className="ml-auto gap-1 text-primary">
+                  <Gauge className="h-3 w-3" />
+                  {course.score} / 100
+                </Badge>
+              </div>
+              <DialogTitle className="pr-8 text-2xl">{course.title}</DialogTitle>
+              <DialogDescription className="sr-only">
+                Course details
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-5">
+              {/* Quick facts */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {course.duration && (
+                  <div className="rounded-xl border bg-muted/30 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      <Clock className="h-3.5 w-3.5" /> Duration
+                    </div>
+                    <p className="mt-1 text-sm font-semibold">{course.duration}</p>
+                  </div>
+                )}
+                {course.mode && (
+                  <div className="rounded-xl border bg-muted/30 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      <GraduationCap className="h-3.5 w-3.5" /> Mode
+                    </div>
+                    <p className="mt-1 text-sm font-semibold">{course.mode}</p>
+                  </div>
+                )}
+                {course.avgFees && (
+                  <div className="rounded-xl border bg-muted/30 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      <Wallet className="h-3.5 w-3.5" /> Avg Fees
+                    </div>
+                    <p className="mt-1 text-sm font-semibold">{course.avgFees}</p>
+                  </div>
+                )}
+                {course.country && (
+                  <div className="rounded-xl border bg-muted/30 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      <MapPin className="h-3.5 w-3.5" /> Country
+                    </div>
+                    <p className="mt-1 text-sm font-semibold">{course.country.name}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Overview */}
+              <section>
+                <h3 className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  Overview
+                </h3>
+                <p className="text-sm leading-relaxed text-foreground/90">
+                  {course.description}
+                </p>
+              </section>
+
+              {/* Eligibility */}
+              {course.eligibility && (
+                <section>
+                  <h3 className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    Eligibility
+                  </h3>
+                  <p className="text-sm leading-relaxed text-foreground/90">
+                    {course.eligibility}
+                  </p>
+                </section>
+              )}
+
+              {/* Why this matches */}
+              {course.reasons.length > 0 && (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-primary">
+                    <Sparkles className="h-3.5 w-3.5" /> Why this matches
+                  </h3>
+                  <ul className="space-y-1.5">
+                    {course.reasons.map((r, i) => (
+                      <li
+                        key={i}
+                        className="flex items-start gap-2 text-sm text-foreground/90"
+                      >
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span>{r}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {/* Score breakdown */}
+              <section>
+                <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  <Gauge className="h-3.5 w-3.5" /> Score Breakdown
+                </h3>
+                <ScoreBreakdownBars breakdown={course.scoreBreakdown} />
+              </section>
+
+              {/* Career prospects */}
+              {course.careerProspects.length > 0 && (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    <Briefcase className="h-3.5 w-3.5" /> Career Prospects
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {course.careerProspects.map((p, i) => (
+                      <Badge
+                        key={i}
+                        variant="secondary"
+                        className="bg-primary/10 text-primary"
+                      >
+                        {p}
+                      </Badge>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Skills */}
+              {course.skills.length > 0 && (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    <Wrench className="h-3.5 w-3.5" /> Skills You&apos;ll Gain
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {course.skills.map((s, i) => (
+                      <Badge
+                        key={i}
+                        variant="outline"
+                        className="bg-primary/5 text-primary"
+                      >
+                        {s}
+                      </Badge>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Syllabus */}
+              {course.syllabus.length > 0 && (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    <ListChecks className="h-3.5 w-3.5" /> Syllabus &amp; Curriculum
+                  </h3>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {course.syllabus.map((s, i) => (
+                      <div
+                        key={i}
+                        className="flex items-start gap-2 rounded-lg border bg-muted/30 p-2.5"
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                          {i + 1}
+                        </span>
+                        <span className="text-sm text-foreground/90">{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Certifications */}
+              {course.certifications.length > 0 && (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                    <Award className="h-3.5 w-3.5" /> Certifications
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {course.certifications.map((c, i) => (
+                      <Badge
+                        key={i}
+                        variant="outline"
+                        className="bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      >
+                        <Award className="mr-1 h-3 w-3" />
+                        {c}
+                      </Badge>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+
+            <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+              <Button variant="outline" onClick={onToggleCompare}>
+                <GitCompare className="mr-1 h-4 w-4" />
+                {inCompare ? "Remove from Compare" : "Add to Compare"}
+              </Button>
+              <Button
+                variant={saved ? "secondary" : "default"}
+                onClick={onToggleSave}
+              >
+                {saved ? (
+                  <BookmarkCheck className="mr-1 h-4 w-4" />
+                ) : (
+                  <Bookmark className="mr-1 h-4 w-4" />
+                )}
+                {saved ? "Saved" : "Save course"}
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RecommendationSkeleton() {
+  return (
+    <Card className="rounded-2xl">
+      <CardHeader>
+        <div className="flex justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-5 w-16" />
+            <Skeleton className="h-5 w-40" />
+          </div>
+          <Skeleton className="h-16 w-16 rounded-full" />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Skeleton className="h-16 w-full rounded-lg" />
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+      </CardContent>
+    </Card>
+  )
+}
+
+function PrintReport({
+  data,
+  generatedAt,
+}: {
+  data: FinderResponse
+  generatedAt: string
+}) {
+  const a = data.answers
+  return (
+    <div className="print-report hidden bg-white p-8 text-black print:block">
+      <header className="mb-6 border-b border-black/20 pb-4">
+        <h1 className="text-2xl font-bold">EduCompass — AI Course Finder Report</h1>
+        <p className="mt-1 text-sm">
+          Generated: <strong>{generatedAt}</strong>
+        </p>
+        <p className="mt-1 text-sm">
+          Total courses scanned: <strong>{data.totalCoursesScanned}</strong>
+        </p>
+      </header>
+
+      <section className="mb-6">
+        <h2 className="mb-2 text-lg font-semibold">Assessment Summary</h2>
+        <table className="w-full text-sm">
+          <tbody>
+            <tr>
+              <td className="w-1/3 py-1 font-semibold">Current Education</td>
+              <td className="py-1">{a.currentEducation || "—"}</td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Stream</td>
+              <td className="py-1">{a.stream || "—"}</td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Favorite Subjects</td>
+              <td className="py-1">{a.favoriteSubjects.join(", ") || "—"}</td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Skills</td>
+              <td className="py-1">{a.skills.join(", ") || "—"}</td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Interests</td>
+              <td className="py-1">{a.interests.join(", ") || "—"}</td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Budget</td>
+              <td className="py-1">
+                {BUDGETS.find((b) => b.value === a.budget)?.label || a.budget || "—"}
+              </td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Preferred Duration</td>
+              <td className="py-1">
+                {DURATIONS.find((d) => d.value === a.preferredDuration)?.label ||
+                  a.preferredDuration ||
+                  "—"}
+              </td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Career Goals</td>
+              <td className="py-1">{a.careerGoals.join(", ") || "—"}</td>
+            </tr>
+            <tr>
+              <td className="py-1 font-semibold">Preferred Mode</td>
+              <td className="py-1">{a.mode === "any" ? "No preference" : a.mode || "—"}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">
+          Top {data.recommendations.length} Recommendations
+        </h2>
+        <ol className="list-decimal space-y-4 pl-5">
+          {data.recommendations.map((c) => (
+            <li key={c.id} className="text-sm">
+              <p className="font-semibold">
+                {c.title}{" "}
+                <span className="font-normal text-gray-700">
+                  — Compatibility Score: {c.score}/100
+                </span>
+              </p>
+              <p className="mt-0.5 text-xs text-gray-700">
+                Level: {LEVEL_LABELS[c.level] || c.level} | Field: {c.field || "—"} |
+                Duration: {c.duration || "—"} | Fees: {c.avgFees || "—"} | Mode:{" "}
+                {c.mode || "—"}
+                {c.country ? ` | Country: ${c.country.name}` : ""}
+              </p>
+              {c.reasons.length > 0 && (
+                <ul className="mt-1 list-disc pl-5 text-xs text-gray-700">
+                  {c.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              )}
+              {c.skills.length > 0 && (
+                <p className="mt-1 text-xs text-gray-700">
+                  <strong>Skills:</strong> {c.skills.join(", ")}
+                </p>
+              )}
+              {c.careerProspects.length > 0 && (
+                <p className="mt-0.5 text-xs text-gray-700">
+                  <strong>Career prospects:</strong> {c.careerProspects.join(", ")}
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <footer className="mt-8 border-t border-black/20 pt-3 text-[10px] text-gray-600">
+        This report was generated by EduCompass&apos;s rule-based recommendation
+        engine. Compatibility scores are computed across 7 weighted dimensions
+        and do not constitute a guarantee of admission or career outcomes.
+      </footer>
+    </div>
+  )
+}
+
+// ---- Main component -------------------------------------------------------
+
+export function CourseFinderView() {
+  // --- Wizard state ---
+  const [step, setStep] = useState(0)
+  const [direction, setDirection] = useState<1 | -1>(1)
+  const [answers, setAnswers] = useState<AssessmentAnswers>({
+    currentEducation: "",
+    stream: "",
+    favoriteSubjects: [],
+    skills: [],
+    interests: [],
+    budget: "",
+    preferredDuration: "",
+    careerGoals: [],
+    mode: "",
+  })
+  const [customGoalInput, setCustomGoalInput] = useState("")
+
+  // --- Results / dialog / saved state ---
+  const [viewingCourse, setViewingCourse] = useState<ScoredCourse | null>(null)
+  const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
+
+  // --- Conversational search state ---
+  const [searchInput, setSearchInput] = useState("")
+  const [activeQuery, setActiveQuery] = useState("")
+
+  // --- Compare list (persisted to sessionStorage) ---
+  const [compareCourses, setCompareCourses] = useState<Course[]>(() =>
+    readCompareFromStorage()
+  )
+
+  // Persist the compare list to sessionStorage (write-only — never calls setState).
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    try {
+      window.sessionStorage.setItem(
+        COMPARE_STORAGE_KEY,
+        JSON.stringify(compareCourses)
+      )
+    } catch {
+      // Ignore quota / serialization errors silently.
+    }
+  }, [compareCourses])
+
+  // --- Finder mutation ---
+  const finderMutation = useMutation({
+    mutationFn: async (a: AssessmentAnswers) => {
+      const r = await fetch("/api/courses/finder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(a),
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => null)
+        throw new Error(err?.error || "Failed to generate recommendations")
+      }
+      return r.json() as Promise<FinderResponse>
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to generate recommendations"
+      )
+    },
+  })
+
+  // --- Conversational search query (fires only when the user submits) ---
+  const { data: searchData, isLoading: searchLoading } = useQuery<SearchResponse>({
+    queryKey: ["course-search", activeQuery],
+    queryFn: async () => {
+      const r = await fetch(
+        `/api/courses/search?q=${encodeURIComponent(activeQuery)}`
+      )
+      if (!r.ok) throw new Error("Search failed")
+      return r.json()
+    },
+    enabled: activeQuery.trim().length > 0,
+  })
+
+  // --- Compare query (fires when 2+ courses are selected) ---
+  const compareIds = useMemo(() => compareCourses.map((c) => c.id), [compareCourses])
+  const { data: compareData, isLoading: compareLoading } = useQuery<CompareResponse>({
+    queryKey: ["course-compare", compareIds],
+    queryFn: async () => {
+      const r = await fetch(
+        `/api/courses/compare?ids=${compareIds.join(",")}`
+      )
+      if (!r.ok) throw new Error("Failed to load comparison")
+      return r.json()
+    },
+    enabled: compareIds.length >= 2,
+  })
+
+  // Prefer freshly fetched compare data; fall back to the local cache.
+  const compareDisplayCourses: Course[] = compareData?.courses ?? compareCourses
+
+  // --- Step validation (derived state, no useEffect) ---
+  const stepValid = useMemo(() => {
+    switch (step) {
+      case 0:
+        return !!answers.currentEducation
+      case 1:
+        return !!answers.stream
+      case 2:
+        return answers.favoriteSubjects.length > 0
+      case 3:
+        return answers.skills.length > 0
+      case 4:
+        return answers.interests.length > 0
+      case 5:
+        return !!answers.budget && !!answers.preferredDuration
+      case 6:
+        return answers.careerGoals.length > 0 && !!answers.mode
+      default:
+        return false
+    }
+  }, [step, answers])
+
+  // --- Navigation ---
+  const goToStep = (next: number) => {
+    const clamped = Math.max(0, Math.min(TOTAL_STEPS - 1, next))
+    setDirection(clamped > step ? 1 : -1)
+    setStep(clamped)
+  }
+
+  const handleNext = () => {
+    if (!stepValid) {
+      toast.error("Please complete this step before continuing")
+      return
+    }
+    if (step < TOTAL_STEPS - 1) {
+      goToStep(step + 1)
+      return
+    }
+    // Last step — submit assessment
+    finderMutation.mutate(answers)
+  }
+
+  const handleBack = () => goToStep(step - 1)
+
+  const handleEditAnswers = () => {
+    finderMutation.reset()
+    setDirection(-1)
+    setStep(0)
+  }
+
+  const handleStartOver = () => {
+    finderMutation.reset()
+    setAnswers({
+      currentEducation: "",
+      stream: "",
+      favoriteSubjects: [],
+      skills: [],
+      interests: [],
+      budget: "",
+      preferredDuration: "",
+      careerGoals: [],
+      mode: "",
+    })
+    setCustomGoalInput("")
+    setDirection(-1)
+    setStep(0)
+  }
+
+  // --- Save / compare handlers (no setState inside updaters) ---
+  const toggleSave = (course: ScoredCourse) => {
+    const willSave = !savedIds.has(course.id)
+    setSavedIds((prev) => {
+      const next = new Set(prev)
+      if (willSave) next.add(course.id)
+      else next.delete(course.id)
+      return next
+    })
+    toast.success(willSave ? "Course saved" : "Removed from saved")
+  }
+
+  const toggleCompare = (course: ScoredCourse | Course) => {
+    const exists = compareCourses.some((c) => c.id === course.id)
+    if (exists) {
+      setCompareCourses((prev) => prev.filter((c) => c.id !== course.id))
+      toast.success("Removed from comparison")
+      return
+    }
+    if (compareCourses.length >= 3) {
+      toast.error("You can compare up to 3 courses at a time")
+      return
+    }
+    const normalized: Course = {
+      id: course.id,
+      title: course.title,
+      level: course.level,
+      field: course.field,
+      description: course.description,
+      duration: course.duration,
+      mode: course.mode,
+      eligibility: course.eligibility,
+      avgFees: course.avgFees,
+      careerProspects: Array.isArray(course.careerProspects) ? course.careerProspects : [],
+      skills: Array.isArray(course.skills) ? course.skills : [],
+      syllabus: Array.isArray(course.syllabus) ? course.syllabus : [],
+      certifications: Array.isArray(course.certifications) ? course.certifications : [],
+      country: course.country ?? null,
+    }
+    setCompareCourses((prev) => [...prev, normalized])
+    toast.success("Added to comparison")
+  }
+
+  // --- Career goal input handlers ---
+  const addCustomGoal = () => {
+    const g = customGoalInput.trim()
+    if (!g) return
+    if (answers.careerGoals.includes(g)) {
+      setCustomGoalInput("")
+      return
+    }
+    setAnswers((a) => ({ ...a, careerGoals: [...a.careerGoals, g] }))
+    setCustomGoalInput("")
+  }
+
+  // --- Search handlers ---
+  const handleSubmitSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    const q = searchInput.trim()
+    if (!q) return
+    setActiveQuery(q)
+  }
+
+  const handleSuggestedQuery = (q: string) => {
+    setSearchInput(q)
+    setActiveQuery(q)
+  }
+
+  // --- Print handler ---
+  const handlePrint = () => {
+    if (typeof window !== "undefined") {
+      window.print()
+    }
+  }
+
+  // --- Render step content ---
+  const renderStep = () => {
+    switch (step) {
+      case 0:
+        return (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {EDUCATION_LEVELS.map((e) => (
+              <OptionCard
+                key={e.value}
+                active={answers.currentEducation === e.value}
+                onClick={() =>
+                  setAnswers((a) => ({ ...a, currentEducation: e.value }))
+                }
+                label={e.label}
+                description={e.desc}
+              />
+            ))}
+          </div>
+        )
+
+      case 1:
+        return (
+          <div className="flex flex-wrap gap-2">
+            {STREAMS.map((s) => (
+              <Chip
+                key={s}
+                active={answers.stream === s}
+                onClick={() => setAnswers((a) => ({ ...a, stream: s }))}
+              >
+                {s}
+              </Chip>
+            ))}
+          </div>
+        )
+
+      case 2:
+        return (
+          <div className="flex flex-wrap gap-2">
+            {SUBJECTS.map((s) => (
+              <Chip
+                key={s}
+                active={answers.favoriteSubjects.includes(s)}
+                onClick={() =>
+                  setAnswers((a) => ({
+                    ...a,
+                    favoriteSubjects: toggleInArray(a.favoriteSubjects, s),
+                  }))
+                }
+              >
+                {s}
+              </Chip>
+            ))}
+          </div>
+        )
+
+      case 3:
+        return (
+          <div className="flex flex-wrap gap-2">
+            {SKILLS.map((s) => (
+              <Chip
+                key={s}
+                active={answers.skills.includes(s)}
+                onClick={() =>
+                  setAnswers((a) => ({
+                    ...a,
+                    skills: toggleInArray(a.skills, s),
+                  }))
+                }
+              >
+                {s}
+              </Chip>
+            ))}
+          </div>
+        )
+
+      case 4:
+        return (
+          <div className="space-y-6">
+            <div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <Layers className="h-3.5 w-3.5" /> Emerging Technology Fields
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {EMERGING_INTERESTS.map((i) => (
+                  <Chip
+                    key={i}
+                    active={answers.interests.includes(i)}
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        interests: toggleInArray(a.interests, i),
+                      }))
+                    }
+                  >
+                    {i}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            <Separator />
+            <div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <GraduationCap className="h-3.5 w-3.5" /> Classic Fields
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {CLASSIC_INTERESTS.map((i) => (
+                  <Chip
+                    key={i}
+                    active={answers.interests.includes(i)}
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        interests: toggleInArray(a.interests, i),
+                      }))
+                    }
+                  >
+                    {i}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          </div>
+        )
+
+      case 5:
+        return (
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <Wallet className="h-4 w-4 text-primary" /> Budget
+              </label>
+              <Select
+                value={answers.budget}
+                onValueChange={(v) =>
+                  setAnswers((a) => ({ ...a, budget: v }))
+                }
+              >
+                <SelectTrigger className="w-full" aria-label="Budget">
+                  <SelectValue placeholder="Select budget range" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BUDGETS.map((b) => (
+                    <SelectItem key={b.value} value={b.value}>
+                      {b.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <Clock className="h-4 w-4 text-primary" /> Duration
+              </label>
+              <Select
+                value={answers.preferredDuration}
+                onValueChange={(v) =>
+                  setAnswers((a) => ({ ...a, preferredDuration: v }))
+                }
+              >
+                <SelectTrigger className="w-full" aria-label="Duration">
+                  <SelectValue placeholder="Select preferred duration" />
+                </SelectTrigger>
+                <SelectContent>
+                  {DURATIONS.map((d) => (
+                    <SelectItem key={d.value} value={d.value}>
+                      {d.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )
+
+      case 6:
+        return (
+          <div className="space-y-6">
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <Target className="h-4 w-4 text-primary" /> Career Goals
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {CAREER_SUGGESTIONS.map((g) => (
+                  <Chip
+                    key={g}
+                    active={answers.careerGoals.includes(g)}
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        careerGoals: toggleInArray(a.careerGoals, g),
+                      }))
+                    }
+                  >
+                    {g}
+                  </Chip>
+                ))}
+              </div>
+              {/* Custom goals the user added (that aren't in the suggestion list) */}
+              {answers.careerGoals.filter(
+                (g) => !CAREER_SUGGESTIONS.includes(g)
+              ).length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {answers.careerGoals
+                    .filter((g) => !CAREER_SUGGESTIONS.includes(g))
+                    .map((g) => (
+                      <Badge key={g} variant="secondary" className="gap-1">
+                        {g}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAnswers((a) => ({
+                              ...a,
+                              careerGoals: a.careerGoals.filter((x) => x !== g),
+                            }))
+                          }
+                          className="text-muted-foreground hover:text-foreground"
+                          aria-label={`Remove ${g}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </Badge>
+                    ))}
+                </div>
+              )}
+              <div className="mt-3 flex gap-2">
+                <Input
+                  value={customGoalInput}
+                  onChange={(e) => setCustomGoalInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      addCustomGoal()
+                    }
+                  }}
+                  placeholder="Add your own career goal..."
+                  aria-label="Add custom career goal"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addCustomGoal}
+                  disabled={!customGoalInput.trim()}
+                >
+                  <Plus className="h-4 w-4" /> Add
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <GraduationCap className="h-4 w-4 text-primary" /> Preferred Mode
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {MODES.map((m) => (
+                  <Chip
+                    key={m}
+                    active={answers.mode === m}
+                    onClick={() => setAnswers((a) => ({ ...a, mode: m }))}
+                  >
+                    {m === "any" ? "No preference" : m}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          </div>
+        )
+
+      default:
+        return null
+    }
+  }
+
+  // --- Render ---
+  const isLastStep = step === TOTAL_STEPS - 1
+  const showResults = finderMutation.isSuccess && finderMutation.data
+  const generatedAt =
+    typeof window !== "undefined"
+      ? new Date().toLocaleString()
+      : new Date().toUTCString()
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      {/* Print stylesheet — hides everything except the .print-report div */}
+      <style>{`
+        @media print {
+          body * { visibility: hidden !important; }
+          .print-report,
+          .print-report * { visibility: visible !important; }
+          .print-report {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            padding: 0 !important;
+          }
+          .no-print { display: none !important; }
+        }
+      `}</style>
+
+      {/* Header */}
+      <header className="mb-8 no-print">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+          <Compass className="h-3.5 w-3.5" />
+          AI Course Finder
+        </div>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+          <span className="gradient-text">Find Your Perfect Course</span>
+        </h1>
+        <p className="mt-3 max-w-2xl text-muted-foreground">
+          Take a quick 7-step assessment, search courses conversationally, or
+          compare shortlisted programs side-by-side. Our rule-based engine
+          scores every course across 7 dimensions to surface the best matches
+          for your profile.
+        </p>
+      </header>
+
+      <Tabs defaultValue="assessment" className="no-print">
+        <TabsList className="grid w-full grid-cols-3 sm:w-auto sm:inline-flex">
+          <TabsTrigger value="assessment" className="gap-1.5">
+            <Compass className="h-4 w-4" />
+            <span className="hidden sm:inline">Assessment</span>
+            <span className="sm:hidden">Assess</span>
+          </TabsTrigger>
+          <TabsTrigger value="search" className="gap-1.5">
+            <MessageSquare className="h-4 w-4" />
+            <span className="hidden sm:inline">Conversational</span>
+            <span className="sm:hidden">Search</span>
+          </TabsTrigger>
+          <TabsTrigger value="compare" className="gap-1.5">
+            <GitCompare className="h-4 w-4" />
+            <span className="hidden sm:inline">Compare</span>
+            <span className="sm:hidden">Compare</span>
+          </TabsTrigger>
+        </TabsList>
+
+        {/* --- Tab 1: Assessment ---------------------------------------- */}
+        <TabsContent value="assessment" className="mt-6">
+          {showResults ? (
+            <AssessmentResults
+              data={finderMutation.data!}
+              savedIds={savedIds}
+              compareIds={compareIds}
+              viewingCourse={viewingCourse}
+              onSetViewingCourse={setViewingCourse}
+              onToggleSave={toggleSave}
+              onToggleCompare={toggleCompare}
+              onEditAnswers={handleEditAnswers}
+              onStartOver={handleStartOver}
+              onPrint={handlePrint}
+              generatedAt={generatedAt}
+            />
+          ) : finderMutation.isPending ? (
+            <AssessmentLoading />
+          ) : (
+            <Card className="rounded-2xl">
+              <CardHeader>
+                {/* Progress bar + step indicators */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg">
+                      Step {step + 1} of {TOTAL_STEPS}
+                    </CardTitle>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {STEPS[step].label}
+                    </span>
+                  </div>
+                  <Progress
+                    value={((step + 1) / TOTAL_STEPS) * 100}
+                    className="h-2"
+                  />
+                  <div className="hidden flex-wrap gap-1 sm:flex">
+                    {STEPS.map((s, i) => (
+                      <button
+                        key={s.label}
+                        type="button"
+                        onClick={() => i < step && goToStep(i)}
+                        disabled={i >= step}
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+                          i === step
+                            ? "bg-primary text-primary-foreground"
+                            : i < step
+                              ? "bg-primary/10 text-primary hover:bg-primary/20"
+                              : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {i + 1}. {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <CardDescription className="mt-3 text-base font-medium text-foreground">
+                  {STEPS[step].title}
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent>
+                <AnimatePresence mode="wait" initial={false} custom={direction}>
+                  <motion.div
+                    key={step}
+                    custom={direction}
+                    initial={{
+                      opacity: 0,
+                      x: direction > 0 ? 40 : -40,
+                    }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{
+                      opacity: 0,
+                      x: direction > 0 ? -40 : 40,
+                    }}
+                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    className="min-h-[180px]"
+                  >
+                    {renderStep()}
+                  </motion.div>
+                </AnimatePresence>
+              </CardContent>
+
+              <CardFooter className="justify-between border-t pt-6">
+                <Button
+                  variant="ghost"
+                  onClick={handleBack}
+                  disabled={step === 0}
+                >
+                  <ArrowLeft className="mr-1 h-4 w-4" /> Back
+                </Button>
+                <div className="flex items-center gap-2">
+                  {step > 0 && !isLastStep && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleStartOver}
+                    >
+                      <RotateCcw className="mr-1 h-3.5 w-3.5" /> Reset
+                    </Button>
+                  )}
+                  <Button onClick={handleNext} disabled={!stepValid}>
+                    {isLastStep ? (
+                      <>
+                        <Sparkles className="mr-1 h-4 w-4" />
+                        Get Recommendations
+                      </>
+                    ) : (
+                      <>
+                        Next
+                        <ArrowRight className="ml-1 h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardFooter>
+            </Card>
+          )}
+        </TabsContent>
+
+        {/* --- Tab 2: Conversational Search ----------------------------- */}
+        <TabsContent value="search" className="mt-6">
+          <Card className="rounded-2xl">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <MessageSquare className="h-5 w-5 text-primary" />
+                Conversational Course Search
+              </CardTitle>
+              <CardDescription>
+                Describe what you&apos;re looking for in plain English — our
+                keyword engine detects your intent and matches relevant fields.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form onSubmit={handleSubmitSearch} className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    placeholder="Ask anything... e.g. 'I want to study AI and machine learning'"
+                    className="pl-9"
+                    aria-label="Search query"
+                  />
+                  {searchInput && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchInput("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label="Clear search"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+                <Button type="submit" disabled={!searchInput.trim()}>
+                  <Search className="mr-1 h-4 w-4" /> Search
+                </Button>
+              </form>
+
+              <div>
+                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Try one of these:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {SUGGESTED_QUERIES.map((q) => (
+                    <Chip
+                      key={q}
+                      active={activeQuery === q}
+                      onClick={() => handleSuggestedQuery(q)}
+                    >
+                      {q}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Intent + matched fields badges */}
+          {activeQuery && searchData && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Detected intent:
+              </span>
+              <Badge variant="secondary" className="bg-primary/10 text-primary">
+                {INTENT_LABELS[searchData.intent] || searchData.intent}
+              </Badge>
+              {searchData.matchedFields.map((f) => (
+                <Badge key={f} variant="outline" className="gap-1">
+                  <Sparkles className="h-3 w-3" />
+                  {f}
+                </Badge>
+              ))}
+              <span className="ml-auto text-xs text-muted-foreground">
+                {searchData.totalResults} result
+                {searchData.totalResults === 1 ? "" : "s"}
+              </span>
+            </div>
+          )}
+
+          {/* Search results */}
+          {searchLoading ? (
+            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <RecommendationSkeleton key={i} />
+              ))}
+            </div>
+          ) : searchData ? (
+            searchData.results.length === 0 ? (
+              <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-16 text-center">
+                <Search className="h-10 w-10 text-muted-foreground" />
+                <h3 className="mt-3 text-lg font-semibold">No matches found</h3>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                  Try rephrasing your query, or use the Assessment tab for a
+                  guided recommendation.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                {searchData.results.map((course, idx) => (
+                  <motion.div
+                    key={course.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.25,
+                      delay: Math.min(idx * 0.03, 0.3),
+                    }}
+                  >
+                    <SimpleSearchCard
+                      course={course}
+                      saved={savedIds.has(course.id)}
+                      inCompare={compareIds.includes(course.id)}
+                      onToggleSave={() => toggleSave(course as ScoredCourse)}
+                      onToggleCompare={() => toggleCompare(course)}
+                    />
+                  </motion.div>
+                ))}
+              </div>
+            )
+          ) : null}
+        </TabsContent>
+
+        {/* --- Tab 3: Compare ------------------------------------------- */}
+        <TabsContent value="compare" className="mt-6">
+          {compareIds.length < 2 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-20 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <GitCompare className="h-8 w-8" />
+              </div>
+              <h3 className="mt-4 text-lg font-semibold">
+                Select at least 2 courses to compare
+              </h3>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                Use the &quot;Add to Compare&quot; checkbox on any course card
+                in the Assessment or Search tabs to build your comparison list
+                (up to 3 courses).
+              </p>
+              {compareIds.length === 1 && (
+                <Badge variant="outline" className="mt-4 gap-1">
+                  <Check className="h-3 w-3" />
+                  {compareIds.length} course selected — add {2 - compareIds.length} more
+                </Badge>
+              )}
+            </div>
+          ) : (
+            <CompareTable
+              courses={compareDisplayCourses}
+              loading={compareLoading}
+              onRemove={(id) =>
+                setCompareCourses((prev) => prev.filter((c) => c.id !== id))
+              }
+            />
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* Hidden printable report — visible only when printing */}
+      {showResults && (
+        <PrintReport data={finderMutation.data!} generatedAt={generatedAt} />
+      )}
+
+      {/* Course detail dialog (rendered once at the parent level) */}
+      <CourseDetailDialog
+        course={viewingCourse}
+        open={!!viewingCourse}
+        onOpenChange={(o) => !o && setViewingCourse(null)}
+        saved={!!viewingCourse && savedIds.has(viewingCourse.id)}
+        onToggleSave={() => viewingCourse && toggleSave(viewingCourse)}
+        inCompare={!!viewingCourse && compareIds.includes(viewingCourse.id)}
+        onToggleCompare={() => viewingCourse && toggleCompare(viewingCourse)}
+      />
+    </div>
+  )
+}
+
+// ---- Tab 1: Assessment results sub-view -----------------------------------
+
+function AssessmentLoading() {
+  return (
+    <Card className="rounded-2xl">
+      <CardContent className="flex flex-col items-center justify-center gap-3 py-20">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+        <p className="text-sm font-medium">Analyzing your profile…</p>
+        <p className="max-w-sm text-center text-xs text-muted-foreground">
+          Scanning the full course database across 7 weighted dimensions to
+          surface your top 10 matches.
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function AssessmentResults({
+  data,
+  savedIds,
+  compareIds,
+  viewingCourse,
+  onSetViewingCourse,
+  onToggleSave,
+  onToggleCompare,
+  onEditAnswers,
+  onStartOver,
+  onPrint,
+  generatedAt,
+}: {
+  data: FinderResponse
+  savedIds: Set<string>
+  compareIds: string[]
+  viewingCourse: ScoredCourse | null
+  onSetViewingCourse: (c: ScoredCourse) => void
+  onToggleSave: (c: ScoredCourse) => void
+  onToggleCompare: (c: ScoredCourse) => void
+  onEditAnswers: () => void
+  onStartOver: () => void
+  onPrint: () => void
+  generatedAt: string
+}) {
+  return (
+    <div className="space-y-6">
+      {/* Summary header */}
+      <Card className="rounded-2xl border-primary/30 bg-primary/5">
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
+              <TrendingUp className="h-3.5 w-3.5" />
+              {data.totalCoursesScanned} courses scanned
+            </div>
+            <h2 className="mt-1 text-xl font-bold">
+              Your Top {data.recommendations.length} Recommendations
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Generated {generatedAt}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={onEditAnswers}>
+              <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Edit Answers
+            </Button>
+            <Button variant="outline" size="sm" onClick={onStartOver}>
+              <RotateCcw className="mr-1 h-3.5 w-3.5" /> Start Over
+            </Button>
+            <Button size="sm" onClick={onPrint} disabled={data.recommendations.length === 0}>
+              <Download className="mr-1 h-3.5 w-3.5" /> Download Report
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Empty results fallback */}
+      {data.recommendations.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-20 text-center">
+          <Lightbulb className="h-10 w-10 text-muted-foreground" />
+          <h3 className="mt-3 text-lg font-semibold">
+            No strong matches found
+          </h3>
+          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+            Try broadening your interests, adjusting your budget, or selecting
+            &quot;No preference&quot; for duration/mode.
+          </p>
+          <Button className="mt-4" variant="outline" onClick={onEditAnswers}>
+            <ArrowLeft className="mr-1 h-4 w-4" /> Edit Answers
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {data.recommendations.map((course, idx) => (
+            <motion.div
+              key={course.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.4) }}
+            >
+              <CourseResultCard
+                course={course}
+                saved={savedIds.has(course.id)}
+                inCompare={compareIds.includes(course.id)}
+                onToggleSave={() => onToggleSave(course)}
+                onToggleCompare={() => onToggleCompare(course)}
+                onView={() => onSetViewingCourse(course)}
+              />
+            </motion.div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---- Tab 2: Simple search result card -------------------------------------
+
+function SimpleSearchCard({
+  course,
+  saved,
+  inCompare,
+  onToggleSave,
+  onToggleCompare,
+}: {
+  course: Course
+  saved: boolean
+  inCompare: boolean
+  onToggleSave: () => void
+  onToggleCompare: () => void
+}) {
+  return (
+    <Card className="flex h-full flex-col rounded-2xl">
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="secondary">
+            {LEVEL_LABELS[course.level] || course.level}
+          </Badge>
+          {course.field && <Badge variant="outline">{course.field}</Badge>}
+          {course.country && (
+            <Badge variant="outline" className="gap-1">
+              <MapPin className="h-3 w-3" />
+              {course.country.name}
+            </Badge>
+          )}
+        </div>
+        <CardTitle className="mt-2 line-clamp-2 text-base leading-snug">
+          {course.title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-3">
+        <p className="line-clamp-2 text-sm text-muted-foreground">
+          {course.description}
+        </p>
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+          {course.duration && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              {course.duration}
+            </span>
+          )}
+          {course.mode && (
+            <span className="inline-flex items-center gap-1">
+              <GraduationCap className="h-3.5 w-3.5" />
+              {course.mode}
+            </span>
+          )}
+          {course.avgFees && (
+            <span className="inline-flex items-center gap-1">
+              <Wallet className="h-3.5 w-3.5" />
+              {course.avgFees}
+            </span>
+          )}
+        </div>
+        {course.skills.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 border-t pt-2.5">
+            {course.skills.slice(0, 4).map((s, i) => (
+              <span
+                key={i}
+                className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+              >
+                {s}
+              </span>
+            ))}
+            {course.skills.length > 4 && (
+              <span className="text-[10px] text-muted-foreground">
+                +{course.skills.length - 4} more
+              </span>
+            )}
+          </div>
+        )}
+        <div className="mt-auto flex items-center justify-between border-t pt-3">
+          <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground">
+            <Checkbox checked={inCompare} onCheckedChange={onToggleCompare} />
+            Compare
+          </label>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onToggleSave}
+            aria-label={saved ? "Unsave course" : "Save course"}
+            aria-pressed={saved}
+          >
+            {saved ? (
+              <BookmarkCheck className="h-4 w-4 text-primary" />
+            ) : (
+              <Bookmark className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---- Tab 3: Compare table -------------------------------------------------
+
+function CompareTable({
+  courses,
+  loading,
+  onRemove,
+}: {
+  courses: Course[]
+  loading: boolean
+  onRemove: (id: string) => void
+}) {
+  const rows: {
+    label: string
+    icon: React.ReactNode
+    render: (c: Course) => React.ReactNode
+  }[] = [
+    {
+      label: "Level",
+      icon: <GraduationCap className="h-3.5 w-3.5" />,
+      render: (c) => LEVEL_LABELS[c.level] || c.level,
+    },
+    {
+      label: "Field",
+      icon: <Layers className="h-3.5 w-3.5" />,
+      render: (c) => c.field || "—",
+    },
+    {
+      label: "Duration",
+      icon: <Clock className="h-3.5 w-3.5" />,
+      render: (c) => c.duration || "—",
+    },
+    {
+      label: "Mode",
+      icon: <GraduationCap className="h-3.5 w-3.5" />,
+      render: (c) => c.mode || "—",
+    },
+    {
+      label: "Avg Fees",
+      icon: <Wallet className="h-3.5 w-3.5" />,
+      render: (c) => c.avgFees || "—",
+    },
+    {
+      label: "Eligibility",
+      icon: <FileText className="h-3.5 w-3.5" />,
+      render: (c) => (
+        <span className="text-xs leading-relaxed">{c.eligibility || "—"}</span>
+      ),
+    },
+    {
+      label: "Skills",
+      icon: <Wrench className="h-3.5 w-3.5" />,
+      render: (c) =>
+        c.skills.length === 0 ? (
+          "—"
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {c.skills.map((s, i) => (
+              <span
+                key={i}
+                className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+              >
+                {s}
+              </span>
+            ))}
+          </div>
+        ),
+    },
+    {
+      label: "Career Prospects",
+      icon: <Briefcase className="h-3.5 w-3.5" />,
+      render: (c) =>
+        c.careerProspects.length === 0 ? (
+          "—"
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {c.careerProspects.map((p, i) => (
+              <span
+                key={i}
+                className="rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"
+              >
+                {p}
+              </span>
+            ))}
+          </div>
+        ),
+    },
+    {
+      label: "Certifications",
+      icon: <Award className="h-3.5 w-3.5" />,
+      render: (c) =>
+        c.certifications.length === 0 ? (
+          "—"
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {c.certifications.map((c2, i) => (
+              <span
+                key={i}
+                className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300"
+              >
+                {c2}
+              </span>
+            ))}
+          </div>
+        ),
+    },
+    {
+      label: "Syllabus count",
+      icon: <ListChecks className="h-3.5 w-3.5" />,
+      render: (c) => `${c.syllabus.length} topic${c.syllabus.length === 1 ? "" : "s"}`,
+    },
+    {
+      label: "Country",
+      icon: <MapPin className="h-3.5 w-3.5" />,
+      render: (c) => c.country?.name || "—",
+    },
+  ]
+
+  return (
+    <Card className="rounded-2xl">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <GitCompare className="h-5 w-5 text-primary" />
+          Comparing {courses.length} course{courses.length === 1 ? "" : "s"}
+        </CardTitle>
+        <CardDescription>
+          Side-by-side comparison of {courses.length === 2 ? "both" : "all"}{" "}
+          selected programs.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
+          </div>
+        ) : (
+          <ScrollArea className="w-full overflow-x-auto pb-4">
+            <div className="min-w-[720px]">
+              <table className="w-full table-fixed border-collapse">
+                <thead>
+                  <tr>
+                    <th className="w-40 border-b border-border p-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Attribute
+                    </th>
+                    {courses.map((c) => (
+                      <th
+                        key={c.id}
+                        className="border-b border-l border-border p-3 text-left align-top"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="mb-1 flex flex-wrap items-center gap-1">
+                              <Badge variant="secondary">
+                                {LEVEL_LABELS[c.level] || c.level}
+                              </Badge>
+                            </div>
+                            <p className="line-clamp-2 text-sm font-semibold leading-snug">
+                              {c.title}
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="shrink-0 px-1.5"
+                            onClick={() => onRemove(c.id)}
+                            aria-label={`Remove ${c.title} from comparison`}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.label}>
+                      <td className="border-b border-border p-3 align-top text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        <span className="flex items-center gap-1.5">
+                          {row.icon}
+                          {row.label}
+                        </span>
+                      </td>
+                      {courses.map((c) => (
+                        <td
+                          key={c.id}
+                          className="border-b border-l border-border p-3 align-top text-sm"
+                        >
+                          {row.render(c)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ScrollArea>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

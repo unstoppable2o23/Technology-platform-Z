@@ -385,6 +385,13 @@ export function CoursesView() {
           across top study destinations. Filter by level, field and country to
           find the right fit for your career.
         </p>
+        <button
+          onClick={() => setView("finder")}
+          className="mt-4 inline-flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2 text-sm font-semibold text-primary transition-all hover:bg-primary/10"
+        >
+          <Sparkles className="h-4 w-4" />
+          Not sure which course to pick? Try our AI Course Finder →
+        </button>
       </header>
 
       {/* Emerging Technology category chips */}
