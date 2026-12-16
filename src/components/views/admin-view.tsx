@@ -1318,7 +1318,7 @@ const RESOURCES: ResourceConfig[] = [
 
 type WeightsConfig = {
   careerPredictor: { goals: number; interests: number; skills: number; subjects: number; stream: number; education: number }
-  courseFinder: { educationLevel: number; fieldInterest: number; skillsAlignment: number; budget: number; duration: number; careerGoal: number; mode: number }
+  courseFinder: { educationEligibility: number; subject: number; careerGoal: number; interest: number; skills: number; budget: number; durationMode: number }
   searchWeights: { courseName: number; subject: number; interest: number; careerGoal: number; skills: number; categoryQualification: number }
   searchSynonyms: string[][]
 }
@@ -1333,13 +1333,13 @@ const PREDICTOR_DIMENSIONS: { key: keyof WeightsConfig["careerPredictor"]; label
 ]
 
 const FINDER_DIMENSIONS: { key: keyof WeightsConfig["courseFinder"]; label: string; help: string }[] = [
-  { key: "educationLevel", label: "Education Level", help: "UG/PG eligibility vs current education" },
-  { key: "fieldInterest", label: "Field Interest", help: "Course field vs selected interests" },
-  { key: "skillsAlignment", label: "Skills Alignment", help: "Subjects/skills vs course skills & syllabus" },
-  { key: "budget", label: "Budget", help: "Course fees vs student budget" },
-  { key: "duration", label: "Duration", help: "Course length vs preference" },
-  { key: "careerGoal", label: "Career Goals", help: "Course career prospects vs goals" },
-  { key: "mode", label: "Study Mode", help: "Full-time / Online preference" },
+  { key: "educationEligibility", label: "Education & Eligibility", help: "UG/PG eligibility vs current education (20%)" },
+  { key: "subject", label: "Subject Compatibility", help: "Student subjects vs course field & syllabus (15%)" },
+  { key: "careerGoal", label: "Career Goal Alignment", help: "Course career prospects vs student goals (20%)" },
+  { key: "interest", label: "Interest Compatibility", help: "Student interests vs course field & keywords (15%)" },
+  { key: "skills", label: "Skills Compatibility", help: "Student skills vs course skills/syllabus (10%)" },
+  { key: "budget", label: "Budget", help: "Course fees vs student budget (10%)" },
+  { key: "durationMode", label: "Duration & Mode", help: "Course length + study mode vs preference (10%)" },
 ]
 
 const SEARCH_DIMENSIONS: { key: keyof WeightsConfig["searchWeights"]; label: string; help: string }[] = [

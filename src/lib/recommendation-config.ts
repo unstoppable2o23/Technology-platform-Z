@@ -10,23 +10,30 @@ import { DEFAULT_CAREER_WEIGHTS, type PredictorWeights } from "./career-matcher"
 import { DEFAULT_SEARCH_WEIGHTS, type SearchWeights } from "./conversational-search"
 
 export type FinderWeights = {
-  educationLevel: number
-  fieldInterest: number
-  skillsAlignment: number
-  budget: number
-  duration: number
+  /** Education level + eligibility (20%) */
+  educationEligibility: number
+  /** Subject compatibility (15%) */
+  subject: number
+  /** Career goal alignment (20%) */
   careerGoal: number
-  mode: number
+  /** Interest compatibility (15%) */
+  interest: number
+  /** Skills compatibility (10%) */
+  skills: number
+  /** Budget compatibility (10%) */
+  budget: number
+  /** Duration + preferred mode (10%) */
+  durationMode: number
 }
 
 export const DEFAULT_FINDER_WEIGHTS: FinderWeights = {
-  educationLevel: 20,
-  fieldInterest: 25,
-  skillsAlignment: 20,
+  educationEligibility: 20,
+  subject: 15,
+  careerGoal: 20,
+  interest: 15,
+  skills: 10,
   budget: 10,
-  duration: 8,
-  careerGoal: 12,
-  mode: 5,
+  durationMode: 10,
 }
 
 export type RecommendationConfig = {

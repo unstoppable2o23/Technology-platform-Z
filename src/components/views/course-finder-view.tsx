@@ -95,6 +95,7 @@ import {
   Route,
   Search,
   Sparkles,
+  Star,
   Target,
   TrendingUp,
   Wallet,
@@ -242,64 +243,146 @@ const STREAMS = [
   "Arts/Humanities",
   "Engineering",
   "Medicine",
-  "Other",
-]
-
-const SUBJECTS = [
-  "Mathematics",
-  "Physics",
-  "Chemistry",
-  "Biology",
-  "Computer Science",
-  "Economics",
-  "Accountancy",
-  "English",
-  "History",
-  "Geography",
-  "Political Science",
-  "Psychology",
-  "Sociology",
-  "Art",
-  "Music",
-]
-
-const SKILLS = [
-  "Python",
-  "Programming",
-  "Problem Solving",
-  "Analytical Thinking",
-  "Creativity",
-  "Communication",
-  "Leadership",
-  "Data Analysis",
+  "Computer Science and IT",
+  "Management",
+  "Law",
   "Design",
-  "Writing",
-  "Research",
-  "Mathematics",
-  "Logic",
-  "Attention to Detail",
-  "Teamwork",
+  "Agriculture",
+  "Vocational and Polytechnic",
+  "Other / Not sure",
 ]
+
+/** Conditional subcategories shown after a stream is selected (Part 2). */
+const STREAM_SUBCATEGORIES: Record<string, string[]> = {
+  "Science": ["PCM", "PCB", "PCMB", "General Science"],
+  "Commerce": ["With Mathematics", "Without Mathematics"],
+  "Arts/Humanities": ["Liberal Arts", "Humanities"],
+  "Engineering": ["Computer Science", "Mechanical", "Civil", "Electrical", "Electronics"],
+  "Medicine": ["Medical", "Dental", "Nursing", "Pharmacy", "Allied Health"],
+}
+
+/** Categorized subjects (Part 3). */
+const SUBJECT_CATEGORIES: { label: string; items: string[] }[] = [
+  {
+    label: "Mathematics & Science",
+    items: ["Mathematics", "Physics", "Chemistry", "Biology", "Statistics", "Applied Mathematics", "Environmental Science", "Astronomy"],
+  },
+  {
+    label: "Technology",
+    items: ["Computer Science", "Information Technology", "Artificial Intelligence", "Data Science", "Electronics"],
+  },
+  {
+    label: "Commerce",
+    items: ["Economics", "Accountancy", "Business Studies", "Finance", "Marketing", "Entrepreneurship", "Taxation"],
+  },
+  {
+    label: "Humanities",
+    items: ["History", "Geography", "Political Science", "Psychology", "Sociology", "Philosophy", "Public Administration", "Anthropology"],
+  },
+  {
+    label: "Languages",
+    items: ["English", "Hindi", "Sanskrit", "Foreign Languages", "Linguistics"],
+  },
+  {
+    label: "Creative",
+    items: ["Art", "Music", "Photography", "Film Studies", "Media Studies", "Performing Arts"],
+  },
+]
+
+/** Flat list of all subjects (derived from categories). */
+const SUBJECTS = SUBJECT_CATEGORIES.flatMap((c) => c.items)
+
+/** Categorized skills (Part 4). */
+const SKILL_CATEGORIES: { label: string; items: string[] }[] = [
+  {
+    label: "Programming",
+    items: ["Python", "Java", "C", "C++", "JavaScript", "SQL", "HTML", "CSS"],
+  },
+  {
+    label: "AI & Technology",
+    items: ["Machine Learning", "Deep Learning", "Generative AI", "Prompt Engineering", "Cloud Computing", "Cybersecurity"],
+  },
+  {
+    label: "Data",
+    items: ["Data Visualization", "Statistical Analysis", "Excel", "Power BI", "Data Analysis"],
+  },
+  {
+    label: "Business",
+    items: ["Project Management", "Financial Analysis", "Business Strategy", "Negotiation"],
+  },
+  {
+    label: "Creative",
+    items: ["UI/UX Design", "Video Editing", "Animation", "Content Creation", "Design"],
+  },
+  {
+    label: "Professional",
+    items: ["Public Speaking", "Critical Thinking", "Time Management", "Adaptability", "Decision Making", "Conflict Resolution", "Communication", "Leadership", "Problem Solving", "Analytical Thinking", "Research", "Writing", "Creativity", "Teamwork", "Attention to Detail", "Mathematics", "Logic", "Programming"],
+  },
+]
+
+/** Flat list of all skills (derived from categories). */
+const SKILLS = SKILL_CATEGORIES.flatMap((c) => c.items)
+
+const PROFICIENCY_LEVELS = ["Beginner", "Intermediate", "Advanced"] as const
 
 const EMERGING_INTERESTS = [
   "AI and Advanced Computing",
+  "Generative AI",
+  "Machine Learning",
+  "Natural Language Processing",
+  "Computer Vision",
+  "Ethical AI",
   "Cybersecurity and Cloud Technology",
+  "DevSecOps",
+  "Cloud Architecture",
   "Robotics and Engineering",
-  "Healthcare and Biotechnology",
+  "Autonomous Systems",
+  "Embedded Systems",
+  "Internet of Things",
+  "Bioinformatics",
+  "Medical Technology",
+  "Genomics",
   "Green Energy and Sustainability",
-  "Finance and Business Technology",
-  "Creative Technology and Digital Media",
+  "Climate Technology",
+  "Electric Vehicle Technology",
+  "Blockchain",
+  "AR/VR",
+  "Game Development",
 ]
 
 const CLASSIC_INTERESTS = [
   "Engineering",
   "Computer Science",
+  "Architecture and Urban Planning",
+  "Psychology",
+  "Public Policy",
+  "Journalism",
+  "International Relations",
+  "Hospitality and Tourism",
+  "Agriculture and Food Sciences",
+  "Aviation and Aerospace",
+  "Sports Science",
+  "Social Work",
+  "Education",
+  "Fashion",
+  "Supply Chain and Logistics",
+  "Legal and Corporate Studies",
   "Business",
   "Medicine",
   "Law",
   "Sciences",
   "Arts & Humanities",
-  "Education",
+]
+
+const INTERDISCIPLINARY_INTERESTS = [
+  "Computational Biology",
+  "Financial Engineering",
+  "Human-Computer Interaction",
+  "Cognitive Science",
+  "Digital Forensics",
+  "Health Informatics",
+  "Environmental Economics",
+  "Computational Finance",
 ]
 
 const BUDGETS = [
@@ -317,19 +400,52 @@ const DURATIONS = [
   { value: "any", label: "No preference" },
 ]
 
-const CAREER_SUGGESTIONS = [
-  "Software Engineer",
-  "Data Scientist",
-  "AI Engineer",
-  "Doctor",
-  "Lawyer",
-  "Entrepreneur",
-  "Designer",
-  "Researcher",
-  "Banker",
-  "Teacher",
-  "Consultant",
-  "Analyst",
+/** Categorized career goals (Part 7). */
+const CAREER_CATEGORIES: { label: string; items: string[] }[] = [
+  {
+    label: "Technology",
+    items: ["Software Engineer", "Web Developer", "App Developer", "Cloud Engineer", "Cybersecurity Analyst", "DevOps Engineer", "Software Architect"],
+  },
+  {
+    label: "AI & Data",
+    items: ["Data Scientist", "AI Engineer", "Machine Learning Engineer", "AI Researcher", "Data Analyst", "Data Engineer", "AI Product Manager"],
+  },
+  {
+    label: "Engineering",
+    items: ["Mechanical Engineer", "Civil Engineer", "Electrical Engineer", "Aerospace Engineer"],
+  },
+  {
+    label: "Healthcare",
+    items: ["Doctor", "Dentist", "Pharmacist", "Physiotherapist", "Nurse", "Biotechnologist"],
+  },
+  {
+    label: "Business & Finance",
+    items: ["Entrepreneur", "Business Analyst", "Product Manager", "Marketing Manager", "HR Manager", "Investment Banker", "Chartered Accountant", "Financial Analyst", "Banker", "Consultant", "Analyst"],
+  },
+  {
+    label: "Creative",
+    items: ["Designer", "UX Designer", "UI Designer", "Animator", "Game Developer", "Film Director"],
+  },
+  {
+    label: "Other",
+    items: ["Lawyer", "Civil Services Officer", "Diplomat", "Professor", "Research Scientist", "Environmental Scientist", "Startup Founder", "Freelancer", "Researcher", "Teacher"],
+  },
+]
+
+/** Flat list of all career goal suggestions (derived from categories). */
+const CAREER_SUGGESTIONS = CAREER_CATEGORIES.flatMap((c) => c.items)
+
+const CAREER_MOTIVATIONS = [
+  "High earning potential",
+  "Job stability",
+  "International opportunities",
+  "Entrepreneurship",
+  "Research",
+  "Remote work",
+  "Social impact",
+  "Professional growth",
+  "Career change",
+  "Still exploring",
 ]
 
 const MODES = ["Full-time", "Online", "Part-time", "any"]
@@ -646,6 +762,18 @@ function CourseResultCard({
                   {course.country.name}
                 </Badge>
               )}
+              {course.eligibilityStatus === "needs-prerequisite" && (
+                <Badge variant="outline" className="gap-1 border-amber-500/40 text-amber-600 dark:text-amber-400">
+                  <Info className="h-3 w-3" />
+                  Needs prerequisite
+                </Badge>
+              )}
+              {course.eligibilityStatus === "eligible" && (
+                <Badge variant="outline" className="gap-1 border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
+                  <Check className="h-3 w-3" />
+                  Eligible
+                </Badge>
+              )}
             </div>
             <CardTitle className="line-clamp-2 text-base leading-snug">
               {course.title}
@@ -719,6 +847,34 @@ function CourseResultCard({
                 </span>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Skills gap — skills the student needs to develop */}
+        {course.skillsGap && course.skillsGap.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <Target className="h-3 w-3" /> Skills you&apos;ll develop
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {course.skillsGap.slice(0, 4).map((s, i) => (
+                <span
+                  key={i}
+                  className="rounded-md border border-amber-500/20 bg-amber-500/5 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                >
+                  {s}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Alternatives — same course at other institutions */}
+        {course.alternatives && course.alternatives.length > 0 && (
+          <div className="text-[10px] text-muted-foreground">
+            <Info className="mr-1 inline h-3 w-3" />
+            Also offered at {course.alternatives.length} other{" "}
+            {course.alternatives.length === 1 ? "institution" : "institutions"}
           </div>
         )}
 
@@ -1308,9 +1464,17 @@ export function CourseFinderView() {
   const [answers, setAnswers] = useState<AssessmentAnswers>({
     currentEducation: "",
     stream: "",
+    streamSubcategory: "",
     favoriteSubjects: [],
+    strongestSubjects: [],
+    avoidSubjects: [],
+    subjectProficiency: {},
     skills: [],
+    skillLevels: {},
+    skillsToDevelop: [],
     interests: [],
+    topInterests: [],
+    careerMotivations: [],
     budget: "",
     preferredDuration: "",
     careerGoals: [],
@@ -1382,8 +1546,10 @@ export function CourseFinderView() {
             currentEducation: answers.currentEducation,
             stream: answers.stream,
             favoriteSubjects: answers.favoriteSubjects,
+            strongestSubjects: answers.strongestSubjects,
             skills: answers.skills,
             interests: answers.interests,
+            topInterests: answers.topInterests,
             budget: answers.budget,
             careerGoals: answers.careerGoals,
           }
@@ -1489,9 +1655,17 @@ export function CourseFinderView() {
     setAnswers({
       currentEducation: "",
       stream: "",
+      streamSubcategory: "",
       favoriteSubjects: [],
+      strongestSubjects: [],
+      avoidSubjects: [],
+      subjectProficiency: {},
       skills: [],
+      skillLevels: {},
+      skillsToDevelop: [],
       interests: [],
+      topInterests: [],
+      careerMotivations: [],
       budget: "",
       preferredDuration: "",
       careerGoals: [],
@@ -1643,62 +1817,255 @@ export function CourseFinderView() {
 
       case 1:
         return (
-          <div className="flex flex-wrap gap-2">
-            {STREAMS.map((s) => (
-              <Chip
-                key={s}
-                active={answers.stream === s}
-                onClick={() => setAnswers((a) => ({ ...a, stream: s }))}
-              >
-                {s}
-              </Chip>
-            ))}
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {STREAMS.map((s) => (
+                <Chip
+                  key={s}
+                  active={answers.stream === s}
+                  onClick={() =>
+                    setAnswers((a) => ({
+                      ...a,
+                      stream: s,
+                      streamSubcategory: "",
+                    }))
+                  }
+                >
+                  {s}
+                </Chip>
+              ))}
+            </div>
+            {answers.stream && STREAM_SUBCATEGORIES[answers.stream] && (
+              <div className="rounded-lg bg-primary/5 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                  <Layers className="h-3.5 w-3.5" /> {answers.stream} subcategory
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {STREAM_SUBCATEGORIES[answers.stream].map((sub) => (
+                    <Chip
+                      key={sub}
+                      active={answers.streamSubcategory === sub}
+                      onClick={() =>
+                        setAnswers((a) => ({ ...a, streamSubcategory: sub }))
+                      }
+                    >
+                      {sub}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )
 
       case 2:
         return (
-          <div className="flex flex-wrap gap-2">
-            {SUBJECTS.map((s) => (
-              <Chip
-                key={s}
-                active={answers.favoriteSubjects.includes(s)}
-                onClick={() =>
-                  setAnswers((a) => ({
-                    ...a,
-                    favoriteSubjects: toggleInArray(a.favoriteSubjects, s),
-                  }))
-                }
-              >
-                {s}
-              </Chip>
+          <div className="space-y-4">
+            {SUBJECT_CATEGORIES.map((cat) => (
+              <div key={cat.label}>
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {cat.label}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {cat.items.map((s) => (
+                    <Chip
+                      key={s}
+                      active={answers.favoriteSubjects.includes(s)}
+                      onClick={() =>
+                        setAnswers((a) => {
+                          const favs = toggleInArray(a.favoriteSubjects, s)
+                          const prof = { ...a.subjectProficiency }
+                          if (!favs.includes(s)) delete prof[s]
+                          return {
+                            ...a,
+                            favoriteSubjects: favs,
+                            subjectProficiency: prof,
+                            strongestSubjects: (a.strongestSubjects || []).filter(
+                              (x) => x !== s
+                            ),
+                            avoidSubjects: (a.avoidSubjects || []).filter(
+                              (x) => x !== s
+                            ),
+                          }
+                        })
+                      }
+                    >
+                      {s}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
             ))}
+            {answers.favoriteSubjects.length > 0 && (
+              <details className="group rounded-lg border p-3">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-primary">
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
+                  Refine your subject profile (optional)
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                      Strongest subjects
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {answers.favoriteSubjects.map((s) => (
+                        <Chip
+                          key={s}
+                          active={(answers.strongestSubjects || []).includes(s)}
+                          onClick={() =>
+                            setAnswers((a) => ({
+                              ...a,
+                              strongestSubjects: toggleInArray(
+                                a.strongestSubjects || [],
+                                s
+                              ),
+                            }))
+                          }
+                        >
+                          {s}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                      Subjects to avoid
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SUBJECTS.filter(
+                        (s) => !answers.favoriteSubjects.includes(s)
+                      ).map((s) => (
+                        <Chip
+                          key={s}
+                          active={(answers.avoidSubjects || []).includes(s)}
+                          onClick={() =>
+                            setAnswers((a) => ({
+                              ...a,
+                              avoidSubjects: toggleInArray(
+                                a.avoidSubjects || [],
+                                s
+                              ),
+                            }))
+                          }
+                        >
+                          {s}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </details>
+            )}
           </div>
         )
 
       case 3:
         return (
-          <div className="flex flex-wrap gap-2">
-            {SKILLS.map((s) => (
-              <Chip
-                key={s}
-                active={answers.skills.includes(s)}
-                onClick={() =>
-                  setAnswers((a) => ({
-                    ...a,
-                    skills: toggleInArray(a.skills, s),
-                  }))
-                }
-              >
-                {s}
-              </Chip>
+          <div className="space-y-4">
+            {SKILL_CATEGORIES.map((cat) => (
+              <div key={cat.label}>
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {cat.label}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {cat.items.map((s) => (
+                    <Chip
+                      key={s}
+                      active={answers.skills.includes(s)}
+                      onClick={() =>
+                        setAnswers((a) => {
+                          const skills = toggleInArray(a.skills, s)
+                          const levels = { ...a.skillLevels }
+                          if (!skills.includes(s)) delete levels[s]
+                          else if (!levels[s]) levels[s] = "intermediate"
+                          return {
+                            ...a,
+                            skills,
+                            skillLevels: levels,
+                            skillsToDevelop: (a.skillsToDevelop || []).filter(
+                              (x) => x !== s
+                            ),
+                          }
+                        })
+                      }
+                    >
+                      {s}
+                    </Chip>
+                  ))}
+                </div>
+              </div>
             ))}
+            {answers.skills.length > 0 && (
+              <div className="rounded-lg bg-primary/5 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                  <Wrench className="h-3.5 w-3.5" /> Your skills & proficiency
+                </div>
+                <div className="space-y-1.5">
+                  {answers.skills.map((s) => (
+                    <div
+                      key={s}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="text-sm">{s}</span>
+                      <Select
+                        value={(answers.skillLevels || {})[s] || "intermediate"}
+                        onValueChange={(v) =>
+                          setAnswers((a) => ({
+                            ...a,
+                            skillLevels: {
+                              ...(a.skillLevels || {}),
+                              [s]: v as "beginner" | "intermediate" | "advanced",
+                            },
+                          }))
+                        }
+                      >
+                        <SelectTrigger className="h-7 w-[130px] text-xs" aria-label={`${s} proficiency`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {PROFICIENCY_LEVELS.map((p) => (
+                            <SelectItem key={p} value={p.toLowerCase()}>
+                              {p}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <details className="group rounded-lg border p-3">
+              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-primary">
+                <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
+                Skills you want to develop (optional)
+              </summary>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {SKILLS.filter((s) => !answers.skills.includes(s)).map((s) => (
+                  <Chip
+                    key={s}
+                    active={(answers.skillsToDevelop || []).includes(s)}
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        skillsToDevelop: toggleInArray(
+                          a.skillsToDevelop || [],
+                          s
+                        ),
+                      }))
+                    }
+                  >
+                    {s}
+                  </Chip>
+                ))}
+              </div>
+            </details>
           </div>
         )
 
       case 4:
         return (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <div>
               <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
                 <Layers className="h-3.5 w-3.5" /> Emerging Technology Fields
@@ -1712,6 +2079,7 @@ export function CourseFinderView() {
                       setAnswers((a) => ({
                         ...a,
                         interests: toggleInArray(a.interests, i),
+                        topInterests: (a.topInterests || []).filter((x) => x !== i),
                       }))
                     }
                   >
@@ -1734,6 +2102,7 @@ export function CourseFinderView() {
                       setAnswers((a) => ({
                         ...a,
                         interests: toggleInArray(a.interests, i),
+                        topInterests: (a.topInterests || []).filter((x) => x !== i),
                       }))
                     }
                   >
@@ -1742,6 +2111,83 @@ export function CourseFinderView() {
                 ))}
               </div>
             </div>
+            <Separator />
+            <div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <Sparkles className="h-3.5 w-3.5" /> Interdisciplinary Fields
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {INTERDISCIPLINARY_INTERESTS.map((i) => (
+                  <Chip
+                    key={i}
+                    active={answers.interests.includes(i)}
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        interests: toggleInArray(a.interests, i),
+                        topInterests: (a.topInterests || []).filter((x) => x !== i),
+                      }))
+                    }
+                  >
+                    {i}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            {answers.interests.length > 0 && (
+              <div className="rounded-lg bg-primary/5 p-3">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                  <Star className="h-3.5 w-3.5" /> Your top 5 interests
+                  <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                    (click the star to rank)
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {answers.interests.map((i) => {
+                    const isTop = (answers.topInterests || []).includes(i)
+                    const rank = (answers.topInterests || []).indexOf(i) + 1
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() =>
+                          setAnswers((a) => {
+                            const top = a.topInterests || []
+                            if (top.includes(i)) {
+                              return { ...a, topInterests: top.filter((x) => x !== i) }
+                            }
+                            if (top.length >= 5) {
+                              toast.error("You can select up to 5 top interests")
+                              return a
+                            }
+                            return { ...a, topInterests: [...top, i] }
+                          })
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
+                          isTop
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground hover:border-primary/40"
+                        )}
+                      >
+                        {isTop && (
+                          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-primary-foreground/20 text-[9px] font-bold">
+                            {rank}
+                          </span>
+                        )}
+                        <Star
+                          className={cn(
+                            "h-3 w-3",
+                            isTop ? "fill-current" : ""
+                          )}
+                        />
+                        {i}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )
 
@@ -1802,20 +2248,29 @@ export function CourseFinderView() {
               <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
                 <Target className="h-4 w-4 text-primary" /> Career Goals
               </label>
-              <div className="flex flex-wrap gap-2">
-                {CAREER_SUGGESTIONS.map((g) => (
-                  <Chip
-                    key={g}
-                    active={answers.careerGoals.includes(g)}
-                    onClick={() =>
-                      setAnswers((a) => ({
-                        ...a,
-                        careerGoals: toggleInArray(a.careerGoals, g),
-                      }))
-                    }
-                  >
-                    {g}
-                  </Chip>
+              <div className="space-y-3">
+                {CAREER_CATEGORIES.map((cat) => (
+                  <div key={cat.label}>
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {cat.label}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {cat.items.map((g) => (
+                        <Chip
+                          key={g}
+                          active={answers.careerGoals.includes(g)}
+                          onClick={() =>
+                            setAnswers((a) => ({
+                              ...a,
+                              careerGoals: toggleInArray(a.careerGoals, g),
+                            }))
+                          }
+                        >
+                          {g}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
               {/* Custom goals the user added (that aren't in the suggestion list) */}
@@ -1866,6 +2321,36 @@ export function CourseFinderView() {
                 >
                   <Plus className="h-4 w-4" /> Add
                 </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+                <Lightbulb className="h-4 w-4 text-primary" /> Career Motivations
+                <span className="text-xs font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {CAREER_MOTIVATIONS.map((m) => (
+                  <Chip
+                    key={m}
+                    active={(answers.careerMotivations || []).includes(m)}
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        careerMotivations: toggleInArray(
+                          a.careerMotivations || [],
+                          m
+                        ),
+                      }))
+                    }
+                  >
+                    {m}
+                  </Chip>
+                ))}
               </div>
             </div>
 
@@ -2424,6 +2909,47 @@ function AssessmentResults({
   onPrint: () => void
   generatedAt: string
 }) {
+  // --- Client-side filters (Part 12) ---
+  const [filterLevel, setFilterLevel] = useState("all")
+  const [filterField, setFilterField] = useState("all")
+  const [filterCountry, setFilterCountry] = useState("all")
+  const [filterEligibility, setFilterEligibility] = useState("all")
+  const [showProfile, setShowProfile] = useState(false)
+
+  const uniqueFields = useMemo(
+    () =>
+      [...new Set(data.recommendations.map((r) => r.field).filter(Boolean))] as string[],
+    [data.recommendations]
+  )
+  const uniqueCountries = useMemo(
+    () =>
+      [...new Set(data.recommendations.map((r) => r.country?.name).filter(Boolean))] as string[],
+    [data.recommendations]
+  )
+
+  const filtered = useMemo(() => {
+    return data.recommendations.filter((c) => {
+      if (filterLevel !== "all" && c.level !== filterLevel) return false
+      if (filterField !== "all" && c.field !== filterField) return false
+      if (filterCountry !== "all" && c.country?.name !== filterCountry) return false
+      if (filterEligibility !== "all" && c.eligibilityStatus !== filterEligibility) return false
+      return true
+    })
+  }, [data.recommendations, filterLevel, filterField, filterCountry, filterEligibility])
+
+  const a = data.answers
+  const profileRows: { label: string; value: string }[] = [
+    { label: "Education", value: a.currentEducation || "—" },
+    { label: "Stream", value: a.stream + (a.streamSubcategory ? ` (${a.streamSubcategory})` : "") || "—" },
+    { label: "Subjects", value: a.favoriteSubjects.join(", ") || "—" },
+    { label: "Skills", value: a.skills.join(", ") || "—" },
+    { label: "Interests", value: a.interests.join(", ") || "—" },
+    { label: "Budget", value: BUDGETS.find((b) => b.value === a.budget)?.label || "No preference" },
+    { label: "Duration", value: DURATIONS.find((d) => d.value === a.preferredDuration)?.label || "No preference" },
+    { label: "Career Goals", value: a.careerGoals.join(", ") || "—" },
+    { label: "Mode", value: a.mode === "any" ? "No preference" : a.mode || "—" },
+  ]
+
   return (
     <div className="space-y-6">
       {/* Summary header */}
@@ -2447,6 +2973,9 @@ function AssessmentResults({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShowProfile((s) => !s)}>
+              <Info className="mr-1 h-3.5 w-3.5" /> {showProfile ? "Hide" : "Show"} Profile
+            </Button>
             <Button variant="outline" size="sm" onClick={onEditAnswers}>
               <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Edit Answers
             </Button>
@@ -2460,16 +2989,116 @@ function AssessmentResults({
         </CardContent>
       </Card>
 
+      {/* Student profile summary (collapsible) */}
+      {showProfile && (
+        <Card className="rounded-2xl">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Compass className="h-4 w-4 text-primary" /> Your Assessment Profile
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+              {profileRows.map((r) => (
+                <div key={r.label} className="border-b border-dashed py-1.5 text-sm">
+                  <span className="font-medium text-muted-foreground">{r.label}: </span>
+                  <span className="text-foreground">{r.value}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Filter bar (Part 12) */}
+      {data.recommendations.length > 0 && (
+        <Card className="rounded-xl">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <ListChecks className="h-3.5 w-3.5" /> Filters
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <Select value={filterLevel} onValueChange={setFilterLevel}>
+                <SelectTrigger className="h-8 w-[130px] text-xs" aria-label="Course type">
+                  <SelectValue placeholder="Course type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All levels</SelectItem>
+                  <SelectItem value="UG">Undergraduate</SelectItem>
+                  <SelectItem value="PG">Postgraduate</SelectItem>
+                  <SelectItem value="DIPLOMA">Diploma</SelectItem>
+                  <SelectItem value="DOCTORAL">Doctoral</SelectItem>
+                  <SelectItem value="PROFESSIONAL">Professional</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={filterField} onValueChange={setFilterField}>
+                <SelectTrigger className="h-8 w-[140px] text-xs" aria-label="Career category">
+                  <SelectValue placeholder="Field" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All fields</SelectItem>
+                  {uniqueFields.map((f) => (
+                    <SelectItem key={f} value={f}>{f}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={filterCountry} onValueChange={setFilterCountry}>
+                <SelectTrigger className="h-8 w-[130px] text-xs" aria-label="Institution country">
+                  <SelectValue placeholder="Country" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All countries</SelectItem>
+                  {uniqueCountries.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={filterEligibility} onValueChange={setFilterEligibility}>
+                <SelectTrigger className="h-8 w-[130px] text-xs" aria-label="Eligibility">
+                  <SelectValue placeholder="Eligibility" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All</SelectItem>
+                  <SelectItem value="eligible">Eligible</SelectItem>
+                  <SelectItem value="needs-prerequisite">Needs prerequisite</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {(filterLevel !== "all" || filterField !== "all" || filterCountry !== "all" || filterEligibility !== "all") && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() => {
+                  setFilterLevel("all")
+                  setFilterField("all")
+                  setFilterCountry("all")
+                  setFilterEligibility("all")
+                }}
+              >
+                <X className="mr-1 h-3 w-3" /> Clear
+              </Button>
+            )}
+            <span className="ml-auto text-xs text-muted-foreground">
+              Showing {filtered.length} of {data.recommendations.length}
+            </span>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Empty results fallback */}
-      {data.recommendations.length === 0 ? (
+      {filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-20 text-center">
           <Lightbulb className="h-10 w-10 text-muted-foreground" />
           <h3 className="mt-3 text-lg font-semibold">
-            No strong matches found
+            {data.recommendations.length === 0
+              ? "No strong matches found"
+              : "No courses match your filters"}
           </h3>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-            Try broadening your interests, adjusting your budget, or selecting
-            &quot;No preference&quot; for duration/mode.
+            {data.recommendations.length === 0
+              ? "Try broadening your interests, adjusting your budget, or selecting \"No preference\" for duration/mode."
+              : "Try adjusting or clearing the filters above."}
           </p>
           <Button className="mt-4" variant="outline" onClick={onEditAnswers}>
             <ArrowLeft className="mr-1 h-4 w-4" /> Edit Answers
@@ -2477,7 +3106,7 @@ function AssessmentResults({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {data.recommendations.map((course, idx) => (
+          {filtered.map((course, idx) => (
             <motion.div
               key={course.id}
               initial={{ opacity: 0, y: 12 }}

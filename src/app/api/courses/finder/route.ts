@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { recommendCourses, type AssessmentAnswers } from "@/lib/course-finder"
+import { recommendCourses, deriveImpliedSkills, type AssessmentAnswers } from "@/lib/course-finder"
 import { getCareersForCourse } from "@/lib/course-career-map"
 import { toDbCareer } from "@/lib/career-types"
 import { isEmergingCareer } from "@/lib/career-matcher"
@@ -26,12 +26,26 @@ export async function POST(req: Request) {
     const answers: AssessmentAnswers = {
       currentEducation: String(body.currentEducation || "12th"),
       stream: String(body.stream || "Science"),
-      favoriteSubjects: Array.isArray(body.favoriteSubjects) ? body.favoriteSubjects : [],
-      skills: Array.isArray(body.skills) ? body.skills : [],
-      interests: Array.isArray(body.interests) ? body.interests : [],
+      streamSubcategory: typeof body.streamSubcategory === "string" ? body.streamSubcategory : undefined,
+      favoriteSubjects: Array.isArray(body.favoriteSubjects) ? body.favoriteSubjects.map(String) : [],
+      strongestSubjects: Array.isArray(body.strongestSubjects) ? body.strongestSubjects.map(String) : undefined,
+      avoidSubjects: Array.isArray(body.avoidSubjects) ? body.avoidSubjects.map(String) : undefined,
+      subjectProficiency:
+        body.subjectProficiency && typeof body.subjectProficiency === "object"
+          ? body.subjectProficiency as AssessmentAnswers["subjectProficiency"]
+          : undefined,
+      skills: Array.isArray(body.skills) ? body.skills.map(String) : [],
+      skillLevels:
+        body.skillLevels && typeof body.skillLevels === "object"
+          ? body.skillLevels as AssessmentAnswers["skillLevels"]
+          : undefined,
+      skillsToDevelop: Array.isArray(body.skillsToDevelop) ? body.skillsToDevelop.map(String) : undefined,
+      interests: Array.isArray(body.interests) ? body.interests.map(String) : [],
+      topInterests: Array.isArray(body.topInterests) ? body.topInterests.map(String) : undefined,
       budget: String(body.budget || "any"),
       preferredDuration: String(body.preferredDuration || "any"),
-      careerGoals: Array.isArray(body.careerGoals) ? body.careerGoals : [],
+      careerGoals: Array.isArray(body.careerGoals) ? body.careerGoals.map(String) : [],
+      careerMotivations: Array.isArray(body.careerMotivations) ? body.careerMotivations.map(String) : undefined,
       mode: String(body.mode || "any"),
     }
 
@@ -51,6 +65,16 @@ export async function POST(req: Request) {
 
     const courses = rawCourses.map((c) => {
       const rich = parseCourseRich(c.careerProspects)
+      // Most courses store only a job-title array (no structured skills).
+      // Derive implied skills from title/field/description so the Skills
+      // dimension can score honestly. This is factual inference, not
+      // fabrication — "B.Sc in Computer Science" implicitly teaches programming.
+      const hasStructuredSkills = rich.skills.length > 0 || rich.syllabus.length > 0
+      const implied = hasStructuredSkills ? [] : deriveImpliedSkills({
+        title: c.title,
+        field: c.field,
+        description: c.description,
+      })
       return {
         id: c.id,
         title: c.title,
@@ -62,7 +86,7 @@ export async function POST(req: Request) {
         eligibility: c.eligibility,
         avgFees: c.avgFees,
         careerProspects: rich.careerProspects,
-        skills: rich.skills,
+        skills: [...rich.skills, ...implied],
         syllabus: rich.syllabus,
         certifications: rich.certifications,
         country: c.country

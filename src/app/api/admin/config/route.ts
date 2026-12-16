@@ -93,13 +93,13 @@ export async function PUT(req: Request) {
         education: clampDimension((body.careerPredictor?.education as number) ?? current.careerPredictor.education, current.careerPredictor.education),
       },
       courseFinder: {
-        educationLevel: clampDimension((body.courseFinder?.educationLevel as number) ?? current.courseFinder.educationLevel, current.courseFinder.educationLevel),
-        fieldInterest: clampDimension((body.courseFinder?.fieldInterest as number) ?? current.courseFinder.fieldInterest, current.courseFinder.fieldInterest),
-        skillsAlignment: clampDimension((body.courseFinder?.skillsAlignment as number) ?? current.courseFinder.skillsAlignment, current.courseFinder.skillsAlignment),
-        budget: clampDimension((body.courseFinder?.budget as number) ?? current.courseFinder.budget, current.courseFinder.budget),
-        duration: clampDimension((body.courseFinder?.duration as number) ?? current.courseFinder.duration, current.courseFinder.duration),
+        educationEligibility: clampDimension((body.courseFinder?.educationEligibility as number) ?? current.courseFinder.educationEligibility, current.courseFinder.educationEligibility),
+        subject: clampDimension((body.courseFinder?.subject as number) ?? current.courseFinder.subject, current.courseFinder.subject),
         careerGoal: clampDimension((body.courseFinder?.careerGoal as number) ?? current.courseFinder.careerGoal, current.courseFinder.careerGoal),
-        mode: clampDimension((body.courseFinder?.mode as number) ?? current.courseFinder.mode, current.courseFinder.mode),
+        interest: clampDimension((body.courseFinder?.interest as number) ?? current.courseFinder.interest, current.courseFinder.interest),
+        skills: clampDimension((body.courseFinder?.skills as number) ?? current.courseFinder.skills, current.courseFinder.skills),
+        budget: clampDimension((body.courseFinder?.budget as number) ?? current.courseFinder.budget, current.courseFinder.budget),
+        durationMode: clampDimension((body.courseFinder?.durationMode as number) ?? current.courseFinder.durationMode, current.courseFinder.durationMode),
       },
       // Conversational search relevance weights
       searchWeights: {
