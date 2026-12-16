@@ -3043,11 +3043,7 @@ export function CareerPredictorView() {
       <div className="mt-12 flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4 no-print">
         <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
         <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">How it works:</span> Our
-          rule-based engine scores every career on 6 dimensions — career goals
-          (25%), interests (20%), skills (20%), subjects (12%), stream fit (13%),
-          and education level (10%). No external AI APIs. Want a deeper
-          assessment? Take a{" "}
+          Want a deeper assessment? Take a{" "}
           <button
             onClick={() => useAppStore.getState().setView("tests")}
             className="font-medium text-primary underline hover:no-underline"
