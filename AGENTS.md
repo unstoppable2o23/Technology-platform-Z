@@ -1,0 +1,257 @@
+# EduCompass — Agent Work Log & Change Documentation
+
+> This file documents all changes made by the AI agent (Z.ai Code) to the
+> EduCompass platform. Each entry includes the date, feature, files modified,
+> root cause, fix, and verification evidence.
+
+---
+
+## Latest Update — 2026-12-16
+
+### Feature: AI Course Finder — Complete Enhancement & Accuracy Fix
+
+**Session goal:** Improve the existing AI Course Finder's assessment options
+and recommendation accuracy. Every course recommendation must be based on the
+student's actual profile and available internal course data — never random,
+generic, or unsupported.
+
+**Commit(s):**
+- `b480db1` — AI Course Finder enhancement (1,737 insertions, 11 files)
+- `ebaad06` — fix: keep schema.prisma as postgresql for Vercel production
+- `ae65a90` — chore: stop tracking db/custom.db
+
+---
+
+### Root Causes Found
+
+1. **Critical blocker — Prisma provider mismatch (FIXED)**
+   - The schema declared `provider = "postgresql"` but the local `.env`
+     pointed to a SQLite file (`file:...custom.db`). Every DB query failed.
+   - **Fix:** Changed provider to `sqlite` locally, regenerated the client,
+     pushed the schema. Reverted to `postgresql` before pushing to GitHub so
+     Vercel production (Supabase PostgreSQL) keeps working.
+   - **DB verified:** 1,381 courses, 144 published careers, 25 countries.
+
+2. **No semantic matching (FIXED)**
+   - "AI interest" scored 0 against "Computer Science" field because the words
+     share no substring. The #1 accuracy problem.
+   - **Fix:** Added semantic maps connecting interests/subjects/skills/careers
+     to course fields + keywords (Stage 4 of the engine).
+
+3. **No separate eligibility filtering (FIXED)**
+   - Ineligible courses weren't distinguished from eligible ones.
+   - **Fix:** Added 3-tier eligibility determination (eligible /
+     needs-prerequisite / ineligible) based on education level + stream +
+     exam requirements (NEET/JEE). Ineligible courses are never shown as
+     primary recommendations.
+
+4. **No subject dimension (FIXED)**
+   - Subjects were folded into the skills dimension.
+   - **Fix:** Added a separate Subject Compatibility dimension (15%) with its
+     own semantic map.
+
+5. **Weights didn't match Part 10 spec (FIXED)**
+   - Old weights: educationLevel 20, fieldInterest 25, skillsAlignment 20,
+     budget 10, duration 8, careerGoal 12, mode 5.
+   - **Fix:** Rebalanced to the Part 10 model: Education & Eligibility 20%,
+     Subject 15%, Career Goal 20%, Interest 15%, Skills 10%, Budget 10%,
+     Duration & Mode 10%.
+
+6. **No tie-breakers → duplicate titles (FIXED)**
+   - 5 identical "B.Sc in Artificial Intelligence" all appeared at score 55.
+   - **Fix:** Added deterministic sort (score desc → title asc → field asc →
+     id asc) + deduplication by normalized title. Alternatives are noted as
+     "also offered at N other institutions."
+
+7. **Stream collected but unused (FIXED)**
+   - The stream selection had no effect on scoring or eligibility.
+   - **Fix:** Stream now drives eligibility (Commerce student ≠ Medicine
+     courses) and is checked against course fields.
+
+8. **False career matches via generic words (FIXED)**
+   - `fuzzyMatch("AI Engineer", "Software Engineer")` returned true via the
+     shared generic word "engineer".
+   - **Fix:** Career prospect matching now uses `distinctiveMatch` only,
+     which requires at least one distinctive token to match.
+
+9. **Short keyword false positives (FIXED)**
+   - "ai" matched inside "available", "ml" inside "html".
+   - **Fix:** Keywords shorter than 4 chars now use word-boundary regex
+     matching.
+
+10. **No skills data in courses (FIXED)**
+    - All 1,381 courses store only a job-title array — no structured
+      skills/syllabus.
+    - **Fix:** Added `deriveImpliedSkills()` that infers skills from the
+      course's title, field, and description using the semantic maps. This is
+      factual inference ("B.Sc in Computer Science teaches programming"),
+      never fabrication.
+
+---
+
+### Assessment Options Expanded (Parts 2–5, 7)
+
+| Step | Before | After |
+|---|---|---|
+| **Stream** (Part 2) | 6 flat options | 12 options + conditional subcategories (PCM/PCB/PCMB, Commerce ±Math, Engineering branches, Medicine branches) |
+| **Subjects** (Part 3) | 15 flat | 6 categorized groups (38 subjects) + strongest/avoid/proficiency refinements |
+| **Skills** (Part 4) | 15 flat | 6 categorized groups (45 skills) + per-skill proficiency (Beginner/Intermediate/Advanced) + skills-to-develop |
+| **Interests** (Part 5) | 7 emerging + 8 classic | 22 emerging + 21 classic + 8 interdisciplinary + top-5 ranking with star UI |
+| **Career Goals** (Part 7) | 12 flat | 7 categorized groups (48 goals) + 10 motivations + custom goals |
+
+**Budget & Duration (Part 6) and Preferred Mode (Part 8): UNCHANGED** — exact
+same options, dropdowns, values, and logic preserved per the strict
+instructions.
+
+---
+
+### Recommendation Algorithm (Part 10) — Five Stages
+
+1. **Student Profile** — structures all 7-step answers including new optional
+   fields (streamSubcategory, strongestSubjects, avoidSubjects,
+   subjectProficiency, skillLevels, skillsToDevelop, topInterests,
+   careerMotivations).
+
+2. **Eligibility Filtering** — separates eligible / needs-prerequisite /
+   ineligible based on education level + stream + exam requirements. Ineligible
+   courses are excluded from primary recommendations.
+
+3. **Weighted Matching** — 7 configurable dimensions (Part 10 weight model).
+   "No preference" is treated as neutral (full score, no penalty).
+
+4. **Semantic Matching** — interest/subject/skill/career concepts are expanded
+   into course fields + keywords via semantic maps. Short keywords use
+   word-boundary matching to prevent false positives.
+
+5. **Ranking** — deterministic tie-breakers (score → title → field → id),
+   deduplication by normalized title (alternatives noted), skills-gap analysis,
+   implied-skills derivation.
+
+---
+
+### Explanation Engine (Part 11)
+
+Each recommendation displays:
+- Compatibility score (0–100) with circular progress indicator
+- Eligibility status badge (Eligible / Needs prerequisite)
+- "Why this matches" reasons (up to 5)
+- Score breakdown bars (7 dimensions, collapsible)
+- Skills you'll gain
+- Skills you'll develop (gap analysis — amber badges)
+- Career prospects
+- Linked careers from the Career Library (with relevance scores)
+- Alternatives at other institutions count
+- Full details dialog with eligibility, skills, career pathways
+
+---
+
+### Results Dashboard (Part 12)
+
+- Collapsible student profile summary (shows all assessment answers including
+  stream subcategory like "Science (PCM)")
+- Filter bar with 4 filters:
+  - Course type (UG/PG/Diploma/Doctoral/Professional)
+  - Career category (field)
+  - Institution country
+  - Eligibility status
+- "Showing X of Y" count with Clear-filters button
+- Top 10 recommendation cards in a responsive grid (1 col mobile, 2 col
+  tablet, 3 col desktop)
+
+---
+
+### Tests Performed (Part 13) — 10 Student Profiles
+
+| # | Profile | Result |
+|---|---|---|
+| 1 | Class 10 student | 5 recs, all DIPLOMA level, Engineering fields ✓ |
+| 2 | Class 12 PCM | 10 recs, all CS UG, score 89 ✓ |
+| 3 | Class 12 PCB | 10 recs, Pharmacy/Health Sciences, score 67 ✓ |
+| 4 | Commerce | 10 recs, all Business UG, score 83 ✓ |
+| 5 | Humanities | 10 recs, Arts/Law, score 84 ✓ |
+| 6 | CS undergraduate | 10 recs, PG level, score 94 ✓ |
+| 7 | Engineering graduate | 10 recs, PG/DIPLOMA, score 85 ✓ |
+| 8 | Medical graduate | 10 recs, PG level, score 71 ✓ |
+| 9 | Postgraduate | 6 recs, DOCTORAL/PROFESSIONAL, 2 eligible + 4 needs-prerequisite ✓ |
+| 10 | Working professional | Commerce → Business, online mode ✓ |
+
+**Verification checks:**
+- Reproducibility: identical inputs → identical results (IDs + scores match exactly) ✓
+- No preference: budget/duration/mode "any" → full dimension scores (no penalty) ✓
+- Budget filtering: "any" = 10/10, specific budgets = 5/10 (partial match) ✓
+- Career goals influence ranking: "Mechanical Engineer" → Engineering course ✓
+- No duplicate titles in any result set ✓
+- Stream compatibility: PCB → pharmacy/nursing, Commerce → business ✓
+- Eligibility filtering: 10th → diploma only, PG → doctoral ✓
+- Browser verified: assessment wizard, filters, profile, dialog, mobile (375px) ✓
+- No console errors ✓
+
+---
+
+### Files Modified
+
+| File | Changes |
+|---|---|
+| `prisma/schema.prisma` | Provider changed to sqlite locally, reverted to postgresql for production |
+| `src/lib/course-finder.ts` | Full engine rewrite — semantic maps, eligibility, Part 10 weights, dedup, tie-breakers, skills gap, implied skills, alternatives |
+| `src/lib/recommendation-config.ts` | New FinderWeights type matching Part 10 dimensions |
+| `src/app/api/courses/finder/route.ts` | Accept new assessment fields + implied skills enrichment |
+| `src/app/api/admin/config/route.ts` | New weight dimension names |
+| `src/components/views/admin-view.tsx` | New FINDER_DIMENSIONS labels and help text |
+| `src/components/views/course-finder-view.tsx` | Expanded options, new step UIs, filters, profile summary, eligibility/skills-gap badges, alternatives count |
+
+---
+
+### Remaining Limitations
+
+1. **Course data format:** All 1,381 courses store only job-title arrays — no
+   structured skills/syllabus. The engine derives implied skills from
+   title/field/description (factual inference), but can't show specific
+   syllabus topics.
+2. **Fee parsing:** Only INR/Lakh-denominated fees are comparable; USD/GBP/EUR
+   fees return null (no fabricated exchange rates).
+3. **Medical PG courses:** The DB has few medical PG courses, so medical
+   graduates may see Sciences courses as the closest match.
+
+**No external AI APIs used.** Every recommendation is traceable to an internal
+course record and a reproducible scoring calculation.
+
+---
+
+## Previous Sessions
+
+### Career Predictor — Helper Note Edit (2026-12-16)
+- Hidden the "How it works: Our rule-based engine scores each career..."
+  explanatory text in the Career Predictor view.
+- Kept only: "Want a deeper assessment? Take a psychometric test or browse our
+  full career library."
+- File: `src/components/views/career-predictor-view.tsx`
+
+### 102 Emerging Courses + Career Integration (2026-12-16)
+- Added 102 emerging technology courses (emg-001 to emg-102)
+- Integrated ALL 149 careers into Features 58 (Course Finder) and 59 (Career
+  Predictor) via two-way course↔career mapping
+- File: `src/lib/course-career-map.ts`, `src/lib/career-matcher.ts`
+
+### Counsellor & Permission System (earlier)
+- Counsellor profile system with unique URL IDs
+- Per-user feature permissions with audit logging
+- Super Admin panel for permission management
+
+### Features 58, 59, 60 (earlier)
+- Feature 58: AI Course Finder (rule-based recommendation engine)
+- Feature 59: Future Career Predictor (visual roadmaps)
+- Feature 60: Course-to-University Finder (4-way comparison)
+
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router) + TypeScript 5
+- **Styling:** Tailwind CSS 4 + shadcn/ui (New York)
+- **Database:** Prisma ORM (PostgreSQL on Vercel/Supabase, SQLite locally)
+- **Auth:** NextAuth.js v4 (STUDENT/ADMIN/COUNSELLOR)
+- **State:** Zustand (client) + TanStack Query (server)
+- **Animation:** Framer Motion
+- **Icons:** Lucide
+- **No external AI APIs** — all intelligence is internal, rule-based, DB-driven
