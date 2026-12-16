@@ -610,6 +610,45 @@ async function main() {
     `Careers — created: ${careersCreated}, updated: ${careersUpdated}, total in dataset: ${careersData.length}`
   )
 
+  // ---------- Emerging & future careers (additions alongside the library) ----------
+  // New emerging careers added ALONGSIDE the existing Career Library. These
+  // upserts are keyed by slug, so existing records are never duplicated and
+  // the additions become available everywhere (Career Library, Career
+  // Predictor, Course↔Career mapping) automatically.
+  const { EMERGING_CAREER_ADDITIONS } = await import("./data/emerging-careers-additions")
+  let additionsCreated = 0
+  for (const c of EMERGING_CAREER_ADDITIONS) {
+    const existing = await db.career.findUnique({ where: { slug: c.slug } })
+    const payload = {
+      name: c.name,
+      slug: c.slug,
+      category: c.category,
+      icon: c.icon,
+      summary: c.summary,
+      description: c.description,
+      workNature: c.workNature,
+      keySkills: JSON.stringify(c.keySkills),
+      educationPath: JSON.stringify(c.educationPath),
+      careerPath: JSON.stringify(c.careerPath),
+      avgSalary: c.avgSalary,
+      outlook: c.outlook,
+      relatedFields: JSON.stringify(c.relatedFields),
+      relatedExams: c.relatedExams ? JSON.stringify(c.relatedExams) : null,
+      pros: c.pros ? JSON.stringify(c.pros) : null,
+      cons: c.cons ? JSON.stringify(c.cons) : null,
+      isPublished: true,
+    }
+    if (!existing) {
+      await db.career.create({ data: payload })
+      additionsCreated++
+    } else {
+      await db.career.update({ where: { id: existing.id }, data: payload })
+    }
+  }
+  console.log(
+    `Emerging careers added: ${additionsCreated} new (of ${EMERGING_CAREER_ADDITIONS.length} in dataset); total careers now: ${await db.career.count()}`
+  )
+
   console.log("Seed complete!")
 }
 

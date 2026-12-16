@@ -22,6 +22,9 @@ import {
   Clock,
   XCircle,
   Loader2,
+  Briefcase,
+  SlidersHorizontal,
+  Sparkles,
 } from "lucide-react"
 import {
   BarChart,
@@ -207,6 +210,7 @@ function OverviewTab() {
   const scholarshipsQ = useCountQuery("/api/admin/scholarships")
   const countriesQ = useCountQuery("/api/admin/countries")
   const testsQ = useCountQuery("/api/admin/tests")
+  const careersQ = useCountQuery("/api/admin/careers")
 
   const resourceCounts: Record<string, number | null> = {
     courses: getCount(coursesQ),
@@ -215,6 +219,7 @@ function OverviewTab() {
     scholarships: getCount(scholarshipsQ),
     countries: getCount(countriesQ),
     tests: getCount(testsQ),
+    careers: getCount(careersQ),
   }
 
   const summary = paymentsData?.summary
@@ -222,6 +227,7 @@ function OverviewTab() {
 
   const countCards = [
     { key: "courses", label: "Courses", icon: <BookOpen className="h-4 w-4" /> },
+    { key: "careers", label: "Careers", icon: <Briefcase className="h-4 w-4" /> },
     { key: "universities", label: "Universities", icon: <Building2 className="h-4 w-4" /> },
     { key: "exams", label: "Exams", icon: <FileText className="h-4 w-4" /> },
     { key: "scholarships", label: "Scholarships", icon: <Award className="h-4 w-4" /> },
@@ -905,6 +911,24 @@ const TEST_CATEGORY_OPTIONS = [
   { label: "Career", value: "Career" },
 ]
 
+const CAREER_CATEGORY_OPTIONS = [
+  "Engineering & Technology",
+  "IT & Software",
+  "Medicine & Health",
+  "Science & Research",
+  "Business & Management",
+  "Finance & Commerce",
+  "Design & Creative",
+  "Media & Communication",
+  "Agriculture & Food",
+  "Aviation & Maritime",
+  "Civil Services, Defence & Law",
+  "Education & Social",
+  "Hospitality & Tourism",
+  "Sports",
+  "Emerging Technologies",
+].map((c) => ({ label: c, value: c }))
+
 const RESOURCES: ResourceConfig[] = [
   // ---------------- Courses ----------------
   {
@@ -1189,7 +1213,300 @@ const RESOURCES: ResourceConfig[] = [
       },
     ],
   },
+  // ---------------- Careers ----------------
+  {
+    key: "careers",
+    label: "Careers",
+    singular: "Career",
+    endpoint: "/api/admin/careers",
+    icon: <Briefcase className="h-4 w-4" />,
+    columns: [
+      { key: "name", label: "Name", render: (i) => <span className="font-medium">{i.name}</span> },
+      { key: "category", label: "Category", render: (i) => <Badge variant="secondary">{i.category}</Badge> },
+      { key: "avgSalary", label: "Avg Salary", render: (i) => truncate(i.avgSalary, 32) },
+      { key: "keySkills", label: "Key Skills", render: (i) => fmtArrayPreview(i.keySkills) },
+      { key: "relatedFields", label: "Related Fields", render: (i) => fmtArrayPreview(i.relatedFields) },
+      {
+        key: "isPublished",
+        label: "Status",
+        render: (i) =>
+          i.isPublished ? (
+            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Published</Badge>
+          ) : (
+            <Badge variant="secondary">Draft</Badge>
+          ),
+      },
+    ],
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true, placeholder: "e.g. Semiconductor Engineer" },
+      { key: "slug", label: "Slug", type: "text", placeholder: "auto-generated from name" },
+      { key: "category", label: "Category", type: "select", required: true, options: CAREER_CATEGORY_OPTIONS },
+      { key: "icon", label: "Icon (Lucide name)", type: "text", placeholder: "e.g. Cpu" },
+      { key: "avgSalary", label: "Average Salary", type: "text", placeholder: "e.g. ₹6-12 LPA entry; ₹14-28 LPA mid" },
+      {
+        key: "isPublished",
+        label: "Published",
+        type: "switch",
+        default: true,
+        help: "Published careers appear in the Career Library, Career Predictor and course pathways.",
+      },
+      { key: "summary", label: "Summary", type: "textarea", required: true, full: true, placeholder: "1-2 line summary shown on cards" },
+      { key: "description", label: "Description", type: "textarea", full: true, placeholder: "Fuller description of the career" },
+      { key: "workNature", label: "Work Nature", type: "textarea", full: true, placeholder: "What the day-to-day work is like" },
+      {
+        key: "keySkills",
+        label: "Key Skills",
+        type: "json",
+        full: true,
+        placeholder: '["VLSI Design", "Verilog/VHDL", "Python"]',
+        help: "JSON array (or comma-separated) of skills. Used by the Career Predictor and course↔career mapping.",
+      },
+      {
+        key: "educationPath",
+        label: "Education Path",
+        type: "json",
+        full: true,
+        placeholder: '["10+2 with PCM", "B.Tech in Electronics", "M.Tech in VLSI"]',
+        help: "JSON array of qualification steps.",
+      },
+      {
+        key: "careerPath",
+        label: "Career Path (stages)",
+        type: "json",
+        full: true,
+        placeholder:
+          '[{"stage":"Entry","role":"Junior Engineer","description":"...","salary":"₹6-12 LPA"}]',
+        help: "JSON array of progression stages: {stage, role, description, salary}.",
+      },
+      {
+        key: "relatedFields",
+        label: "Related Course Fields",
+        type: "json",
+        full: true,
+        placeholder: '["Engineering", "Robotics and Engineering", "Computer Science"]',
+        help: "Canonical course fields — drives the course↔career two-way mapping.",
+      },
+      { key: "outlook", label: "Outlook / Demand", type: "textarea", full: true, placeholder: "Career outlook and industry demand" },
+      {
+        key: "relatedExams",
+        label: "Related Exams",
+        type: "json",
+        full: true,
+        placeholder: '["GATE (EC/EE)", "JEE Main"]',
+      },
+      {
+        key: "pros",
+        label: "Pros",
+        type: "json",
+        full: true,
+        placeholder: '["High demand", "Global mobility"]',
+      },
+      {
+        key: "cons",
+        label: "Cons",
+        type: "json",
+        full: true,
+        placeholder: '["Long learning curve"]',
+      },
+    ],
+  },
 ]
+
+// ============================================================
+// Recommendation Rules tab (scoring weights + integration status)
+// ============================================================
+
+type WeightsConfig = {
+  careerPredictor: { goals: number; interests: number; skills: number; subjects: number; stream: number; education: number }
+  courseFinder: { educationLevel: number; fieldInterest: number; skillsAlignment: number; budget: number; duration: number; careerGoal: number; mode: number }
+}
+
+const PREDICTOR_DIMENSIONS: { key: keyof WeightsConfig["careerPredictor"]; label: string; help: string }[] = [
+  { key: "goals", label: "Career Goals", help: "Match between stated career goals and each career" },
+  { key: "interests", label: "Interests", help: "Interest/category and related-field alignment" },
+  { key: "skills", label: "Skills", help: "Student skills vs career key skills" },
+  { key: "subjects", label: "Subjects", help: "School subject foundation" },
+  { key: "stream", label: "Academic Stream", help: "Science / Commerce / Arts fit" },
+  { key: "education", label: "Education Level", help: "Qualification pathway compatibility" },
+]
+
+const FINDER_DIMENSIONS: { key: keyof WeightsConfig["courseFinder"]; label: string; help: string }[] = [
+  { key: "educationLevel", label: "Education Level", help: "UG/PG eligibility vs current education" },
+  { key: "fieldInterest", label: "Field Interest", help: "Course field vs selected interests" },
+  { key: "skillsAlignment", label: "Skills Alignment", help: "Subjects/skills vs course skills & syllabus" },
+  { key: "budget", label: "Budget", help: "Course fees vs student budget" },
+  { key: "duration", label: "Duration", help: "Course length vs preference" },
+  { key: "careerGoal", label: "Career Goals", help: "Course career prospects vs goals" },
+  { key: "mode", label: "Study Mode", help: "Full-time / Online preference" },
+]
+
+function RecommendationRulesTab() {
+  const qc = useQueryClient()
+  const { data, isLoading } = useQuery<{ config: WeightsConfig; defaults: WeightsConfig }>({
+    queryKey: ["admin", "config"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/config")
+      if (!res.ok) throw new Error("Failed to load recommendation rules")
+      return res.json()
+    },
+  })
+
+  const [draft, setDraft] = useState<WeightsConfig | null>(null)
+  const current = draft ?? data?.config ?? null
+
+  const saveMutation = useMutation({
+    mutationFn: async (payload: WeightsConfig) => {
+      const res = await fetch("/api/admin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d?.error || "Failed to save")
+      return d
+    },
+    onSuccess: () => {
+      toast.success("Recommendation rules saved — new weights apply immediately")
+      setDraft(null)
+      qc.invalidateQueries({ queryKey: ["admin", "config"] })
+    },
+    onError: (e: any) => toast.error(e?.message || "Could not save"),
+  })
+
+  const resetMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch("/api/admin/config", { method: "DELETE" })
+      if (!res.ok) throw new Error("Failed to reset")
+      return res.json()
+    },
+    onSuccess: () => {
+      toast.success("Reset to platform defaults")
+      setDraft(null)
+      qc.invalidateQueries({ queryKey: ["admin", "config"] })
+    },
+    onError: (e: any) => toast.error(e?.message || "Could not reset"),
+  })
+
+  const setWeight = (engine: "careerPredictor" | "courseFinder", key: string, value: number) => {
+    if (!current) return
+    setDraft({
+      ...current,
+      [engine]: { ...current[engine], [key]: value },
+    } as WeightsConfig)
+  }
+
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(data?.config)
+  const predictorTotal = current
+    ? Object.values(current.careerPredictor).reduce((a, b) => a + b, 0)
+    : 0
+  const finderTotal = current
+    ? Object.values(current.courseFinder).reduce((a, b) => a + b, 0)
+    : 0
+
+  if (isLoading || !current) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card className="border-emerald-500/30 bg-emerald-500/5 py-5">
+        <CardContent className="space-y-2 px-5">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            How recommendations stay current
+          </div>
+          <p className="text-sm text-muted-foreground">
+            The AI Course Finder and Future Career Predictor score{" "}
+            <strong>every published course and every career</strong> on each
+            request — new courses, careers, categories, skills or
+            qualifications you add through this panel are included{" "}
+            <strong>automatically</strong>, and course↔career pathways are
+            derived from the records themselves (fields, career prospects,
+            skills, education paths). No code changes are needed for routine
+            additions.
+          </p>
+        </CardContent>
+      </Card>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card className="py-5">
+          <CardHeader>
+            <CardTitle className="text-base">Future Career Predictor — weights</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Total: {predictorTotal} pts (scaled to 100%). Higher weight = stronger influence on the match score.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {PREDICTOR_DIMENSIONS.map((d) => (
+              <div key={d.key} className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">{d.label}</span>
+                  <span className="tabular-nums text-muted-foreground">{current.careerPredictor[d.key]}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  step={1}
+                  value={current.careerPredictor[d.key]}
+                  onChange={(e) => setWeight("careerPredictor", d.key, Number(e.target.value))}
+                  className="w-full accent-emerald-600"
+                  aria-label={`${d.label} weight`}
+                />
+                <p className="text-xs text-muted-foreground">{d.help}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="py-5">
+          <CardHeader>
+            <CardTitle className="text-base">AI Course Finder — weights</CardTitle>
+            <p className="text-xs text-muted-foreground">Total: {finderTotal} pts (scaled to 100%).</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {FINDER_DIMENSIONS.map((d) => (
+              <div key={d.key} className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">{d.label}</span>
+                  <span className="tabular-nums text-muted-foreground">{current.courseFinder[d.key]}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  step={1}
+                  value={current.courseFinder[d.key]}
+                  onChange={(e) => setWeight("courseFinder", d.key, Number(e.target.value))}
+                  className="w-full accent-emerald-600"
+                  aria-label={`${d.label} weight`}
+                />
+                <p className="text-xs text-muted-foreground">{d.help}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={() => current && saveMutation.mutate(current)} disabled={!dirty || saveMutation.isPending}>
+          {saveMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+          Save Rules
+        </Button>
+        <Button variant="outline" onClick={() => resetMutation.mutate()} disabled={resetMutation.isPending}>
+          {resetMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+          Reset to Defaults
+        </Button>
+        {dirty && <span className="text-sm text-muted-foreground">Unsaved changes</span>}
+      </div>
+    </div>
+  )
+}
 
 // ============================================================
 // Admin view (top-level)
@@ -1214,6 +1531,7 @@ export function AdminView() {
   const tabs = [
     { key: "overview", label: "Overview", icon: <LayoutDashboard className="h-4 w-4" /> },
     ...RESOURCES.map((r) => ({ key: r.key, label: r.label, icon: r.icon })),
+    { key: "rules", label: "Recommendation Rules", icon: <SlidersHorizontal className="h-4 w-4" /> },
   ]
 
   return (
@@ -1261,6 +1579,9 @@ export function AdminView() {
               <ResourceManager config={r} />
             </TabsContent>
           ))}
+          <TabsContent value="rules" className="mt-0">
+            <RecommendationRulesTab />
+          </TabsContent>
         </div>
       </Tabs>
     </div>

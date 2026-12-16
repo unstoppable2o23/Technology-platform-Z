@@ -51,9 +51,19 @@ export type ScoredCourse = {
   scoreBreakdown: { dimension: string; score: number; max: number }[]
 }
 
+export type FinderWeightsConfig = {
+  educationLevel: number
+  fieldInterest: number
+  skillsAlignment: number
+  budget: number
+  duration: number
+  careerGoal: number
+  mode: number
+}
+
 // ---- Weighting configuration ---------------------------------------------
 
-const WEIGHTS = {
+const WEIGHTS: FinderWeightsConfig = {
   educationLevel: 20,
   fieldInterest: 25,
   skillsAlignment: 20,
@@ -61,9 +71,9 @@ const WEIGHTS = {
   duration: 8,
   careerGoal: 12,
   mode: 5,
-} as const
+}
 
-const TOTAL_WEIGHT = Object.values(WEIGHTS).reduce((a, b) => a + b, 0)
+export const DEFAULT_FINDER_WEIGHTS = WEIGHTS
 
 // ---- Helpers --------------------------------------------------------------
 
@@ -112,8 +122,8 @@ function fuzzyIncludes(haystack: string, needle: string): boolean {
 function scoreEducationLevel(
   courseLevel: string,
   currentEducation: string,
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.educationLevel
   // Map current education to eligible levels
   const eligible: Record<string, string[]> = {
     "10th": ["DIPLOMA"],
@@ -132,8 +142,8 @@ function scoreEducationLevel(
 function scoreFieldInterest(
   courseField: string | null,
   interests: string[],
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.fieldInterest
   if (!courseField) return { score: 0, max }
   if (interests.length === 0) return { score: max * 0.5, max }
 
@@ -159,8 +169,8 @@ function scoreSkillsAlignment(
   courseSyllabus: string[],
   favoriteSubjects: string[],
   studentSkills: string[],
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.skillsAlignment
   const courseTerms = [...courseSkills, ...courseSyllabus]
   if (courseTerms.length === 0) return { score: 0, max }
 
@@ -191,8 +201,8 @@ function scoreSkillsAlignment(
 function scoreBudget(
   courseFees: string | null,
   budget: string,
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.budget
   if (budget === "any") return { score: max, max, reason: "Budget is flexible" }
   const budgetRange = budgetToRange(budget)
   const feeRange = parseFee(courseFees)
@@ -210,8 +220,8 @@ function scoreBudget(
 function scoreDuration(
   courseDuration: string | null,
   preferredDuration: string,
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.duration
   if (preferredDuration === "any") return { score: max, max }
   const courseYears = parseDuration(courseDuration)
   if (!courseYears) return { score: max * 0.5, max }
@@ -233,8 +243,8 @@ function scoreDuration(
 function scoreCareerGoal(
   courseCareerProspects: string[],
   careerGoals: string[],
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.careerGoal
   if (careerGoals.length === 0) return { score: max * 0.3, max }
   if (courseCareerProspects.length === 0) return { score: 0, max }
 
@@ -262,8 +272,8 @@ function scoreCareerGoal(
 function scoreMode(
   courseMode: string | null,
   preferredMode: string,
+  max: number,
 ): { score: number; max: number; reason?: string } {
-  const max = WEIGHTS.mode
   if (preferredMode === "any") return { score: max, max }
   if (!courseMode) return { score: max * 0.5, max }
   if (fuzzyIncludes(courseMode, preferredMode)) {
@@ -292,17 +302,19 @@ export function scoreCourse(
     country: { name: string; code: string } | null
   },
   answers: AssessmentAnswers,
+  w: FinderWeightsConfig = WEIGHTS,
 ): ScoredCourse {
-  const s1 = scoreEducationLevel(course.level, answers.currentEducation)
-  const s2 = scoreFieldInterest(course.field, answers.interests)
-  const s3 = scoreSkillsAlignment(course.skills, course.syllabus, answers.favoriteSubjects, answers.skills)
-  const s4 = scoreBudget(course.avgFees, answers.budget)
-  const s5 = scoreDuration(course.duration, answers.preferredDuration)
-  const s6 = scoreCareerGoal(course.careerProspects, answers.careerGoals)
-  const s7 = scoreMode(course.mode, answers.mode)
+  const s1 = scoreEducationLevel(course.level, answers.currentEducation, w.educationLevel)
+  const s2 = scoreFieldInterest(course.field, answers.interests, w.fieldInterest)
+  const s3 = scoreSkillsAlignment(course.skills, course.syllabus, answers.favoriteSubjects, answers.skills, w.skillsAlignment)
+  const s4 = scoreBudget(course.avgFees, answers.budget, w.budget)
+  const s5 = scoreDuration(course.duration, answers.preferredDuration, w.duration)
+  const s6 = scoreCareerGoal(course.careerProspects, answers.careerGoals, w.careerGoal)
+  const s7 = scoreMode(course.mode, answers.mode, w.mode)
 
   const rawScore = s1.score + s2.score + s3.score + s4.score + s5.score + s6.score + s7.score
-  const score = Math.round((rawScore / TOTAL_WEIGHT) * 100)
+  const totalWeight = w.educationLevel + w.fieldInterest + w.skillsAlignment + w.budget + w.duration + w.careerGoal + w.mode
+  const score = Math.round((rawScore / totalWeight) * 100)
 
   const reasons: string[] = []
   for (const s of [s1, s2, s3, s4, s5, s6, s7]) {
@@ -335,9 +347,10 @@ export function recommendCourses(
   courses: Parameters<typeof scoreCourse>[0][],
   answers: AssessmentAnswers,
   limit = 10,
+  w: FinderWeightsConfig = WEIGHTS,
 ): ScoredCourse[] {
   const scored = courses
-    .map((c) => scoreCourse(c, answers))
+    .map((c) => scoreCourse(c, answers, w))
     .filter((c) => c.score > 0)
     .sort((a, b) => b.score - a.score)
   return scored.slice(0, limit)

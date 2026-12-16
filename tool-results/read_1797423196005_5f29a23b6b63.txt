@@ -1,0 +1,2002 @@
+     1→"use client"
+     2→
+     3→/**
+     4→ * AI Course Finder — full view component
+     5→ * ---------------------------------------
+     6→ * 3 tabs:
+     7→ *   1. Assessment — 7-step wizard that POSTs answers to /api/courses/finder
+     8→ *      and renders the Top 10 recommended courses with compatibility scores.
+     9→ *   2. Conversational Search — keyword-based natural language query against
+    10→ *      /api/courses/search.
+    11→ *   3. Compare Courses — side-by-side comparison of 2-3 selected courses,
+    12→ *      backed by /api/courses/compare.
+    13→ *
+    14→ * No external AI APIs are used — the recommendation engine is a pure
+    15→ * rule-based scoring system living in `@/lib/course-finder`.
+    16→ *
+    17→ * Design notes:
+    18→ *   - Primary colour is emerald green (via `bg-primary` / `text-primary`).
+    19→ *   - Result cards have an emerald accent border whose intensity reflects
+    20→ *     the compatibility score.
+    21→ *   - "Download Report" uses `window.print()` with a hidden print-only
+    22→ *     `<div className="print:block hidden">` plus a print stylesheet that
+    23→ *     hides every other element on the page during printing.
+    24→ *   - All hooks are called unconditionally at the top level. No `useEffect`
+    25→ *     calls `setState` directly — derived state, lazy initialisers, and
+    26→ *     refs are used instead.
+    27→ */
+    28→
+    29→import { useEffect, useMemo, useState } from "react"
+    30→import { useMutation, useQuery } from "@tanstack/react-query"
+    31→import { AnimatePresence, motion } from "framer-motion"
+    32→import { toast } from "sonner"
+    33→import {
+    34→  Card,
+    35→  CardContent,
+    36→  CardDescription,
+    37→  CardFooter,
+    38→  CardHeader,
+    39→  CardTitle,
+    40→} from "@/components/ui/card"
+    41→import { Button } from "@/components/ui/button"
+    42→import { Badge } from "@/components/ui/badge"
+    43→import { Input } from "@/components/ui/input"
+    44→import { Skeleton } from "@/components/ui/skeleton"
+    45→import { Progress } from "@/components/ui/progress"
+    46→import { Checkbox } from "@/components/ui/checkbox"
+    47→import { Separator } from "@/components/ui/separator"
+    48→import { ScrollArea } from "@/components/ui/scroll-area"
+    49→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+    50→import {
+    51→  Dialog,
+    52→  DialogContent,
+    53→  DialogDescription,
+    54→  DialogFooter,
+    55→  DialogHeader,
+    56→  DialogTitle,
+    57→} from "@/components/ui/dialog"
+    58→import {
+    59→  Select,
+    60→  SelectContent,
+    61→  SelectItem,
+    62→  SelectTrigger,
+    63→  SelectValue,
+    64→} from "@/components/ui/select"
+    65→import {
+    66→  ArrowLeft,
+    67→  ArrowRight,
+    68→  Award,
+    69→  Bookmark,
+    70→  BookmarkCheck,
+    71→  Briefcase,
+    72→  Building2,
+    73→  Check,
+    74→  ChevronRight,
+    75→  Clock,
+    76→  Compass,
+    77→  Download,
+    78→  FileText,
+    79→  Gauge,
+    80→  GitCompare,
+    81→  GraduationCap,
+    82→  Layers,
+    83→  Lightbulb,
+    84→  ListChecks,
+    85→  Loader2,
+    86→  MapPin,
+    87→  MessageSquare,
+    88→  Plus,
+    89→  RotateCcw,
+    90→  Search,
+    91→  Sparkles,
+    92→  Target,
+    93→  TrendingUp,
+    94→  Wallet,
+    95→  Wrench,
+    96→  X,
+    97→} from "lucide-react"
+    98→import { cn } from "@/lib/utils"
+    99→import type { AssessmentAnswers, ScoredCourse } from "@/lib/course-finder"
+   100→
+   101→// ---- Types ----------------------------------------------------------------
+   102→
+   103→type Course = Omit<ScoredCourse, "score" | "reasons" | "scoreBreakdown">
+   104→
+   105→type FinderResponse = {
+   106→  recommendations: ScoredCourse[]
+   107→  totalCoursesScanned: number
+   108→  answers: AssessmentAnswers
+   109→}
+   110→
+   111→type SearchResponse = {
+   112→  results: Course[]
+   113→  intent: string
+   114→  matchedFields: string[]
+   115→  totalResults: number
+   116→}
+   117→
+   118→type CompareResponse = {
+   119→  courses: Course[]
+   120→}
+   121→
+   122→// ---- Static configuration -------------------------------------------------
+   123→
+   124→const TOTAL_STEPS = 7
+   125→
+   126→const STEPS = [
+   127→  { label: "Education", title: "What's your current education level?" },
+   128→  { label: "Stream", title: "Which stream are you from?" },
+   129→  { label: "Subjects", title: "Which subjects do you enjoy the most?" },
+   130→  { label: "Skills", title: "Which skills do you currently have?" },
+   131→  { label: "Interests", title: "Which fields interest you?" },
+   132→  { label: "Budget", title: "What's your budget & preferred duration?" },
+   133→  { label: "Goals", title: "What are your career goals & preferred mode?" },
+   134→] as const
+   135→
+   136→const EDUCATION_LEVELS = [
+   137→  { value: "10th", label: "10th Grade", desc: "Completed Class 10" },
+   138→  { value: "12th", label: "12th Grade", desc: "Completed / appearing Class 12" },
+   139→  { value: "UG", label: "UG Graduate", desc: "Completed undergraduate degree" },
+   140→  { value: "PG", label: "PG Postgraduate", desc: "Completed postgraduate degree" },
+   141→  { value: "Working", label: "Working Professional", desc: "Currently employed" },
+   142→]
+   143→
+   144→const STREAMS = [
+   145→  "Science",
+   146→  "Commerce",
+   147→  "Arts/Humanities",
+   148→  "Engineering",
+   149→  "Medicine",
+   150→  "Other",
+   151→]
+   152→
+   153→const SUBJECTS = [
+   154→  "Mathematics",
+   155→  "Physics",
+   156→  "Chemistry",
+   157→  "Biology",
+   158→  "Computer Science",
+   159→  "Economics",
+   160→  "Accountancy",
+   161→  "English",
+   162→  "History",
+   163→  "Geography",
+   164→  "Political Science",
+   165→  "Psychology",
+   166→  "Sociology",
+   167→  "Art",
+   168→  "Music",
+   169→]
+   170→
+   171→const SKILLS = [
+   172→  "Python",
+   173→  "Programming",
+   174→  "Problem Solving",
+   175→  "Analytical Thinking",
+   176→  "Creativity",
+   177→  "Communication",
+   178→  "Leadership",
+   179→  "Data Analysis",
+   180→  "Design",
+   181→  "Writing",
+   182→  "Research",
+   183→  "Mathematics",
+   184→  "Logic",
+   185→  "Attention to Detail",
+   186→  "Teamwork",
+   187→]
+   188→
+   189→const EMERGING_INTERESTS = [
+   190→  "AI and Advanced Computing",
+   191→  "Cybersecurity and Cloud Technology",
+   192→  "Robotics and Engineering",
+   193→  "Healthcare and Biotechnology",
+   194→  "Green Energy and Sustainability",
+   195→  "Finance and Business Technology",
+   196→  "Creative Technology and Digital Media",
+   197→]
+   198→
+   199→const CLASSIC_INTERESTS = [
+   200→  "Engineering",
+   201→  "Computer Science",
+   202→  "Business",
+   203→  "Medicine",
+   204→  "Law",
+   205→  "Sciences",
+   206→  "Arts & Humanities",
+   207→  "Education",
+   208→]
+   209→
+   210→const BUDGETS = [
+   211→  { value: "under-5L", label: "Under ₹5 Lakhs" },
+   212→  { value: "5-10L", label: "₹5 - 10 Lakhs" },
+   213→  { value: "10-20L", label: "₹10 - 20 Lakhs" },
+   214→  { value: "20L+", label: "Above ₹20 Lakhs" },
+   215→  { value: "any", label: "No preference" },
+   216→]
+   217→
+   218→const DURATIONS = [
+   219→  { value: "1-2", label: "1 - 2 Years" },
+   220→  { value: "3-4", label: "3 - 4 Years" },
+   221→  { value: "2", label: "Up to 2 Years" },
+   222→  { value: "any", label: "No preference" },
+   223→]
+   224→
+   225→const CAREER_SUGGESTIONS = [
+   226→  "Software Engineer",
+   227→  "Data Scientist",
+   228→  "AI Engineer",
+   229→  "Doctor",
+   230→  "Lawyer",
+   231→  "Entrepreneur",
+   232→  "Designer",
+   233→  "Researcher",
+   234→  "Banker",
+   235→  "Teacher",
+   236→  "Consultant",
+   237→  "Analyst",
+   238→]
+   239→
+   240→const MODES = ["Full-time", "Online", "Part-time", "any"]
+   241→
+   242→const SUGGESTED_QUERIES = [
+   243→  "affordable AI courses",
+   244→  "online cybersecurity programs",
+   245→  "short diploma in robotics",
+   246→  "best courses for software engineer",
+   247→]
+   248→
+   249→const LEVEL_LABELS: Record<string, string> = {
+   250→  UG: "Undergraduate",
+   251→  PG: "Postgraduate",
+   252→  DIPLOMA: "Diploma",
+   253→  DOCTORAL: "Doctoral",
+   254→  PROFESSIONAL: "Professional",
+   255→}
+   256→
+   257→const INTENT_LABELS: Record<string, string> = {
+   258→  search: "Search",
+   259→  recommend: "Recommend",
+   260→  compare: "Compare",
+   261→  budget: "Budget-friendly",
+   262→  online: "Online programs",
+   263→  short: "Short duration",
+   264→}
+   265→
+   266→const COMPARE_STORAGE_KEY = "educompass-course-finder-compare"
+   267→
+   268→// ---- Helpers --------------------------------------------------------------
+   269→
+   270→/** Toggle a string in/out of an array (immutable). */
+   271→function toggleInArray(arr: string[], item: string): string[] {
+   272→  return arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item]
+   273→}
+   274→
+   275→/** Map a 0-100 compatibility score to an emerald border colour. */
+   276→function scoreBorderClass(score: number): string {
+   277→  if (score >= 80) return "border-emerald-500/70"
+   278→  if (score >= 65) return "border-emerald-400/60"
+   279→  if (score >= 50) return "border-emerald-400/40"
+   280→  if (score >= 35) return "border-emerald-300/50"
+   281→  return "border-border"
+   282→}
+   283→
+   284→function scoreTextClass(score: number): string {
+   285→  if (score >= 65) return "text-primary"
+   286→  if (score >= 50) return "text-primary/80"
+   287→  return "text-muted-foreground"
+   288→}
+   289→
+   290→/** Read the saved compare list from sessionStorage (client only). */
+   291→function readCompareFromStorage(): Course[] {
+   292→  if (typeof window === "undefined") return []
+   293→  try {
+   294→    const raw = window.sessionStorage.getItem(COMPARE_STORAGE_KEY)
+   295→    if (!raw) return []
+   296→    const parsed = JSON.parse(raw)
+   297→    if (!Array.isArray(parsed)) return []
+   298→    return parsed
+   299→      .filter((c): c is Course =>
+   300→        !!c &&
+   301→        typeof c === "object" &&
+   302→        typeof (c as Course).id === "string" &&
+   303→        typeof (c as Course).title === "string"
+   304→      )
+   305→      .map((c) => ({
+   306→        id: c.id,
+   307→        title: c.title,
+   308→        level: c.level,
+   309→        field: c.field ?? null,
+   310→        description: c.description ?? "",
+   311→        duration: c.duration ?? null,
+   312→        mode: c.mode ?? null,
+   313→        eligibility: c.eligibility ?? null,
+   314→        avgFees: c.avgFees ?? null,
+   315→        careerProspects: Array.isArray(c.careerProspects) ? c.careerProspects : [],
+   316→        skills: Array.isArray(c.skills) ? c.skills : [],
+   317→        syllabus: Array.isArray(c.syllabus) ? c.syllabus : [],
+   318→        certifications: Array.isArray(c.certifications) ? c.certifications : [],
+   319→        country: c.country ?? null,
+   320→      }))
+   321→  } catch {
+   322→    return []
+   323→  }
+   324→}
+   325→
+   326→// ---- Sub-components -------------------------------------------------------
+   327→
+   328→function ScoreCircle({ score, size = 72 }: { score: number; size?: number }) {
+   329→  const stroke = 6
+   330→  const radius = (size - stroke) / 2
+   331→  const circumference = 2 * Math.PI * radius
+   332→  const clamped = Math.max(0, Math.min(100, score))
+   333→  const offset = circumference - (clamped / 100) * circumference
+   334→  return (
+   335→    <div
+   336→      className="relative inline-flex shrink-0 items-center justify-center"
+   337→      style={{ width: size, height: size }}
+   338→      aria-label={`Compatibility score ${score} out of 100`}
+   339→    >
+   340→      <svg width={size} height={size} className="-rotate-90">
+   341→        <circle
+   342→          cx={size / 2}
+   343→          cy={size / 2}
+   344→          r={radius}
+   345→          fill="none"
+   346→          strokeWidth={stroke}
+   347→          className="stroke-muted/40"
+   348→        />
+   349→        <circle
+   350→          cx={size / 2}
+   351→          cy={size / 2}
+   352→          r={radius}
+   353→          fill="none"
+   354→          strokeWidth={stroke}
+   355→          strokeDasharray={circumference}
+   356→          strokeDashoffset={offset}
+   357→          strokeLinecap="round"
+   358→          className="stroke-primary transition-all duration-700 ease-out"
+   359→        />
+   360→      </svg>
+   361→      <div
+   362→        className={cn(
+   363→          "absolute inset-0 flex flex-col items-center justify-center text-center",
+   364→          scoreTextClass(score)
+   365→        )}
+   366→      >
+   367→        <span className="text-lg font-bold leading-none tabular-nums">{score}</span>
+   368→        <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider opacity-70">
+   369→          match
+   370→        </span>
+   371→      </div>
+   372→    </div>
+   373→  )
+   374→}
+   375→
+   376→function ScoreBreakdownBars({
+   377→  breakdown,
+   378→}: {
+   379→  breakdown: ScoredCourse["scoreBreakdown"]
+   380→}) {
+   381→  return (
+   382→    <div className="space-y-2">
+   383→      {breakdown.map((b) => {
+   384→        const pct = b.max > 0 ? Math.round((b.score / b.max) * 100) : 0
+   385→        return (
+   386→          <div key={b.dimension}>
+   387→            <div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground">
+   388→              <span className="truncate pr-2">{b.dimension}</span>
+   389→              <span className="shrink-0 tabular-nums">
+   390→                {b.score}/{b.max}
+   391→              </span>
+   392→            </div>
+   393→            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+   394→              <div
+   395→                className={cn(
+   396→                  "h-full rounded-full transition-all duration-700 ease-out",
+   397→                  pct >= 70 ? "bg-primary" : pct >= 40 ? "bg-primary/70" : "bg-muted-foreground/40"
+   398→                )}
+   399→                style={{ width: `${pct}%` }}
+   400→              />
+   401→            </div>
+   402→          </div>
+   403→        )
+   404→      })}
+   405→    </div>
+   406→  )
+   407→}
+   408→
+   409→function Chip({
+   410→  active,
+   411→  onClick,
+   412→  children,
+   413→  className,
+   414→}: {
+   415→  active?: boolean
+   416→  onClick?: () => void
+   417→  children: React.ReactNode
+   418→  className?: string
+   419→}) {
+   420→  return (
+   421→    <button
+   422→      type="button"
+   423→      onClick={onClick}
+   424→      aria-pressed={active}
+   425→      className={cn(
+   426→        "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+   427→        active
+   428→          ? "border-primary bg-primary text-primary-foreground shadow-sm"
+   429→          : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-accent",
+   430→        className
+   431→      )}
+   432→    >
+   433→      {children}
+   434→    </button>
+   435→  )
+   436→}
+   437→
+   438→function OptionCard({
+   439→  active,
+   440→  onClick,
+   441→  label,
+   442→  description,
+   443→}: {
+   444→  active: boolean
+   445→  onClick: () => void
+   446→  label: string
+   447→  description?: string
+   448→}) {
+   449→  return (
+   450→    <button
+   451→      type="button"
+   452→      onClick={onClick}
+   453→      aria-pressed={active}
+   454→      className={cn(
+   455→        "group relative flex w-full flex-col items-start gap-1 rounded-xl border p-4 text-left transition-all",
+   456→        active
+   457→          ? "border-primary bg-primary/5 shadow-sm"
+   458→          : "border-border bg-card hover:border-primary/40 hover:bg-accent/50"
+   459→      )}
+   460→    >
+   461→      <div className="flex w-full items-center justify-between gap-2">
+   462→        <span className="text-sm font-semibold">{label}</span>
+   463→        <span
+   464→          className={cn(
+   465→            "flex h-4 w-4 items-center justify-center rounded-full border transition-colors",
+   466→            active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/30"
+   467→          )}
+   468→        >
+   469→          {active && <Check className="h-3 w-3" />}
+   470→        </span>
+   471→      </div>
+   472→      {description && (
+   473→        <span className="text-xs text-muted-foreground">{description}</span>
+   474→      )}
+   475→    </button>
+   476→  )
+   477→}
+   478→
+   479→function CourseResultCard({
+   480→  course,
+   481→  saved,
+   482→  onToggleSave,
+   483→  inCompare,
+   484→  onToggleCompare,
+   485→  onView,
+   486→}: {
+   487→  course: ScoredCourse
+   488→  saved: boolean
+   489→  onToggleSave: () => void
+   490→  inCompare: boolean
+   491→  onToggleCompare: () => void
+   492→  onView: () => void
+   493→}) {
+   494→  return (
+   495→    <Card
+   496→      className={cn(
+   497→        "relative flex h-full flex-col rounded-2xl transition-all",
+   498→        scoreBorderClass(course.score)
+   499→      )}
+   500→    >
+   501→      <CardHeader className="pb-3">
+   502→        <div className="flex items-start justify-between gap-3">
+   503→          <div className="min-w-0 flex-1">
+   504→            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+   505→              <Badge variant="secondary">
+   506→                {LEVEL_LABELS[course.level] || course.level}
+   507→              </Badge>
+   508→              {course.field && <Badge variant="outline">{course.field}</Badge>}
+   509→              {course.country && (
+   510→                <Badge variant="outline" className="gap-1">
+   511→                  <MapPin className="h-3 w-3" />
+   512→                  {course.country.name}
+   513→                </Badge>
+   514→              )}
+   515→            </div>
+   516→            <CardTitle className="line-clamp-2 text-base leading-snug">
+   517→              {course.title}
+   518→            </CardTitle>
+   519→          </div>
+   520→          <ScoreCircle score={course.score} size={70} />
+   521→        </div>
+   522→      </CardHeader>
+   523→
+   524→      <CardContent className="flex flex-1 flex-col gap-3.5">
+   525→        {/* Why this matches */}
+   526→        {course.reasons.length > 0 && (
+   527→          <div className="space-y-1.5 rounded-lg bg-primary/5 p-3">
+   528→            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+   529→              <Sparkles className="h-3 w-3" /> Why this matches
+   530→            </div>
+   531→            <ul className="space-y-1">
+   532→              {course.reasons.slice(0, 4).map((r, i) => (
+   533→                <li
+   534→                  key={i}
+   535→                  className="flex items-start gap-1.5 text-xs text-foreground/80"
+   536→                >
+   537→                  <Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
+   538→                  <span>{r}</span>
+   539→                </li>
+   540→              ))}
+   541→            </ul>
+   542→          </div>
+   543→        )}
+   544→
+   545→        {/* Quick facts */}
+   546→        <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+   547→          {course.duration && (
+   548→            <span className="inline-flex items-center gap-1">
+   549→              <Clock className="h-3.5 w-3.5" />
+   550→              {course.duration}
+   551→            </span>
+   552→          )}
+   553→          {course.mode && (
+   554→            <span className="inline-flex items-center gap-1">
+   555→              <GraduationCap className="h-3.5 w-3.5" />
+   556→              {course.mode}
+   557→            </span>
+   558→          )}
+   559→          {course.avgFees && (
+   560→            <span className="inline-flex items-center gap-1">
+   561→              <Wallet className="h-3.5 w-3.5" />
+   562→              {course.avgFees}
+   563→            </span>
+   564→          )}
+   565→        </div>
+   566→
+   567→        {/* Skills */}
+   568→        {course.skills.length > 0 && (
+   569→          <div>
+   570→            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+   571→              <Wrench className="h-3 w-3" /> Skills you&apos;ll gain
+   572→            </div>
+   573→            <div className="flex flex-wrap gap-1.5">
+   574→              {course.skills.slice(0, 5).map((s, i) => (
+   575→                <span
+   576→                  key={i}
+   577→                  className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+   578→                >
+   579→                  {s}
+   580→                </span>
+   581→              ))}
+   582→              {course.skills.length > 5 && (
+   583→                <span className="text-[10px] text-muted-foreground">
+   584→                  +{course.skills.length - 5} more
+   585→                </span>
+   586→              )}
+   587→            </div>
+   588→          </div>
+   589→        )}
+   590→
+   591→        {/* Career prospects */}
+   592→        {course.careerProspects.length > 0 && (
+   593→          <div>
+   594→            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+   595→              <Briefcase className="h-3 w-3" /> Career prospects
+   596→            </div>
+   597→            <div className="flex flex-wrap gap-1.5">
+   598→              {course.careerProspects.slice(0, 4).map((p, i) => (
+   599→                <span
+   600→                  key={i}
+   601→                  className="rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80"
+   602→                >
+   603→                  {p}
+   604→                </span>
+   605→              ))}
+   606→              {course.careerProspects.length > 4 && (
+   607→                <span className="text-[10px] text-muted-foreground">
+   608→                  +{course.careerProspects.length - 4} more
+   609→                </span>
+   610→              )}
+   611→            </div>
+   612→          </div>
+   613→        )}
+   614→
+   615→        {/* Score breakdown (collapsible) */}
+   616→        <details className="group">
+   617→          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-primary hover:underline">
+   618→            <Gauge className="h-3.5 w-3.5" />
+   619→            Score breakdown
+   620→            <ChevronRight className="h-3 w-3 transition-transform group-open:rotate-90" />
+   621→          </summary>
+   622→          <div className="mt-2.5">
+   623→            <ScoreBreakdownBars breakdown={course.scoreBreakdown} />
+   624→          </div>
+   625→        </details>
+   626→
+   627→        {/* Actions */}
+   628→        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+   629→          <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground">
+   630→            <Checkbox checked={inCompare} onCheckedChange={onToggleCompare} />
+   631→            Add to Compare
+   632→          </label>
+   633→          <div className="flex items-center gap-1.5">
+   634→            <Button
+   635→              size="sm"
+   636→              variant="ghost"
+   637→              onClick={onToggleSave}
+   638→              aria-label={saved ? "Unsave course" : "Save course"}
+   639→              aria-pressed={saved}
+   640→            >
+   641→              {saved ? (
+   642→                <BookmarkCheck className="h-4 w-4 text-primary" />
+   643→              ) : (
+   644→                <Bookmark className="h-4 w-4" />
+   645→              )}
+   646→            </Button>
+   647→            <Button size="sm" variant="outline" onClick={onView}>
+   648→              <FileText className="mr-1 h-3.5 w-3.5" /> View Details
+   649→            </Button>
+   650→          </div>
+   651→        </div>
+   652→      </CardContent>
+   653→    </Card>
+   654→  )
+   655→}
+   656→
+   657→function CourseDetailDialog({
+   658→  course,
+   659→  open,
+   660→  onOpenChange,
+   661→  saved,
+   662→  onToggleSave,
+   663→  inCompare,
+   664→  onToggleCompare,
+   665→}: {
+   666→  course: ScoredCourse | null
+   667→  open: boolean
+   668→  onOpenChange: (o: boolean) => void
+   669→  saved: boolean
+   670→  onToggleSave: () => void
+   671→  inCompare: boolean
+   672→  onToggleCompare: () => void
+   673→}) {
+   674→  return (
+   675→    <Dialog open={open} onOpenChange={onOpenChange}>
+   676→      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+   677→        {course && (
+   678→          <>
+   679→            <DialogHeader>
+   680→              <div className="flex flex-wrap items-center gap-2">
+   681→                <Badge variant="secondary">
+   682→                  {LEVEL_LABELS[course.level] || course.level}
+   683→                </Badge>
+   684→                {course.field && <Badge variant="outline">{course.field}</Badge>}
+   685→                {course.country && (
+   686→                  <Badge variant="outline" className="gap-1">
+   687→                    <MapPin className="h-3 w-3" />
+   688→                    {course.country.name}
+   689→                  </Badge>
+   690→                )}
+   691→                <Badge variant="outline" className="ml-auto gap-1 text-primary">
+   692→                  <Gauge className="h-3 w-3" />
+   693→                  {course.score} / 100
+   694→                </Badge>
+   695→              </div>
+   696→              <DialogTitle className="pr-8 text-2xl">{course.title}</DialogTitle>
+   697→              <DialogDescription className="sr-only">
+   698→                Course details
+   699→              </DialogDescription>
+   700→            </DialogHeader>
+   701→
+   702→            <div className="space-y-5">
+   703→              {/* Quick facts */}
+   704→              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+   705→                {course.duration && (
+   706→                  <div className="rounded-xl border bg-muted/30 p-3">
+   707→                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   708→                      <Clock className="h-3.5 w-3.5" /> Duration
+   709→                    </div>
+   710→                    <p className="mt-1 text-sm font-semibold">{course.duration}</p>
+   711→                  </div>
+   712→                )}
+   713→                {course.mode && (
+   714→                  <div className="rounded-xl border bg-muted/30 p-3">
+   715→                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   716→                      <GraduationCap className="h-3.5 w-3.5" /> Mode
+   717→                    </div>
+   718→                    <p className="mt-1 text-sm font-semibold">{course.mode}</p>
+   719→                  </div>
+   720→                )}
+   721→                {course.avgFees && (
+   722→                  <div className="rounded-xl border bg-muted/30 p-3">
+   723→                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   724→                      <Wallet className="h-3.5 w-3.5" /> Avg Fees
+   725→                    </div>
+   726→                    <p className="mt-1 text-sm font-semibold">{course.avgFees}</p>
+   727→                  </div>
+   728→                )}
+   729→                {course.country && (
+   730→                  <div className="rounded-xl border bg-muted/30 p-3">
+   731→                    <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+   732→                      <MapPin className="h-3.5 w-3.5" /> Country
+   733→                    </div>
+   734→                    <p className="mt-1 text-sm font-semibold">{course.country.name}</p>
+   735→                  </div>
+   736→                )}
+   737→              </div>
+   738→
+   739→              {/* Overview */}
+   740→              <section>
+   741→                <h3 className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   742→                  Overview
+   743→                </h3>
+   744→                <p className="text-sm leading-relaxed text-foreground/90">
+   745→                  {course.description}
+   746→                </p>
+   747→              </section>
+   748→
+   749→              {/* Eligibility */}
+   750→              {course.eligibility && (
+   751→                <section>
+   752→                  <h3 className="mb-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   753→                    Eligibility
+   754→                  </h3>
+   755→                  <p className="text-sm leading-relaxed text-foreground/90">
+   756→                    {course.eligibility}
+   757→                  </p>
+   758→                </section>
+   759→              )}
+   760→
+   761→              {/* Why this matches */}
+   762→              {course.reasons.length > 0 && (
+   763→                <section>
+   764→                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-primary">
+   765→                    <Sparkles className="h-3.5 w-3.5" /> Why this matches
+   766→                  </h3>
+   767→                  <ul className="space-y-1.5">
+   768→                    {course.reasons.map((r, i) => (
+   769→                      <li
+   770→                        key={i}
+   771→                        className="flex items-start gap-2 text-sm text-foreground/90"
+   772→                      >
+   773→                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+   774→                        <span>{r}</span>
+   775→                      </li>
+   776→                    ))}
+   777→                  </ul>
+   778→                </section>
+   779→              )}
+   780→
+   781→              {/* Score breakdown */}
+   782→              <section>
+   783→                <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   784→                  <Gauge className="h-3.5 w-3.5" /> Score Breakdown
+   785→                </h3>
+   786→                <ScoreBreakdownBars breakdown={course.scoreBreakdown} />
+   787→              </section>
+   788→
+   789→              {/* Career prospects */}
+   790→              {course.careerProspects.length > 0 && (
+   791→                <section>
+   792→                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   793→                    <Briefcase className="h-3.5 w-3.5" /> Career Prospects
+   794→                  </h3>
+   795→                  <div className="flex flex-wrap gap-2">
+   796→                    {course.careerProspects.map((p, i) => (
+   797→                      <Badge
+   798→                        key={i}
+   799→                        variant="secondary"
+   800→                        className="bg-primary/10 text-primary"
+   801→                      >
+   802→                        {p}
+   803→                      </Badge>
+   804→                    ))}
+   805→                  </div>
+   806→                </section>
+   807→              )}
+   808→
+   809→              {/* Skills */}
+   810→              {course.skills.length > 0 && (
+   811→                <section>
+   812→                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   813→                    <Wrench className="h-3.5 w-3.5" /> Skills You&apos;ll Gain
+   814→                  </h3>
+   815→                  <div className="flex flex-wrap gap-2">
+   816→                    {course.skills.map((s, i) => (
+   817→                      <Badge
+   818→                        key={i}
+   819→                        variant="outline"
+   820→                        className="bg-primary/5 text-primary"
+   821→                      >
+   822→                        {s}
+   823→                      </Badge>
+   824→                    ))}
+   825→                  </div>
+   826→                </section>
+   827→              )}
+   828→
+   829→              {/* Syllabus */}
+   830→              {course.syllabus.length > 0 && (
+   831→                <section>
+   832→                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   833→                    <ListChecks className="h-3.5 w-3.5" /> Syllabus &amp; Curriculum
+   834→                  </h3>
+   835→                  <div className="grid gap-2 sm:grid-cols-2">
+   836→                    {course.syllabus.map((s, i) => (
+   837→                      <div
+   838→                        key={i}
+   839→                        className="flex items-start gap-2 rounded-lg border bg-muted/30 p-2.5"
+   840→                      >
+   841→                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+   842→                          {i + 1}
+   843→                        </span>
+   844→                        <span className="text-sm text-foreground/90">{s}</span>
+   845→                      </div>
+   846→                    ))}
+   847→                  </div>
+   848→                </section>
+   849→              )}
+   850→
+   851→              {/* Certifications */}
+   852→              {course.certifications.length > 0 && (
+   853→                <section>
+   854→                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+   855→                    <Award className="h-3.5 w-3.5" /> Certifications
+   856→                  </h3>
+   857→                  <div className="flex flex-wrap gap-2">
+   858→                    {course.certifications.map((c, i) => (
+   859→                      <Badge
+   860→                        key={i}
+   861→                        variant="outline"
+   862→                        className="bg-amber-500/10 text-amber-700 dark:text-amber-300"
+   863→                      >
+   864→                        <Award className="mr-1 h-3 w-3" />
+   865→                        {c}
+   866→                      </Badge>
+   867→                    ))}
+   868→                  </div>
+   869→                </section>
+   870→              )}
+   871→            </div>
+   872→
+   873→            <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+   874→              <Button variant="outline" onClick={onToggleCompare}>
+   875→                <GitCompare className="mr-1 h-4 w-4" />
+   876→                {inCompare ? "Remove from Compare" : "Add to Compare"}
+   877→              </Button>
+   878→              <Button
+   879→                variant={saved ? "secondary" : "default"}
+   880→                onClick={onToggleSave}
+   881→              >
+   882→                {saved ? (
+   883→                  <BookmarkCheck className="mr-1 h-4 w-4" />
+   884→                ) : (
+   885→                  <Bookmark className="mr-1 h-4 w-4" />
+   886→                )}
+   887→                {saved ? "Saved" : "Save course"}
+   888→              </Button>
+   889→            </DialogFooter>
+   890→          </>
+   891→        )}
+   892→      </DialogContent>
+   893→    </Dialog>
+   894→  )
+   895→}
+   896→
+   897→function RecommendationSkeleton() {
+   898→  return (
+   899→    <Card className="rounded-2xl">
+   900→      <CardHeader>
+   901→        <div className="flex justify-between">
+   902→          <div className="space-y-2">
+   903→            <Skeleton className="h-5 w-16" />
+   904→            <Skeleton className="h-5 w-40" />
+   905→          </div>
+   906→          <Skeleton className="h-16 w-16 rounded-full" />
+   907→        </div>
+   908→      </CardHeader>
+   909→      <CardContent className="space-y-3">
+   910→        <Skeleton className="h-16 w-full rounded-lg" />
+   911→        <Skeleton className="h-4 w-3/4" />
+   912→        <Skeleton className="h-4 w-1/2" />
+   913→      </CardContent>
+   914→    </Card>
+   915→  )
+   916→}
+   917→
+   918→function PrintReport({
+   919→  data,
+   920→  generatedAt,
+   921→}: {
+   922→  data: FinderResponse
+   923→  generatedAt: string
+   924→}) {
+   925→  const a = data.answers
+   926→  return (
+   927→    <div className="print-report hidden bg-white p-8 text-black print:block">
+   928→      <header className="mb-6 border-b border-black/20 pb-4">
+   929→        <h1 className="text-2xl font-bold">EduCompass — AI Course Finder Report</h1>
+   930→        <p className="mt-1 text-sm">
+   931→          Generated: <strong>{generatedAt}</strong>
+   932→        </p>
+   933→        <p className="mt-1 text-sm">
+   934→          Total courses scanned: <strong>{data.totalCoursesScanned}</strong>
+   935→        </p>
+   936→      </header>
+   937→
+   938→      <section className="mb-6">
+   939→        <h2 className="mb-2 text-lg font-semibold">Assessment Summary</h2>
+   940→        <table className="w-full text-sm">
+   941→          <tbody>
+   942→            <tr>
+   943→              <td className="w-1/3 py-1 font-semibold">Current Education</td>
+   944→              <td className="py-1">{a.currentEducation || "—"}</td>
+   945→            </tr>
+   946→            <tr>
+   947→              <td className="py-1 font-semibold">Stream</td>
+   948→              <td className="py-1">{a.stream || "—"}</td>
+   949→            </tr>
+   950→            <tr>
+   951→              <td className="py-1 font-semibold">Favorite Subjects</td>
+   952→              <td className="py-1">{a.favoriteSubjects.join(", ") || "—"}</td>
+   953→            </tr>
+   954→            <tr>
+   955→              <td className="py-1 font-semibold">Skills</td>
+   956→              <td className="py-1">{a.skills.join(", ") || "—"}</td>
+   957→            </tr>
+   958→            <tr>
+   959→              <td className="py-1 font-semibold">Interests</td>
+   960→              <td className="py-1">{a.interests.join(", ") || "—"}</td>
+   961→            </tr>
+   962→            <tr>
+   963→              <td className="py-1 font-semibold">Budget</td>
+   964→              <td className="py-1">
+   965→                {BUDGETS.find((b) => b.value === a.budget)?.label || a.budget || "—"}
+   966→              </td>
+   967→            </tr>
+   968→            <tr>
+   969→              <td className="py-1 font-semibold">Preferred Duration</td>
+   970→              <td className="py-1">
+   971→                {DURATIONS.find((d) => d.value === a.preferredDuration)?.label ||
+   972→                  a.preferredDuration ||
+   973→                  "—"}
+   974→              </td>
+   975→            </tr>
+   976→            <tr>
+   977→              <td className="py-1 font-semibold">Career Goals</td>
+   978→              <td className="py-1">{a.careerGoals.join(", ") || "—"}</td>
+   979→            </tr>
+   980→            <tr>
+   981→              <td className="py-1 font-semibold">Preferred Mode</td>
+   982→              <td className="py-1">{a.mode === "any" ? "No preference" : a.mode || "—"}</td>
+   983→            </tr>
+   984→          </tbody>
+   985→        </table>
+   986→      </section>
+   987→
+   988→      <section>
+   989→        <h2 className="mb-3 text-lg font-semibold">
+   990→          Top {data.recommendations.length} Recommendations
+   991→        </h2>
+   992→        <ol className="list-decimal space-y-4 pl-5">
+   993→          {data.recommendations.map((c) => (
+   994→            <li key={c.id} className="text-sm">
+   995→              <p className="font-semibold">
+   996→                {c.title}{" "}
+   997→                <span className="font-normal text-gray-700">
+   998→                  — Compatibility Score: {c.score}/100
+   999→                </span>
+  1000→              </p>
+  1001→              <p className="mt-0.5 text-xs text-gray-700">
+  1002→                Level: {LEVEL_LABELS[c.level] || c.level} | Field: {c.field || "—"} |
+  1003→                Duration: {c.duration || "—"} | Fees: {c.avgFees || "—"} | Mode:{" "}
+  1004→                {c.mode || "—"}
+  1005→                {c.country ? ` | Country: ${c.country.name}` : ""}
+  1006→              </p>
+  1007→              {c.reasons.length > 0 && (
+  1008→                <ul className="mt-1 list-disc pl-5 text-xs text-gray-700">
+  1009→                  {c.reasons.map((r, i) => (
+  1010→                    <li key={i}>{r}</li>
+  1011→                  ))}
+  1012→                </ul>
+  1013→              )}
+  1014→              {c.skills.length > 0 && (
+  1015→                <p className="mt-1 text-xs text-gray-700">
+  1016→                  <strong>Skills:</strong> {c.skills.join(", ")}
+  1017→                </p>
+  1018→              )}
+  1019→              {c.careerProspects.length > 0 && (
+  1020→                <p className="mt-0.5 text-xs text-gray-700">
+  1021→                  <strong>Career prospects:</strong> {c.careerProspects.join(", ")}
+  1022→                </p>
+  1023→              )}
+  1024→            </li>
+  1025→          ))}
+  1026→        </ol>
+  1027→      </section>
+  1028→
+  1029→      <footer className="mt-8 border-t border-black/20 pt-3 text-[10px] text-gray-600">
+  1030→        This report was generated by EduCompass&apos;s rule-based recommendation
+  1031→        engine. Compatibility scores are computed across 7 weighted dimensions
+  1032→        and do not constitute a guarantee of admission or career outcomes.
+  1033→      </footer>
+  1034→    </div>
+  1035→  )
+  1036→}
+  1037→
+  1038→// ---- Main component -------------------------------------------------------
+  1039→
+  1040→export function CourseFinderView() {
+  1041→  // --- Wizard state ---
+  1042→  const [step, setStep] = useState(0)
+  1043→  const [direction, setDirection] = useState<1 | -1>(1)
+  1044→  const [answers, setAnswers] = useState<AssessmentAnswers>({
+  1045→    currentEducation: "",
+  1046→    stream: "",
+  1047→    favoriteSubjects: [],
+  1048→    skills: [],
+  1049→    interests: [],
+  1050→    budget: "",
+  1051→    preferredDuration: "",
+  1052→    careerGoals: [],
+  1053→    mode: "",
+  1054→  })
+  1055→  const [customGoalInput, setCustomGoalInput] = useState("")
+  1056→
+  1057→  // --- Results / dialog / saved state ---
+  1058→  const [viewingCourse, setViewingCourse] = useState<ScoredCourse | null>(null)
+  1059→  const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
+  1060→
+  1061→  // --- Conversational search state ---
+  1062→  const [searchInput, setSearchInput] = useState("")
+  1063→  const [activeQuery, setActiveQuery] = useState("")
+  1064→
+  1065→  // --- Compare list (persisted to sessionStorage) ---
+  1066→  const [compareCourses, setCompareCourses] = useState<Course[]>(() =>
+  1067→    readCompareFromStorage()
+  1068→  )
+  1069→
+  1070→  // Persist the compare list to sessionStorage (write-only — never calls setState).
+  1071→  useEffect(() => {
+  1072→    if (typeof window === "undefined") return
+  1073→    try {
+  1074→      window.sessionStorage.setItem(
+  1075→        COMPARE_STORAGE_KEY,
+  1076→        JSON.stringify(compareCourses)
+  1077→      )
+  1078→    } catch {
+  1079→      // Ignore quota / serialization errors silently.
+  1080→    }
+  1081→  }, [compareCourses])
+  1082→
+  1083→  // --- Finder mutation ---
+  1084→  const finderMutation = useMutation({
+  1085→    mutationFn: async (a: AssessmentAnswers) => {
+  1086→      const r = await fetch("/api/courses/finder", {
+  1087→        method: "POST",
+  1088→        headers: { "Content-Type": "application/json" },
+  1089→        body: JSON.stringify(a),
+  1090→      })
+  1091→      if (!r.ok) {
+  1092→        const err = await r.json().catch(() => null)
+  1093→        throw new Error(err?.error || "Failed to generate recommendations")
+  1094→      }
+  1095→      return r.json() as Promise<FinderResponse>
+  1096→    },
+  1097→    onError: (err) => {
+  1098→      toast.error(
+  1099→        err instanceof Error ? err.message : "Failed to generate recommendations"
+  1100→      )
+  1101→    },
+  1102→  })
+  1103→
+  1104→  // --- Conversational search query (fires only when the user submits) ---
+  1105→  const { data: searchData, isLoading: searchLoading } = useQuery<SearchResponse>({
+  1106→    queryKey: ["course-search", activeQuery],
+  1107→    queryFn: async () => {
+  1108→      const r = await fetch(
+  1109→        `/api/courses/search?q=${encodeURIComponent(activeQuery)}`
+  1110→      )
+  1111→      if (!r.ok) throw new Error("Search failed")
+  1112→      return r.json()
+  1113→    },
+  1114→    enabled: activeQuery.trim().length > 0,
+  1115→  })
+  1116→
+  1117→  // --- Compare query (fires when 2+ courses are selected) ---
+  1118→  const compareIds = useMemo(() => compareCourses.map((c) => c.id), [compareCourses])
+  1119→  const { data: compareData, isLoading: compareLoading } = useQuery<CompareResponse>({
+  1120→    queryKey: ["course-compare", compareIds],
+  1121→    queryFn: async () => {
+  1122→      const r = await fetch(
+  1123→        `/api/courses/compare?ids=${compareIds.join(",")}`
+  1124→      )
+  1125→      if (!r.ok) throw new Error("Failed to load comparison")
+  1126→      return r.json()
+  1127→    },
+  1128→    enabled: compareIds.length >= 2,
+  1129→  })
+  1130→
+  1131→  // Prefer freshly fetched compare data; fall back to the local cache.
+  1132→  const compareDisplayCourses: Course[] = compareData?.courses ?? compareCourses
+  1133→
+  1134→  // --- Step validation (derived state, no useEffect) ---
+  1135→  const stepValid = useMemo(() => {
+  1136→    switch (step) {
+  1137→      case 0:
+  1138→        return !!answers.currentEducation
+  1139→      case 1:
+  1140→        return !!answers.stream
+  1141→      case 2:
+  1142→        return answers.favoriteSubjects.length > 0
+  1143→      case 3:
+  1144→        return answers.skills.length > 0
+  1145→      case 4:
+  1146→        return answers.interests.length > 0
+  1147→      case 5:
+  1148→        return !!answers.budget && !!answers.preferredDuration
+  1149→      case 6:
+  1150→        return answers.careerGoals.length > 0 && !!answers.mode
+  1151→      default:
+  1152→        return false
+  1153→    }
+  1154→  }, [step, answers])
+  1155→
+  1156→  // --- Navigation ---
+  1157→  const goToStep = (next: number) => {
+  1158→    const clamped = Math.max(0, Math.min(TOTAL_STEPS - 1, next))
+  1159→    setDirection(clamped > step ? 1 : -1)
+  1160→    setStep(clamped)
+  1161→  }
+  1162→
+  1163→  const handleNext = () => {
+  1164→    if (!stepValid) {
+  1165→      toast.error("Please complete this step before continuing")
+  1166→      return
+  1167→    }
+  1168→    if (step < TOTAL_STEPS - 1) {
+  1169→      goToStep(step + 1)
+  1170→      return
+  1171→    }
+  1172→    // Last step — submit assessment
+  1173→    finderMutation.mutate(answers)
+  1174→  }
+  1175→
+  1176→  const handleBack = () => goToStep(step - 1)
+  1177→
+  1178→  const handleEditAnswers = () => {
+  1179→    finderMutation.reset()
+  1180→    setDirection(-1)
+  1181→    setStep(0)
+  1182→  }
+  1183→
+  1184→  const handleStartOver = () => {
+  1185→    finderMutation.reset()
+  1186→    setAnswers({
+  1187→      currentEducation: "",
+  1188→      stream: "",
+  1189→      favoriteSubjects: [],
+  1190→      skills: [],
+  1191→      interests: [],
+  1192→      budget: "",
+  1193→      preferredDuration: "",
+  1194→      careerGoals: [],
+  1195→      mode: "",
+  1196→    })
+  1197→    setCustomGoalInput("")
+  1198→    setDirection(-1)
+  1199→    setStep(0)
+  1200→  }
+  1201→
+  1202→  // --- Save / compare handlers (no setState inside updaters) ---
+  1203→  const toggleSave = (course: ScoredCourse) => {
+  1204→    const willSave = !savedIds.has(course.id)
+  1205→    setSavedIds((prev) => {
+  1206→      const next = new Set(prev)
+  1207→      if (willSave) next.add(course.id)
+  1208→      else next.delete(course.id)
+  1209→      return next
+  1210→    })
+  1211→    toast.success(willSave ? "Course saved" : "Removed from saved")
+  1212→  }
+  1213→
+  1214→  const toggleCompare = (course: ScoredCourse | Course) => {
+  1215→    const exists = compareCourses.some((c) => c.id === course.id)
+  1216→    if (exists) {
+  1217→      setCompareCourses((prev) => prev.filter((c) => c.id !== course.id))
+  1218→      toast.success("Removed from comparison")
+  1219→      return
+  1220→    }
+  1221→    if (compareCourses.length >= 3) {
+  1222→      toast.error("You can compare up to 3 courses at a time")
+  1223→      return
+  1224→    }
+  1225→    const normalized: Course = {
+  1226→      id: course.id,
+  1227→      title: course.title,
+  1228→      level: course.level,
+  1229→      field: course.field,
+  1230→      description: course.description,
+  1231→      duration: course.duration,
+  1232→      mode: course.mode,
+  1233→      eligibility: course.eligibility,
+  1234→      avgFees: course.avgFees,
+  1235→      careerProspects: Array.isArray(course.careerProspects) ? course.careerProspects : [],
+  1236→      skills: Array.isArray(course.skills) ? course.skills : [],
+  1237→      syllabus: Array.isArray(course.syllabus) ? course.syllabus : [],
+  1238→      certifications: Array.isArray(course.certifications) ? course.certifications : [],
+  1239→      country: course.country ?? null,
+  1240→    }
+  1241→    setCompareCourses((prev) => [...prev, normalized])
+  1242→    toast.success("Added to comparison")
+  1243→  }
+  1244→
+  1245→  // --- Career goal input handlers ---
+  1246→  const addCustomGoal = () => {
+  1247→    const g = customGoalInput.trim()
+  1248→    if (!g) return
+  1249→    if (answers.careerGoals.includes(g)) {
+  1250→      setCustomGoalInput("")
+  1251→      return
+  1252→    }
+  1253→    setAnswers((a) => ({ ...a, careerGoals: [...a.careerGoals, g] }))
+  1254→    setCustomGoalInput("")
+  1255→  }
+  1256→
+  1257→  // --- Search handlers ---
+  1258→  const handleSubmitSearch = (e: React.FormEvent) => {
+  1259→    e.preventDefault()
+  1260→    const q = searchInput.trim()
+  1261→    if (!q) return
+  1262→    setActiveQuery(q)
+  1263→  }
+  1264→
+  1265→  const handleSuggestedQuery = (q: string) => {
+  1266→    setSearchInput(q)
+  1267→    setActiveQuery(q)
+  1268→  }
+  1269→
+  1270→  // --- Print handler ---
+  1271→  const handlePrint = () => {
+  1272→    if (typeof window !== "undefined") {
+  1273→      window.print()
+  1274→    }
+  1275→  }
+  1276→
+  1277→  // --- Render step content ---
+  1278→  const renderStep = () => {
+  1279→    switch (step) {
+  1280→      case 0:
+  1281→        return (
+  1282→          <div className="grid gap-3 sm:grid-cols-2">
+  1283→            {EDUCATION_LEVELS.map((e) => (
+  1284→              <OptionCard
+  1285→                key={e.value}
+  1286→                active={answers.currentEducation === e.value}
+  1287→                onClick={() =>
+  1288→                  setAnswers((a) => ({ ...a, currentEducation: e.value }))
+  1289→                }
+  1290→                label={e.label}
+  1291→                description={e.desc}
+  1292→              />
+  1293→            ))}
+  1294→          </div>
+  1295→        )
+  1296→
+  1297→      case 1:
+  1298→        return (
+  1299→          <div className="flex flex-wrap gap-2">
+  1300→            {STREAMS.map((s) => (
+  1301→              <Chip
+  1302→                key={s}
+  1303→                active={answers.stream === s}
+  1304→                onClick={() => setAnswers((a) => ({ ...a, stream: s }))}
+  1305→              >
+  1306→                {s}
+  1307→              </Chip>
+  1308→            ))}
+  1309→          </div>
+  1310→        )
+  1311→
+  1312→      case 2:
+  1313→        return (
+  1314→          <div className="flex flex-wrap gap-2">
+  1315→            {SUBJECTS.map((s) => (
+  1316→              <Chip
+  1317→                key={s}
+  1318→                active={answers.favoriteSubjects.includes(s)}
+  1319→                onClick={() =>
+  1320→                  setAnswers((a) => ({
+  1321→                    ...a,
+  1322→                    favoriteSubjects: toggleInArray(a.favoriteSubjects, s),
+  1323→                  }))
+  1324→                }
+  1325→              >
+  1326→                {s}
+  1327→              </Chip>
+  1328→            ))}
+  1329→          </div>
+  1330→        )
+  1331→
+  1332→      case 3:
+  1333→        return (
+  1334→          <div className="flex flex-wrap gap-2">
+  1335→            {SKILLS.map((s) => (
+  1336→              <Chip
+  1337→                key={s}
+  1338→                active={answers.skills.includes(s)}
+  1339→                onClick={() =>
+  1340→                  setAnswers((a) => ({
+  1341→                    ...a,
+  1342→                    skills: toggleInArray(a.skills, s),
+  1343→                  }))
+  1344→                }
+  1345→              >
+  1346→                {s}
+  1347→              </Chip>
+  1348→            ))}
+  1349→          </div>
+  1350→        )
+  1351→
+  1352→      case 4:
+  1353→        return (
+  1354→          <div className="space-y-6">
+  1355→            <div>
+  1356→              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+  1357→                <Layers className="h-3.5 w-3.5" /> Emerging Technology Fields
+  1358→              </div>
+  1359→              <div className="flex flex-wrap gap-2">
+  1360→                {EMERGING_INTERESTS.map((i) => (
+  1361→                  <Chip
+  1362→                    key={i}
+  1363→                    active={answers.interests.includes(i)}
+  1364→                    onClick={() =>
+  1365→                      setAnswers((a) => ({
+  1366→                        ...a,
+  1367→                        interests: toggleInArray(a.interests, i),
+  1368→                      }))
+  1369→                    }
+  1370→                  >
+  1371→                    {i}
+  1372→                  </Chip>
+  1373→                ))}
+  1374→              </div>
+  1375→            </div>
+  1376→            <Separator />
+  1377→            <div>
+  1378→              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+  1379→                <GraduationCap className="h-3.5 w-3.5" /> Classic Fields
+  1380→              </div>
+  1381→              <div className="flex flex-wrap gap-2">
+  1382→                {CLASSIC_INTERESTS.map((i) => (
+  1383→                  <Chip
+  1384→                    key={i}
+  1385→                    active={answers.interests.includes(i)}
+  1386→                    onClick={() =>
+  1387→                      setAnswers((a) => ({
+  1388→                        ...a,
+  1389→                        interests: toggleInArray(a.interests, i),
+  1390→                      }))
+  1391→                    }
+  1392→                  >
+  1393→                    {i}
+  1394→                  </Chip>
+  1395→                ))}
+  1396→              </div>
+  1397→            </div>
+  1398→          </div>
+  1399→        )
+  1400→
+  1401→      case 5:
+  1402→        return (
+  1403→          <div className="grid gap-6 sm:grid-cols-2">
+  1404→            <div>
+  1405→              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+  1406→                <Wallet className="h-4 w-4 text-primary" /> Budget
+  1407→              </label>
+  1408→              <Select
+  1409→                value={answers.budget}
+  1410→                onValueChange={(v) =>
+  1411→                  setAnswers((a) => ({ ...a, budget: v }))
+  1412→                }
+  1413→              >
+  1414→                <SelectTrigger className="w-full" aria-label="Budget">
+  1415→                  <SelectValue placeholder="Select budget range" />
+  1416→                </SelectTrigger>
+  1417→                <SelectContent>
+  1418→                  {BUDGETS.map((b) => (
+  1419→                    <SelectItem key={b.value} value={b.value}>
+  1420→                      {b.label}
+  1421→                    </SelectItem>
+  1422→                  ))}
+  1423→                </SelectContent>
+  1424→              </Select>
+  1425→            </div>
+  1426→            <div>
+  1427→              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+  1428→                <Clock className="h-4 w-4 text-primary" /> Duration
+  1429→              </label>
+  1430→              <Select
+  1431→                value={answers.preferredDuration}
+  1432→                onValueChange={(v) =>
+  1433→                  setAnswers((a) => ({ ...a, preferredDuration: v }))
+  1434→                }
+  1435→              >
+  1436→                <SelectTrigger className="w-full" aria-label="Duration">
+  1437→                  <SelectValue placeholder="Select preferred duration" />
+  1438→                </SelectTrigger>
+  1439→                <SelectContent>
+  1440→                  {DURATIONS.map((d) => (
+  1441→                    <SelectItem key={d.value} value={d.value}>
+  1442→                      {d.label}
+  1443→                    </SelectItem>
+  1444→                  ))}
+  1445→                </SelectContent>
+  1446→              </Select>
+  1447→            </div>
+  1448→          </div>
+  1449→        )
+  1450→
+  1451→      case 6:
+  1452→        return (
+  1453→          <div className="space-y-6">
+  1454→            <div>
+  1455→              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+  1456→                <Target className="h-4 w-4 text-primary" /> Career Goals
+  1457→              </label>
+  1458→              <div className="flex flex-wrap gap-2">
+  1459→                {CAREER_SUGGESTIONS.map((g) => (
+  1460→                  <Chip
+  1461→                    key={g}
+  1462→                    active={answers.careerGoals.includes(g)}
+  1463→                    onClick={() =>
+  1464→                      setAnswers((a) => ({
+  1465→                        ...a,
+  1466→                        careerGoals: toggleInArray(a.careerGoals, g),
+  1467→                      }))
+  1468→                    }
+  1469→                  >
+  1470→                    {g}
+  1471→                  </Chip>
+  1472→                ))}
+  1473→              </div>
+  1474→              {/* Custom goals the user added (that aren't in the suggestion list) */}
+  1475→              {answers.careerGoals.filter(
+  1476→                (g) => !CAREER_SUGGESTIONS.includes(g)
+  1477→              ).length > 0 && (
+  1478→                <div className="mt-3 flex flex-wrap gap-1.5">
+  1479→                  {answers.careerGoals
+  1480→                    .filter((g) => !CAREER_SUGGESTIONS.includes(g))
+  1481→                    .map((g) => (
+  1482→                      <Badge key={g} variant="secondary" className="gap-1">
+  1483→                        {g}
+  1484→                        <button
+  1485→                          type="button"
+  1486→                          onClick={() =>
+  1487→                            setAnswers((a) => ({
+  1488→                              ...a,
+  1489→                              careerGoals: a.careerGoals.filter((x) => x !== g),
+  1490→                            }))
+  1491→                          }
+  1492→                          className="text-muted-foreground hover:text-foreground"
+  1493→                          aria-label={`Remove ${g}`}
+  1494→                        >
+  1495→                          <X className="h-3 w-3" />
+  1496→                        </button>
+  1497→                      </Badge>
+  1498→                    ))}
+  1499→                </div>
+  1500→              )}
+  1501→              <div className="mt-3 flex gap-2">
+  1502→                <Input
+  1503→                  value={customGoalInput}
+  1504→                  onChange={(e) => setCustomGoalInput(e.target.value)}
+  1505→                  onKeyDown={(e) => {
+  1506→                    if (e.key === "Enter") {
+  1507→                      e.preventDefault()
+  1508→                      addCustomGoal()
+  1509→                    }
+  1510→                  }}
+  1511→                  placeholder="Add your own career goal..."
+  1512→                  aria-label="Add custom career goal"
+  1513→                />
+  1514→                <Button
+  1515→                  type="button"
+  1516→                  variant="outline"
+  1517→                  onClick={addCustomGoal}
+  1518→                  disabled={!customGoalInput.trim()}
+  1519→                >
+  1520→                  <Plus className="h-4 w-4" /> Add
+  1521→                </Button>
+  1522→              </div>
+  1523→            </div>
+  1524→
+  1525→            <Separator />
+  1526→
+  1527→            <div>
+  1528→              <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+  1529→                <GraduationCap className="h-4 w-4 text-primary" /> Preferred Mode
+  1530→              </label>
+  1531→              <div className="flex flex-wrap gap-2">
+  1532→                {MODES.map((m) => (
+  1533→                  <Chip
+  1534→                    key={m}
+  1535→                    active={answers.mode === m}
+  1536→                    onClick={() => setAnswers((a) => ({ ...a, mode: m }))}
+  1537→                  >
+  1538→                    {m === "any" ? "No preference" : m}
+  1539→                  </Chip>
+  1540→                ))}
+  1541→              </div>
+  1542→            </div>
+  1543→          </div>
+  1544→        )
+  1545→
+  1546→      default:
+  1547→        return null
+  1548→    }
+  1549→  }
+  1550→
+  1551→  // --- Render ---
+  1552→  const isLastStep = step === TOTAL_STEPS - 1
+  1553→  const showResults = finderMutation.isSuccess && finderMutation.data
+  1554→  const generatedAt =
+  1555→    typeof window !== "undefined"
+  1556→      ? new Date().toLocaleString()
+  1557→      : new Date().toUTCString()
+  1558→
+  1559→  return (
+  1560→    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+  1561→      {/* Print stylesheet — hides everything except the .print-report div */}
+  1562→      <style>{`
+  1563→        @media print {
+  1564→          body * { visibility: hidden !important; }
+  1565→          .print-report,
+  1566→          .print-report * { visibility: visible !important; }
+  1567→          .print-report {
+  1568→            position: absolute !important;
+  1569→            left: 0 !important;
+  1570→            top: 0 !important;
+  1571→            width: 100% !important;
+  1572→            padding: 0 !important;
+  1573→          }
+  1574→          .no-print { display: none !important; }
+  1575→        }
+  1576→      `}</style>
+  1577→
+  1578→      {/* Header */}
+  1579→      <header className="mb-8 no-print">
+  1580→        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+  1581→          <Compass className="h-3.5 w-3.5" />
+  1582→          AI Course Finder
+  1583→        </div>
+  1584→        <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+  1585→          <span className="gradient-text">Find Your Perfect Course</span>
+  1586→        </h1>
+  1587→        <p className="mt-3 max-w-2xl text-muted-foreground">
+  1588→          Take a quick 7-step assessment, search courses conversationally, or
+  1589→          compare shortlisted programs side-by-side. Our rule-based engine
+  1590→          scores every course across 7 dimensions to surface the best matches
+  1591→          for your profile.
+  1592→        </p>
+  1593→      </header>
+  1594→
+  1595→      <Tabs defaultValue="assessment" className="no-print">
+  1596→        <TabsList className="grid w-full grid-cols-3 sm:w-auto sm:inline-flex">
+  1597→          <TabsTrigger value="assessment" className="gap-1.5">
+  1598→            <Compass className="h-4 w-4" />
+  1599→            <span className="hidden sm:inline">Assessment</span>
+  1600→            <span className="sm:hidden">Assess</span>
+  1601→          </TabsTrigger>
+  1602→          <TabsTrigger value="search" className="gap-1.5">
+  1603→            <MessageSquare className="h-4 w-4" />
+  1604→            <span className="hidden sm:inline">Conversational</span>
+  1605→            <span className="sm:hidden">Search</span>
+  1606→          </TabsTrigger>
+  1607→          <TabsTrigger value="compare" className="gap-1.5">
+  1608→            <GitCompare className="h-4 w-4" />
+  1609→            <span className="hidden sm:inline">Compare</span>
+  1610→            <span className="sm:hidden">Compare</span>
+  1611→          </TabsTrigger>
+  1612→        </TabsList>
+  1613→
+  1614→        {/* --- Tab 1: Assessment ---------------------------------------- */}
+  1615→        <TabsContent value="assessment" className="mt-6">
+  1616→          {showResults ? (
+  1617→            <AssessmentResults
+  1618→              data={finderMutation.data!}
+  1619→              savedIds={savedIds}
+  1620→              compareIds={compareIds}
+  1621→              viewingCourse={viewingCourse}
+  1622→              onSetViewingCourse={setViewingCourse}
+  1623→              onToggleSave={toggleSave}
+  1624→              onToggleCompare={toggleCompare}
+  1625→              onEditAnswers={handleEditAnswers}
+  1626→              onStartOver={handleStartOver}
+  1627→              onPrint={handlePrint}
+  1628→              generatedAt={generatedAt}
+  1629→            />
+  1630→          ) : finderMutation.isPending ? (
+  1631→            <AssessmentLoading />
+  1632→          ) : (
+  1633→            <Card className="rounded-2xl">
+  1634→              <CardHeader>
+  1635→                {/* Progress bar + step indicators */}
+  1636→                <div className="space-y-3">
+  1637→                  <div className="flex items-center justify-between">
+  1638→                    <CardTitle className="text-lg">
+  1639→                      Step {step + 1} of {TOTAL_STEPS}
+  1640→                    </CardTitle>
+  1641→                    <span className="text-xs font-medium text-muted-foreground">
+  1642→                      {STEPS[step].label}
+  1643→                    </span>
+  1644→                  </div>
+  1645→                  <Progress
+  1646→                    value={((step + 1) / TOTAL_STEPS) * 100}
+  1647→                    className="h-2"
+  1648→                  />
+  1649→                  <div className="hidden flex-wrap gap-1 sm:flex">
+  1650→                    {STEPS.map((s, i) => (
+  1651→                      <button
+  1652→                        key={s.label}
+  1653→                        type="button"
+  1654→                        onClick={() => i < step && goToStep(i)}
+  1655→                        disabled={i >= step}
+  1656→                        className={cn(
+  1657→                          "rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors",
+  1658→                          i === step
+  1659→                            ? "bg-primary text-primary-foreground"
+  1660→                            : i < step
+  1661→                              ? "bg-primary/10 text-primary hover:bg-primary/20"
+  1662→                              : "bg-muted text-muted-foreground"
+  1663→                        )}
+  1664→                      >
+  1665→                        {i + 1}. {s.label}
+  1666→                      </button>
+  1667→                    ))}
+  1668→                  </div>
+  1669→                </div>
+  1670→                <CardDescription className="mt-3 text-base font-medium text-foreground">
+  1671→                  {STEPS[step].title}
+  1672→                </CardDescription>
+  1673→              </CardHeader>
+  1674→
+  1675→              <CardContent>
+  1676→                <AnimatePresence mode="wait" initial={false} custom={direction}>
+  1677→                  <motion.div
+  1678→                    key={step}
+  1679→                    custom={direction}
+  1680→                    initial={{
+  1681→                      opacity: 0,
+  1682→                      x: direction > 0 ? 40 : -40,
+  1683→                    }}
+  1684→                    animate={{ opacity: 1, x: 0 }}
+  1685→                    exit={{
+  1686→                      opacity: 0,
+  1687→                      x: direction > 0 ? -40 : 40,
+  1688→                    }}
+  1689→                    transition={{ duration: 0.22, ease: "easeOut" }}
+  1690→                    className="min-h-[180px]"
+  1691→                  >
+  1692→                    {renderStep()}
+  1693→                  </motion.div>
+  1694→                </AnimatePresence>
+  1695→              </CardContent>
+  1696→
+  1697→              <CardFooter className="justify-between border-t pt-6">
+  1698→                <Button
+  1699→                  variant="ghost"
+  1700→                  onClick={handleBack}
+  1701→                  disabled={step === 0}
+  1702→                >
+  1703→                  <ArrowLeft className="mr-1 h-4 w-4" /> Back
+  1704→                </Button>
+  1705→                <div className="flex items-center gap-2">
+  1706→                  {step > 0 && !isLastStep && (
+  1707→                    <Button
+  1708→                      variant="outline"
+  1709→                      size="sm"
+  1710→                      onClick={handleStartOver}
+  1711→                    >
+  1712→                      <RotateCcw className="mr-1 h-3.5 w-3.5" /> Reset
+  1713→                    </Button>
+  1714→                  )}
+  1715→                  <Button onClick={handleNext} disabled={!stepValid}>
+  1716→                    {isLastStep ? (
+  1717→                      <>
+  1718→                        <Sparkles className="mr-1 h-4 w-4" />
+  1719→                        Get Recommendations
+  1720→                      </>
+  1721→                    ) : (
+  1722→                      <>
+  1723→                        Next
+  1724→                        <ArrowRight className="ml-1 h-4 w-4" />
+  1725→                      </>
+  1726→                    )}
+  1727→                  </Button>
+  1728→                </div>
+  1729→              </CardFooter>
+  1730→            </Card>
+  1731→          )}
+  1732→        </TabsContent>
+  1733→
+  1734→        {/* --- Tab 2: Conversational Search ----------------------------- */}
+  1735→        <TabsContent value="search" className="mt-6">
+  1736→          <Card className="rounded-2xl">
+  1737→            <CardHeader>
+  1738→              <CardTitle className="flex items-center gap-2 text-lg">
+  1739→                <MessageSquare className="h-5 w-5 text-primary" />
+  1740→                Conversational Course Search
+  1741→              </CardTitle>
+  1742→              <CardDescription>
+  1743→                Describe what you&apos;re looking for in plain English — our
+  1744→                keyword engine detects your intent and matches relevant fields.
+  1745→              </CardDescription>
+  1746→            </CardHeader>
+  1747→            <CardContent className="space-y-4">
+  1748→              <form onSubmit={handleSubmitSearch} className="flex gap-2">
+  1749→                <div className="relative flex-1">
+  1750→                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+  1751→                  <Input
+  1752→                    value={searchInput}
+  1753→                    onChange={(e) => setSearchInput(e.target.value)}
+  1754→                    placeholder="Ask anything... e.g. 'I want to study AI and machine learning'"
+  1755→                    className="pl-9"
+  1756→                    aria-label="Search query"
+  1757→                  />
+  1758→                  {searchInput && (
+  1759→                    <button
+  1760→                      type="button"
+  1761→                      onClick={() => setSearchInput("")}
+  1762→                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+  1763→                      aria-label="Clear search"
+  1764→                    >
+  1765→                      <X className="h-4 w-4" />
+  1766→                    </button>
+  1767→                  )}
+  1768→                </div>
+  1769→                <Button type="submit" disabled={!searchInput.trim()}>
+  1770→                  <Search className="mr-1 h-4 w-4" /> Search
+  1771→                </Button>
+  1772→              </form>
+  1773→
+  1774→              <div>
+  1775→                <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+  1776→                  Try one of these:
+  1777→                </p>
+  1778→                <div className="flex flex-wrap gap-2">
+  1779→                  {SUGGESTED_QUERIES.map((q) => (
+  1780→                    <Chip
+  1781→                      key={q}
+  1782→                      active={activeQuery === q}
+  1783→                      onClick={() => handleSuggestedQuery(q)}
+  1784→                    >
+  1785→                      {q}
+  1786→                    </Chip>
+  1787→                  ))}
+  1788→                </div>
+  1789→              </div>
+  1790→            </CardContent>
+  1791→          </Card>
+  1792→
+  1793→          {/* Intent + matched fields badges */}
+  1794→          {activeQuery && searchData && (
+  1795→            <div className="mt-4 flex flex-wrap items-center gap-2">
+  1796→              <span className="text-xs font-medium text-muted-foreground">
+  1797→                Detected intent:
+  1798→              </span>
+  1799→              <Badge variant="secondary" className="bg-primary/10 text-primary">
+  1800→                {INTENT_LABELS[searchData.intent] || searchData.intent}
+  1801→              </Badge>
+  1802→              {searchData.matchedFields.map((f) => (
+  1803→                <Badge key={f} variant="outline" className="gap-1">
+  1804→                  <Sparkles className="h-3 w-3" />
+  1805→                  {f}
+  1806→                </Badge>
+  1807→              ))}
+  1808→              <span className="ml-auto text-xs text-muted-foreground">
+  1809→                {searchData.totalResults} result
+  1810→                {searchData.totalResults === 1 ? "" : "s"}
+  1811→              </span>
+  1812→            </div>
+  1813→          )}
+  1814→
+  1815→          {/* Search results */}
+  1816→          {searchLoading ? (
+  1817→            <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+  1818→              {Array.from({ length: 6 }).map((_, i) => (
+  1819→                <RecommendationSkeleton key={i} />
+  1820→              ))}
+  1821→            </div>
+  1822→          ) : searchData ? (
+  1823→            searchData.results.length === 0 ? (
+  1824→              <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-16 text-center">
+  1825→                <Search className="h-10 w-10 text-muted-foreground" />
+  1826→                <h3 className="mt-3 text-lg font-semibold">No matches found</h3>
+  1827→                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+  1828→                  Try rephrasing your query, or use the Assessment tab for a
+  1829→                  guided recommendation.
+  1830→                </p>
+  1831→              </div>
+  1832→            ) : (
+  1833→              <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+  1834→                {searchData.results.map((course, idx) => (
+  1835→                  <motion.div
+  1836→                    key={course.id}
+  1837→                    initial={{ opacity: 0, y: 12 }}
+  1838→                    animate={{ opacity: 1, y: 0 }}
+  1839→                    transition={{
+  1840→                      duration: 0.25,
+  1841→                      delay: Math.min(idx * 0.03, 0.3),
+  1842→                    }}
+  1843→                  >
+  1844→                    <SimpleSearchCard
+  1845→                      course={course}
+  1846→                      saved={savedIds.has(course.id)}
+  1847→                      inCompare={compareIds.includes(course.id)}
+  1848→                      onToggleSave={() => toggleSave(course as ScoredCourse)}
+  1849→                      onToggleCompare={() => toggleCompare(course)}
+  1850→                    />
+  1851→                  </motion.div>
+  1852→                ))}
+  1853→              </div>
+  1854→            )
+  1855→          ) : null}
+  1856→        </TabsContent>
+  1857→
+  1858→        {/* --- Tab 3: Compare ------------------------------------------- */}
+  1859→        <TabsContent value="compare" className="mt-6">
+  1860→          {compareIds.length < 2 ? (
+  1861→            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-20 text-center">
+  1862→              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+  1863→                <GitCompare className="h-8 w-8" />
+  1864→              </div>
+  1865→              <h3 className="mt-4 text-lg font-semibold">
+  1866→                Select at least 2 courses to compare
+  1867→              </h3>
+  1868→              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+  1869→                Use the &quot;Add to Compare&quot; checkbox on any course card
+  1870→                in the Assessment or Search tabs to build your comparison list
+  1871→                (up to 3 courses).
+  1872→              </p>
+  1873→              {compareIds.length === 1 && (
+  1874→                <Badge variant="outline" className="mt-4 gap-1">
+  1875→                  <Check className="h-3 w-3" />
+  1876→                  {compareIds.length} course selected — add {2 - compareIds.length} more
+  1877→                </Badge>
+  1878→              )}
+  1879→            </div>
+  1880→          ) : (
+  1881→            <CompareTable
+  1882→              courses={compareDisplayCourses}
+  1883→              loading={compareLoading}
+  1884→              onRemove={(id) =>
+  1885→                setCompareCourses((prev) => prev.filter((c) => c.id !== id))
+  1886→              }
+  1887→            />
+  1888→          )}
+  1889→        </TabsContent>
+  1890→      </Tabs>
+  1891→
+  1892→      {/* Hidden printable report — visible only when printing */}
+  1893→      {showResults && (
+  1894→        <PrintReport data={finderMutation.data!} generatedAt={generatedAt} />
+  1895→      )}
+  1896→
+  1897→      {/* Course detail dialog (rendered once at the parent level) */}
+  1898→      <CourseDetailDialog
+  1899→        course={viewingCourse}
+  1900→        open={!!viewingCourse}
+  1901→        onOpenChange={(o) => !o && setViewingCourse(null)}
+  1902→        saved={!!viewingCourse && savedIds.has(viewingCourse.id)}
+  1903→        onToggleSave={() => viewingCourse && toggleSave(viewingCourse)}
+  1904→        inCompare={!!viewingCourse && compareIds.includes(viewingCourse.id)}
+  1905→        onToggleCompare={() => viewingCourse && toggleCompare(viewingCourse)}
+  1906→      />
+  1907→    </div>
+  1908→  )
+  1909→}
+  1910→
+  1911→// ---- Tab 1: Assessment results sub-view -----------------------------------
+  1912→
+  1913→function AssessmentLoading() {
+  1914→  return (
+  1915→    <Card className="rounded-2xl">
+  1916→      <CardContent className="flex flex-col items-center justify-center gap-3 py-20">
+  1917→        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+  1918→        <p className="text-sm font-medium">Analyzing your profile…</p>
+  1919→        <p className="max-w-sm text-center text-xs text-muted-foreground">
+  1920→          Scanning the full course database across 7 weighted dimensions to
+  1921→          surface your top 10 matches.
+  1922→        </p>
+  1923→      </CardContent>
+  1924→    </Card>
+  1925→  )
+  1926→}
+  1927→
+  1928→function AssessmentResults({
+  1929→  data,
+  1930→  savedIds,
+  1931→  compareIds,
+  1932→  viewingCourse,
+  1933→  onSetViewingCourse,
+  1934→  onToggleSave,
+  1935→  onToggleCompare,
+  1936→  onEditAnswers,
+  1937→  onStartOver,
+  1938→  onPrint,
+  1939→  generatedAt,
+  1940→}: {
+  1941→  data: FinderResponse
+  1942→  savedIds: Set<string>
+  1943→  compareIds: string[]
+  1944→  viewingCourse: ScoredCourse | null
+  1945→  onSetViewingCourse: (c: ScoredCourse) => void
+  1946→  onToggleSave: (c: ScoredCourse) => void
+  1947→  onToggleCompare: (c: ScoredCourse) => void
+  1948→  onEditAnswers: () => void
+  1949→  onStartOver: () => void
+  1950→  onPrint: () => void
+  1951→  generatedAt: string
+  1952→}) {
+  1953→  return (
+  1954→    <div className="space-y-6">
+  1955→      {/* Summary header */}
+  1956→      <Card className="rounded-2xl border-primary/30 bg-primary/5">
+  1957→        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+  1958→          <div>
+  1959→            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
+  1960→              <TrendingUp className="h-3.5 w-3.5" />
+  1961→              {data.totalCoursesScanned} courses scanned
+  1962→            </div>
+  1963→            <h2 className="mt-1 text-xl font-bold">
+  1964→              Your Top {data.recommendations.length} Recommendations
+  1965→            </h2>
+  1966→            <p className="mt-1 text-xs text-muted-foreground">
+  1967→              Generated {generatedAt}
+  1968→            </p>
+  1969→          </div>
+  1970→          <div className="flex flex-wrap gap-2">
+  1971→            <Button variant="outline" size="sm" onClick={onEditAnswers}>
+  1972→              <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Edit Answers
+  1973→            </Button>
+  1974→            <Button variant="outline" size="sm" onClick={onStartOver}>
+  1975→              <RotateCcw className="mr-1 h-3.5 w-3.5" /> Start Over
+  1976→            </Button>
+  1977→            <Button size="sm" onClick={onPrint} disabled={data.recommendations.length === 0}>
+  1978→              <Download className="mr-1 h-3.5 w-3.5" /> Download Report
+  1979→            </Button>
+  1980→          </div>
+  1981→        </CardContent>
+  1982→      </Card>
+  1983→
+  1984→      {/* Empty results fallback */}
+  1985→      {data.recommendations.length === 0 ? (
+  1986→        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-20 text-center">
+  1987→          <Lightbulb className="h-10 w-10 text-muted-foreground" />
+  1988→          <h3 className="mt-3 text-lg font-semibold">
+  1989→            No strong matches found
+  1990→          </h3>
+  1991→          <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+  1992→            Try broadening your interests, adjusting your budget, or selecting
+  1993→            &quot;No preference&quot; for duration/mode.
+  1994→          </p>
+  1995→          <Button className="mt-4" variant="outline" onClick={onEditAnswers}>
+  1996→            <ArrowLeft className="mr-1 h-4 w-4" /> Edit Answers
+  1997→          </Button>
+  1998→        </div>
+  1999→      ) : (
+  2000→        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+
+[showing lines 1-2000 of 2326; use offset=2001 with limit to continue reading]

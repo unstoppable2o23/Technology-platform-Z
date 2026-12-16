@@ -1,0 +1,649 @@
+     1→/**
+     2→ * Future Career Predictor — Rule-Based Engine
+     3→ * -------------------------------------------
+     4→ * No external AI APIs. Pure weighted scoring that matches a student's
+     5→ * education, skills, interests, and career goals against a curated set
+     6→ * of emerging career paths.
+     7→ *
+     8→ * Each career includes: overview, required qualifications, skills,
+     9→ * certifications, recommended courses (linked to the existing Course DB),
+    10→ * job opportunities, career progression, salary ranges, and industry trends.
+    11→ */
+    12→
+    13→// ---- Types ----------------------------------------------------------------
+    14→
+    15→export type CareerPredictionInput = {
+    16→  currentEducation: string
+    17→  stream: string
+    18→  subjects: string[]
+    19→  skills: string[]
+    20→  interests: string[]
+    21→  careerGoals: string[]
+    22→}
+    23→
+    24→export type EmergingCareer = {
+    25→  id: string
+    26→  title: string
+    27→  slug: string
+    28→  icon: string
+    29→  category: string
+    30→  overview: string
+    31→  requiredQualifications: string[]
+    32→  skills: string[]
+    33→  certifications: string[]
+    34→  recommendedCourseFields: string[] // matches Course.field values
+    35→  jobOpportunities: { role: string; sector: string; demand: "High" | "Very High" | "Growing" }[]
+    36→  careerProgression: { stage: string; title: string; salaryRange: string; description: string }[]
+    37→  salaryRange: { entry: string; mid: string; senior: string; source: string }
+    38→  industryTrends: string[]
+    39→  // Internal matching keywords used by the prediction engine
+    40→  matchKeywords: string[]
+    41→  matchSubjects: string[]
+    42→  matchSkills: string[]
+    43→  matchInterests: string[]
+    44→}
+    45→
+    46→export type ScoredCareer = {
+    47→  career: EmergingCareer
+    48→  score: number // 0–100
+    49→  reasons: string[]
+    50→}
+    51→
+    52→// ---- Career Data (7 emerging careers) -------------------------------------
+    53→
+    54→export const EMERGING_CAREERS: EmergingCareer[] = [
+    55→  {
+    56→    id: "ai-engineer",
+    57→    title: "AI Engineer",
+    58→    slug: "ai-engineer",
+    59→    icon: "Brain",
+    60→    category: "AI and Advanced Computing",
+    61→    overview:
+    62→      "AI Engineers design, build, and deploy artificial intelligence systems that can perceive, reason, and act. They work on machine learning models, neural networks, natural language processing, and computer vision systems that power products used by millions of people.",
+    63→    requiredQualifications: [
+    64→      "B.Tech/B.E. in Computer Science, AI, or related field (4 years)",
+    65→      "M.Tech in AI/ML for senior roles (preferred)",
+    66→      "Strong foundation in mathematics (linear algebra, calculus, probability)",
+    67→      "Proficiency in Python and ML frameworks",
+    68→    ],
+    69→    skills: [
+    70→      "Python", "TensorFlow", "PyTorch", "Deep Learning",
+    71→      "Natural Language Processing", "Computer Vision",
+    72→      "Statistics", "Distributed Computing", "MLOps", "Cloud (AWS/GCP)",
+    73→    ],
+    74→    certifications: [
+    75→      "Google TensorFlow Developer Certificate",
+    76→      "AWS Machine Learning Specialty",
+    77→      "Microsoft AI Engineer Associate",
+    78→      "NVIDIA Deep Learning Institute Certification",
+    79→    ],
+    80→    recommendedCourseFields: [
+    81→      "AI and Advanced Computing",
+    82→      "Computer Science",
+    83→    ],
+    84→    jobOpportunities: [
+    85→      { role: "AI/ML Engineer", sector: "Technology", demand: "Very High" },
+    86→      { role: "NLP Engineer", sector: "Technology", demand: "High" },
+    87→      { role: "Computer Vision Engineer", sector: "Automotive / Healthcare", demand: "High" },
+    88→      { role: "AI Research Scientist", sector: "R&D", demand: "Growing" },
+    89→      { role: "AI Solutions Architect", sector: "Consulting", demand: "Growing" },
+    90→    ],
+    91→    careerProgression: [
+    92→      { stage: "Entry (0-2 yrs)", title: "Junior AI Engineer / ML Engineer", salaryRange: "₹6-12 LPA", description: "Build and train ML models under guidance. Focus on data pipelines and model experimentation." },
+    93→      { stage: "Mid (3-6 yrs)", title: "Senior AI Engineer", salaryRange: "₹15-30 LPA", description: "Lead model development projects. Design architectures, mentor juniors, and own production ML systems." },
+    94→      { stage: "Senior (7+ yrs)", title: "AI Architect / Principal Engineer", salaryRange: "₹35-80 LPA", description: "Define AI strategy for organizations. Make architectural decisions for enterprise-scale AI platforms." },
+    95→      { stage: "Leadership", title: "Head of AI / VP of AI", salaryRange: "₹60-150+ LPA", description: "Lead AI organizations, set research direction, and drive AI-driven business transformation." },
+    96→    ],
+    97→    salaryRange: {
+    98→      entry: "₹6-12 LPA",
+    99→      mid: "₹15-30 LPA",
+   100→      senior: "₹35-80 LPA",
+   101→      source: "Glassdoor, LinkedIn Salary, AmbitionBox (2024-2025)",
+   102→    },
+   103→    industryTrends: [
+   104→      "Generative AI boom — demand for LLM fine-tuning and deployment skills has surged 300% in 2024",
+   105→      "AI adoption in Indian enterprises grew from 12% to 48% (NASSCOM 2024 report)",
+   106→      "India aims to have 1 million AI professionals by 2026 (MeitY mandate)",
+   107→      "Average AI Engineer salary in India up 22% year-over-year",
+   108→      "MLOps and AI safety emerging as specialized sub-fields with premium salaries",
+   109→    ],
+   110→    matchKeywords: ["ai", "artificial intelligence", "machine learning", "ml", "deep learning", "neural network", "data scientist", "software engineer", "researcher"],
+   111→    matchSubjects: ["mathematics", "physics", "computer science", "statistics"],
+   112→    matchSkills: ["python", "programming", "problem solving", "analytical thinking", "data analysis", "mathematics", "logic", "research"],
+   113→    matchInterests: ["ai and advanced computing", "computer science", "engineering"],
+   114→  },
+   115→  {
+   116→    id: "data-scientist",
+   117→    title: "Data Scientist",
+   118→    slug: "data-scientist",
+   119→    icon: "BarChart3",
+   120→    category: "AI and Advanced Computing",
+   121→    overview:
+   122→      "Data Scientists extract insights from large datasets using statistics, machine learning, and programming. They are the bridge between raw data and business decisions, building predictive models and data products that drive revenue and efficiency.",
+   123→    requiredQualifications: [
+   124→      "B.Sc/B.Tech in Statistics, Mathematics, CS, or related field",
+   125→      "M.Sc in Data Science or Analytics (preferred for senior roles)",
+   126→      "Strong statistics and probability foundation",
+   127→      "Proficiency in Python/R and SQL",
+   128→    ],
+   129→    skills: [
+   130→      "Python", "R", "SQL", "Statistics",
+   131→      "Machine Learning", "Data Visualization",
+   132→      "Pandas", "NumPy", "Tableau/Power BI", "Big Data (Spark/Hadoop)",
+   133→    ],
+   134→    certifications: [
+   135→      "Google Data Analytics Professional Certificate",
+   136→      "IBM Data Science Professional Certificate",
+   137→      "Microsoft Certified: Data Analyst Associate",
+   138→      "SAS Certified Data Scientist",
+   139→    ],
+   140→    recommendedCourseFields: [
+   141→      "AI and Advanced Computing",
+   142→      "Computer Science",
+   143→      "Sciences",
+   144→    ],
+   145→    jobOpportunities: [
+   146→      { role: "Data Scientist", sector: "Technology / Finance", demand: "Very High" },
+   147→      { role: "Data Analyst", sector: "All sectors", demand: "Very High" },
+   148→      { role: "ML Engineer", sector: "Technology", demand: "High" },
+   149→      { role: "Business Intelligence Analyst", sector: "Consulting", demand: "High" },
+   150→      { role: "Data Engineer", sector: "Technology", demand: "Growing" },
+   151→    ],
+   152→    careerProgression: [
+   153→      { stage: "Entry (0-2 yrs)", title: "Junior Data Scientist / Data Analyst", salaryRange: "₹5-10 LPA", description: "Clean and analyze data, build dashboards, and assist in model development." },
+   154→      { stage: "Mid (3-6 yrs)", title: "Senior Data Scientist", salaryRange: "₹12-25 LPA", description: "Own end-to-end ML projects, from problem framing to production deployment." },
+   155→      { stage: "Senior (7+ yrs)", title: "Lead Data Scientist / Principal", salaryRange: "₹28-50 LPA", description: "Lead data science teams, define data strategy, and drive analytics initiatives." },
+   156→      { stage: "Leadership", title: "Chief Data Officer / VP Analytics", salaryRange: "₹50-120+ LPA", description: "Set organization-wide data strategy and build data-driven culture." },
+   157→    ],
+   158→    salaryRange: {
+   159→      entry: "₹5-10 LPA",
+   160→      mid: "₹12-25 LPA",
+   161→      senior: "₹28-50 LPA",
+   162→      source: "Glassdoor, LinkedIn Salary, AmbitionBox (2024-2025)",
+   163→    },
+   164→    industryTrends: [
+   165→      "Data Scientist ranked #1 job in India for 4 consecutive years (LinkedIn)",
+   166→      "India's analytics industry expected to reach $201B by 2028 (NASSCOM)",
+   167→      "Demand for data professionals grew 45% in 2024 vs 2023",
+   168→      "Banking, healthcare, and e-commerce are the top hiring sectors",
+   169→      "Rise of 'full-stack data scientist' — combining ML, engineering, and business skills",
+   170→    ],
+   171→    matchKeywords: ["data", "data scientist", "analyst", "statistics", "analytics", "business", "researcher"],
+   172→    matchSubjects: ["mathematics", "statistics", "economics", "computer science"],
+   173→    matchSkills: ["python", "data analysis", "analytical thinking", "statistics", "sql", "problem solving", "research", "mathematics"],
+   174→    matchInterests: ["ai and advanced computing", "computer science", "business", "sciences"],
+   175→  },
+   176→  {
+   177→    id: "cybersecurity-analyst",
+   178→    title: "Cybersecurity Analyst",
+   179→    slug: "cybersecurity-analyst",
+   180→    icon: "ShieldCheck",
+   181→    category: "Cybersecurity and Cloud Technology",
+   182→    overview:
+   183→      "Cybersecurity Analysts protect organizations from digital threats by monitoring networks, investigating breaches, and implementing security measures. With cyber attacks increasing 300% in India, this is one of the fastest-growing tech careers.",
+   184→    requiredQualifications: [
+   185→      "B.Tech/B.Sc in CS, IT, or Cybersecurity (or any degree + security certifications)",
+   186→      "Industry certifications: CompTIA Security+, CEH, or OSCP",
+   187→      "Understanding of networking protocols and operating systems",
+   188→      "Programming knowledge (Python, Bash) for automation",
+   189→    ],
+   190→    skills: [
+   191→      "Network Security", "Penetration Testing", "Linux",
+   192→      "Python", "Bash", "Wireshark", "SIEM Tools",
+   193→      "Incident Response", "Cryptography", "Cloud Security",
+   194→    ],
+   195→    certifications: [
+   196→      "CompTIA Security+",
+   197→      "Certified Ethical Hacker (CEH)",
+   198→      "OSCP (Offensive Security Certified Professional)",
+   199→      "CISSP (for senior roles)",
+   200→      "CCSP (Cloud Security)",
+   201→    ],
+   202→    recommendedCourseFields: [
+   203→      "Cybersecurity and Cloud Technology",
+   204→      "Computer Science",
+   205→    ],
+   206→    jobOpportunities: [
+   207→      { role: "SOC Analyst", sector: "All sectors", demand: "Very High" },
+   208→      { role: "Penetration Tester", sector: "Consulting", demand: "High" },
+   209→      { role: "Security Engineer", sector: "Technology", demand: "High" },
+   210→      { role: "Cloud Security Specialist", sector: "Technology", demand: "Growing" },
+   211→      { role: "Digital Forensics Investigator", sector: "Law Enforcement / Legal", demand: "Growing" },
+   212→    ],
+   213→    careerProgression: [
+   214→      { stage: "Entry (0-2 yrs)", title: "Junior SOC Analyst / Security Analyst", salaryRange: "₹4-8 LPA", description: "Monitor security alerts, investigate incidents, and assist in vulnerability management." },
+   215→      { stage: "Mid (3-6 yrs)", title: "Senior Security Engineer / Pentester", salaryRange: "₹10-20 LPA", description: "Lead penetration tests, design security architectures, and manage incident response." },
+   216→      { stage: "Senior (7+ yrs)", title: "Security Architect / Manager", salaryRange: "₹22-40 LPA", description: "Define security strategy, manage security teams, and oversee enterprise security programs." },
+   217→      { stage: "Leadership", title: "CISO (Chief Information Security Officer)", salaryRange: "₹40-100+ LPA", description: "Lead organization-wide cybersecurity strategy and report to the board." },
+   218→    ],
+   219→    salaryRange: {
+   220→      entry: "₹4-8 LPA",
+   221→      mid: "₹10-20 LPA",
+   222→      senior: "₹22-40 LPA",
+   223→      source: "Glassdoor, LinkedIn Salary, AmbitionBox (2024-2025)",
+   224→    },
+   225→    industryTrends: [
+   226→      "India's cybersecurity market projected to reach $13.6B by 2028",
+   227→      "Cyber attacks on Indian organizations increased 300% in 2024",
+   228→      "DPDP Act 2023 created mandatory data protection officer roles",
+   229→      "Zero-trust architecture adoption driving demand for identity security skills",
+   230→      "Cybersecurity skills gap: 3.5M unfilled positions globally (ISC2)",
+   231→    ],
+   232→    matchKeywords: ["cyber", "security", "hacking", "ethical hacking", "network", "cloud", "devops", "analyst"],
+   233→    matchSubjects: ["computer science", "mathematics"],
+   234→    matchSkills: ["python", "problem solving", "analytical thinking", "attention to detail", "logic", "programming", "research"],
+   235→    matchInterests: ["cybersecurity and cloud technology", "computer science"],
+   236→  },
+   237→  {
+   238→    id: "robotics-engineer",
+   239→    title: "Robotics Engineer",
+   240→    slug: "robotics-engineer",
+   241→    icon: "Bot",
+   242→    category: "Robotics and Engineering",
+   243→    overview:
+   244→      "Robotics Engineers design and build autonomous machines — from industrial arms to self-driving cars, drones, and surgical robots. This interdisciplinary field combines mechanical, electrical, and software engineering to create intelligent physical systems.",
+   245→    requiredQualifications: [
+   246→      "B.Tech in Robotics, Mechatronics, or Mechanical/ECE with robotics specialization",
+   247→      "M.Tech in Robotics for R&D roles",
+   248→      "Proficiency in C/C++ and ROS (Robot Operating System)",
+   249→      "Understanding of kinematics, dynamics, and control systems",
+   250→    ],
+   251→    skills: [
+   252→      "C/C++", "Python", "ROS", "MATLAB",
+   253→      "Computer Vision", "Embedded Systems", "Control Systems",
+   254→      "CAD", "Sensor Integration", "Motion Planning",
+   255→    ],
+   256→    certifications: [
+   257→      "ROS Certification (Open Robotics)",
+   258→      "FANUC Robotics Certification",
+   259→      "ABB Robotics Training",
+   260→      "NVIDIA Jetson Certification",
+   261→    ],
+   262→    recommendedCourseFields: [
+   263→      "Robotics and Engineering",
+   264→      "Engineering",
+   265→    ],
+   266→    jobOpportunities: [
+   267→      { role: "Robotics Software Engineer", sector: "Manufacturing / Tech", demand: "High" },
+   268→      { role: "Automation Engineer", sector: "Manufacturing", demand: "Very High" },
+   269→      { role: "Autonomous Vehicle Engineer", sector: "Automotive", demand: "Growing" },
+   270→      { role: "Drone/UAV Engineer", sector: "Aerospace / Defense", demand: "Growing" },
+   271→      { role: "R&D Robotics Engineer", sector: "Research", demand: "Growing" },
+   272→    ],
+   273→    careerProgression: [
+   274→      { stage: "Entry (0-2 yrs)", title: "Junior Robotics Engineer", salaryRange: "₹5-10 LPA", description: "Program robot behaviors, integrate sensors, and assist in robot cell design." },
+   275→      { stage: "Mid (3-6 yrs)", title: "Senior Robotics Engineer", salaryRange: "₹12-22 LPA", description: "Lead robot system design, own subsystems, and mentor junior engineers." },
+   276→      { stage: "Senior (7+ yrs)", title: "Robotics Architect / Lead", salaryRange: "₹25-45 LPA", description: "Define robotics platform architecture, lead R&D, and drive product innovation." },
+   277→      { stage: "Leadership", title: "VP Engineering / CTO (Robotics)", salaryRange: "₹45-100+ LPA", description: "Lead robotics organizations and set technology vision for autonomous systems." },
+   278→    ],
+   279→    salaryRange: {
+   280→      entry: "₹5-10 LPA",
+   281→      mid: "₹12-22 LPA",
+   282→      senior: "₹25-45 LPA",
+   283→      source: "Glassdoor, LinkedIn Salary, AmbitionBox (2024-2025)",
+   284→    },
+   285→    industryTrends: [
+   286→      "Industrial robotics market in India expected to grow at 12.5% CAGR through 2028",
+   287→      "Government's 'Make in India' boosting manufacturing automation demand",
+   288→      "Autonomous vehicles investment in India: $3B+ committed by 2027",
+   289→      "Surgical robotics market growing at 20%+ annually",
+   290→      "Humanoid robots entering commercial deployment (Tesla Optimus, Figure AI)",
+   291→    ],
+   292→    matchKeywords: ["robot", "robotics", "automation", "mechanical", "engineer", "drone", "iot", "embedded"],
+   293→    matchSubjects: ["physics", "mathematics", "computer science"],
+   294→    matchSkills: ["python", "c++", "programming", "problem solving", "analytical thinking", "design", "mathematics", "logic"],
+   295→    matchInterests: ["robotics and engineering", "engineering"],
+   296→  },
+   297→  {
+   298→    id: "semiconductor-engineer",
+   299→    title: "Semiconductor Engineer",
+   300→    slug: "semiconductor-engineer",
+   301→    icon: "Cpu",
+   302→    category: "Robotics and Engineering",
+   303→    overview:
+   304→      "Semiconductor Engineers design and manufacture the chips that power everything from smartphones to AI data centers. With India's $10B semiconductor mission and global chip shortage, this is a strategically critical and rapidly growing career.",
+   305→    requiredQualifications: [
+   306→      "B.Tech in Electronics, VLSI Design, or Electrical Engineering",
+   307→      "M.Tech in VLSI/Semiconductor Design (preferred)",
+   308→      "Knowledge of digital/analog circuit design",
+   309→      "Familiarity with EDA tools (Cadence, Synopsys, Mentor)",
+   310→    ],
+   311→    skills: [
+   312→      "VLSI Design", "Verilog/VHDL", "EDA Tools (Cadence/Synopsys)",
+   313→      "Digital Signal Processing", "Analog Design", "C/C++",
+   314→      "Python (for automation)", "Semiconductor Physics", "Fabrication Processes",
+   315→    ],
+   316→    certifications: [
+   317→      "Cadence Certified",
+   318→      "Synopsys Certified",
+   319→      "IEEE Solid-State Circuits Society",
+   320→      "Mentor Graphics Certification",
+   321→    ],
+   322→    recommendedCourseFields: [
+   323→      "Robotics and Engineering",
+   324→      "Engineering",
+   325→    ],
+   326→    jobOpportunities: [
+   327→      { role: "VLSI Design Engineer", sector: "Semiconductor", demand: "Very High" },
+   328→      { role: "Verification Engineer", sector: "Semiconductor", demand: "Very High" },
+   329→      { role: "Physical Design Engineer", sector: "Semiconductor", demand: "High" },
+   330→      { role: "DFT Engineer", sector: "Semiconductor", demand: "High" },
+   331→      { role: "Process Engineer (Fab)", sector: "Manufacturing", demand: "Growing" },
+   332→    ],
+   333→    careerProgression: [
+   334→      { stage: "Entry (0-2 yrs)", title: "Junior Design/Verification Engineer", salaryRange: "₹6-12 LPA", description: "Design and verify digital circuits using EDA tools. Work on sub-blocks of larger chips." },
+   335→      { stage: "Mid (3-6 yrs)", title: "Senior VLSI Engineer", salaryRange: "₹14-28 LPA", description: "Own full chip blocks, lead verification strategies, and mentor juniors." },
+   336→      { stage: "Senior (7+ yrs)", title: "Architect / Lead Engineer", salaryRange: "₹30-55 LPA", description: "Define chip architecture, lead design teams, and make critical technical decisions." },
+   337→      { stage: "Leadership", title: "Director of Engineering / VP Silicon", salaryRange: "₹55-120+ LPA", description: "Lead semiconductor engineering organizations and drive product roadmaps." },
+   338→    ],
+   339→    salaryRange: {
+   340→      entry: "₹6-12 LPA",
+   341→      mid: "₹14-28 LPA",
+   342→      senior: "₹30-55 LPA",
+   343→      source: "Glassdoor, LinkedIn Salary, TeamLease (2024-2025)",
+   344→    },
+   345→    industryTrends: [
+   346→      "India's semiconductor mission: $10B PLI scheme attracting Micron, TSMC, Intel",
+   347→      "3 new fab plants approved in India (2024-2025) — creating 30,000+ jobs",
+   348→      "Global semiconductor market projected to reach $1T by 2030",
+   349→      "AI chip demand driving explosive growth in custom silicon design",
+   350→      "India expected to become 2nd largest semiconductor market by 2030",
+   351→    ],
+   352→    matchKeywords: ["semiconductor", "vlsi", "chip", "electronics", "hardware", "circuit", "embedded", "engineer"],
+   353→    matchSubjects: ["physics", "mathematics", "computer science"],
+   354→    matchSkills: ["python", "c++", "programming", "analytical thinking", "problem solving", "mathematics", "attention to detail", "logic"],
+   355→    matchInterests: ["robotics and engineering", "engineering"],
+   356→  },
+   357→  {
+   358→    id: "ev-specialist",
+   359→    title: "EV Specialist",
+   360→    slug: "ev-specialist",
+   361→    icon: "Zap",
+   362→    category: "Green Energy and Sustainability",
+   363→    overview:
+   364→      "EV (Electric Vehicle) Specialists work on the design, development, and deployment of electric vehicles and charging infrastructure. With India targeting 30% EV adoption by 2030, this career spans battery technology, power electronics, motor design, and charging systems.",
+   365→    requiredQualifications: [
+   366→      "B.Tech in Electrical/Mechanical/Automotive Engineering",
+   367→      "Specialization or PG in EV Technology / Power Electronics",
+   368→      "Knowledge of battery management systems (BMS)",
+   369→      "Understanding of power electronics and motor drives",
+   370→    ],
+   371→    skills: [
+   372→      "Battery Management Systems", "Power Electronics",
+   373→      "Motor Design", "MATLAB/Simulink", "Python",
+   374→      "EV Charging Standards", "Embedded Systems", "CAN Protocol",
+   375→      "Thermal Management", "Automotive Diagnostics",
+   376→    ],
+   377→    certifications: [
+   378→      "SAE International EV Certification",
+   379→      "ISO 26262 Functional Safety",
+   380→      "Battery Safety Certification",
+   381→      "Autodesk / Ansys EV Simulation",
+   382→    ],
+   383→    recommendedCourseFields: [
+   384→      "Green Energy and Sustainability",
+   385→      "Engineering",
+   386→    ],
+   387→    jobOpportunities: [
+   388→      { role: "EV Powertrain Engineer", sector: "Automotive", demand: "Very High" },
+   389→      { role: "Battery Engineer", sector: "Energy / Automotive", demand: "Very High" },
+   390→      { role: "BMS Engineer", sector: "Automotive", demand: "High" },
+   391→      { role: "Charging Infrastructure Engineer", sector: "Energy", demand: "Growing" },
+   392→      { role: "EV Test Engineer", sector: "Automotive", demand: "High" },
+   393→    ],
+   394→    careerProgression: [
+   395→      { stage: "Entry (0-2 yrs)", title: "Junior EV Engineer", salaryRange: "₹5-10 LPA", description: "Work on EV subsystems — battery packs, motor controllers, or charging modules." },
+   396→      { stage: "Mid (3-6 yrs)", title: "Senior EV Engineer", salaryRange: "₹12-22 LPA", description: "Own EV powertrain design, lead battery system development, or manage charging projects." },
+   397→      { stage: "Senior (7+ yrs)", title: "EV Platform Architect / Lead", salaryRange: "₹25-45 LPA", description: "Define EV platform architecture, lead engineering teams, and drive product strategy." },
+   398→      { stage: "Leadership", title: "VP Engineering (EV) / CTO", salaryRange: "₹45-100+ LPA", description: "Lead EV organizations and drive technology innovation in electric mobility." },
+   399→    ],
+   400→    salaryRange: {
+   401→      entry: "₹5-10 LPA",
+   402→      mid: "₹12-22 LPA",
+   403→      senior: "₹25-45 LPA",
+   404→      source: "Glassdoor, LinkedIn Salary, TeamLease (2024-2025)",
+   405→    },
+   406→    industryTrends: [
+   407→      "India EV market expected to reach $113B by 2029 (CAGR 66%)",
+   408→      "Government FAME-II scheme: ₹10,000 cr for EV adoption",
+   409→      "30% EV target by 2030 (NITI Aayog) — creating 50M+ jobs",
+   410→      "Battery manufacturing: 5 Giga-factories planned in India by 2026",
+   411→      "Tata Motors, Mahindra, Ola Electric, Ather leading EV hiring in India",
+   412→    ],
+   413→    matchKeywords: ["ev", "electric vehicle", "battery", "energy", "automotive", "sustainability", "green", "power", "engineer"],
+   414→    matchSubjects: ["physics", "mathematics", "chemistry"],
+   415→    matchSkills: ["python", "problem solving", "analytical thinking", "design", "mathematics", "attention to detail", "teamwork"],
+   416→    matchInterests: ["green energy and sustainability", "engineering"],
+   417→  },
+   418→  {
+   419→    id: "bioinformatics-analyst",
+   420→    title: "Bioinformatics Analyst",
+   421→    slug: "bioinformatics-analyst",
+   422→    icon: "Microscope",
+   423→    category: "Healthcare and Biotechnology",
+   424→    overview:
+   425→      "Bioinformatics Analysts bridge biology and computing — analyzing genomic data, modeling protein structures, and developing algorithms for drug discovery. This career sits at the intersection of life sciences and data science, driving personalized medicine and biotech innovation.",
+   426→    requiredQualifications: [
+   427→      "B.Sc/M.Sc in Bioinformatics, Biotechnology, or Computational Biology",
+   428→      "B.Tech in CS with biology electives (also accepted)",
+   429→      "Strong programming skills (Python, R)",
+   430→      "Understanding of molecular biology and genetics",
+   431→    ],
+   432→    skills: [
+   433→      "Python", "R", "Bioconductor", "BLAST",
+   434→      "Genomics", "Proteomics", "Statistics",
+   435→      "Machine Learning", "SQL", "Next-Gen Sequencing",
+   436→    ],
+   437→    certifications: [
+   438→      "EBI Bioinformatics Certification",
+   439→      "ISCB Certified",
+   440→      "Coursera Bioinformatics Specialization (Johns Hopkins)",
+   441→      "Galaxy Training Certification",
+   442→    ],
+   443→    recommendedCourseFields: [
+   444→      "Healthcare and Biotechnology",
+   445→      "Sciences",
+   446→      "AI and Advanced Computing",
+   447→    ],
+   448→    jobOpportunities: [
+   449→      { role: "Bioinformatics Scientist", sector: "Pharma / Biotech", demand: "High" },
+   450→      { role: "Computational Biologist", sector: "Research", demand: "High" },
+   451→      { role: "Genomics Analyst", sector: "Healthcare", demand: "Growing" },
+   452→      { role: "Drug Discovery Scientist", sector: "Pharma", demand: "Growing" },
+   453→      { role: "Clinical Data Analyst", sector: "Healthcare", demand: "High" },
+   454→    ],
+   455→    careerProgression: [
+   456→      { stage: "Entry (0-2 yrs)", title: "Junior Bioinformatics Analyst", salaryRange: "₹4-8 LPA", description: "Analyze genomic data, run pipelines, and assist in research projects." },
+   457→      { stage: "Mid (3-6 yrs)", title: "Senior Bioinformatics Scientist", salaryRange: "₹10-18 LPA", description: "Lead analysis projects, develop custom pipelines, and publish research." },
+   458→      { stage: "Senior (7+ yrs)", title: "Principal Investigator / Lead", salaryRange: "₹20-35 LPA", description: "Lead research groups, secure grants, and define bioinformatics strategy." },
+   459→      { stage: "Leadership", title: "Head of Bioinformatics / CSO", salaryRange: "₹35-80+ LPA", description: "Lead bioinformatics departments in pharma or research institutions." },
+   460→    ],
+   461→    salaryRange: {
+   462→      entry: "₹4-8 LPA",
+   463→      mid: "₹10-18 LPA",
+   464→      senior: "₹20-35 LPA",
+   465→      source: "Glassdoor, LinkedIn Salary, AmbitionBox (2024-2025)",
+   466→    },
+   467→    industryTrends: [
+   468→      "India's bioinformatics market growing at 14% CAGR",
+   469→      "Genome India Project sequencing 10,000 genomes — creating data analysis demand",
+   470→      "AI-powered drug discovery reducing development time by 40%",
+   471→      "Personalized medicine market in India to reach $12B by 2030",
+   472→      "CRISPR gene editing creating new bioinformatics analysis requirements",
+   473→    ],
+   474→    matchKeywords: ["bio", "bioinformatics", "biology", "genomics", "biotech", "pharma", "healthcare", "data", "analyst", "researcher"],
+   475→    matchSubjects: ["biology", "chemistry", "computer science", "mathematics"],
+   476→    matchSkills: ["python", "data analysis", "analytical thinking", "research", "statistics", "attention to detail", "problem solving", "mathematics"],
+   477→    matchInterests: ["healthcare and biotechnology", "sciences", "ai and advanced computing"],
+   478→  },
+   479→]
+   480→
+   481→// ---- Prediction Engine ----------------------------------------------------
+   482→
+   483→function normalize(s: string): string {
+   484→  return s.toLowerCase().trim().replace(/[^a-z0-9 ]/g, "")
+   485→}
+   486→
+   487→function fuzzyMatch(haystack: string, needle: string): boolean {
+   488→  const h = normalize(haystack)
+   489→  const n = normalize(needle)
+   490→  if (!n) return false
+   491→  if (h.includes(n) || n.includes(h)) return true
+   492→  // Partial word matching
+   493→  const hWords = h.split(" ").filter((w) => w.length > 2)
+   494→  const nWords = n.split(" ").filter((w) => w.length > 2)
+   495→  for (const hw of hWords) {
+   496→    for (const nw of nWords) {
+   497→      if (hw.includes(nw) || nw.includes(hw)) return true
+   498→    }
+   499→  }
+   500→  return false
+   501→}
+   502→
+   503→/**
+   504→ * Score a single career against the student's input.
+   505→ * Weights:
+   506→ *   - Career goals match: 30%
+   507→ *   - Interests match: 25%
+   508→ *   - Skills match: 20%
+   509→ *   - Subjects match: 15%
+   510→ *   - Stream match: 10%
+   511→ */
+   512→export function predictCareer(
+   513→  career: EmergingCareer,
+   514→  input: CareerPredictionInput,
+   515→): ScoredCareer {
+   516→  let score = 0
+   517→  const reasons: string[] = []
+   518→  const TOTAL = 100
+   519→
+   520→  // 1. Career goals match (30%)
+   521→  if (input.careerGoals.length > 0) {
+   522→    let goalMatches = 0
+   523→    for (const goal of input.careerGoals) {
+   524→      for (const keyword of career.matchKeywords) {
+   525→        if (fuzzyMatch(goal, keyword)) {
+   526→          goalMatches++
+   527→          break
+   528→        }
+   529→      }
+   530→      // Also check against the career title itself
+   531→      if (fuzzyMatch(goal, career.title)) {
+   532→        goalMatches++
+   533→        break
+   534→      }
+   535→    }
+   536→    const goalScore = Math.min(goalMatches / input.careerGoals.length, 1) * 30
+   537→    score += goalScore
+   538→    if (goalMatches > 0) {
+   539→      reasons.push(`Aligns with your career goal: ${input.careerGoals[0]}`)
+   540→    }
+   541→  } else {
+   542→    score += 15 // neutral if no goals specified
+   543→  }
+   544→
+   545→  // 2. Interests match (25%)
+   546→  if (input.interests.length > 0) {
+   547→    let interestMatches = 0
+   548→    for (const interest of input.interests) {
+   549→      for (const matchInterest of career.matchInterests) {
+   550→        if (fuzzyMatch(interest, matchInterest)) {
+   551→          interestMatches++
+   552→          break
+   553→        }
+   554→      }
+   555→      // Also check against the career category
+   556→      if (fuzzyMatch(interest, career.category)) {
+   557→        interestMatches++
+   558→        break
+   559→      }
+   560→    }
+   561→    const interestScore = Math.min(interestMatches / Math.min(2, input.interests.length), 1) * 25
+   562→    score += interestScore
+   563→    if (interestMatches > 0) {
+   564→      reasons.push(`Matches your interest in ${career.category}`)
+   565→    }
+   566→  } else {
+   567→    score += 12
+   568→  }
+   569→
+   570→  // 3. Skills match (20%)
+   571→  if (input.skills.length > 0) {
+   572→    let skillMatches = 0
+   573→    const matchedSkills: string[] = []
+   574→    for (const skill of input.skills) {
+   575→      for (const matchSkill of career.matchSkills) {
+   576→        if (fuzzyMatch(skill, matchSkill)) {
+   577→          skillMatches++
+   578→          matchedSkills.push(matchSkill)
+   579→          break
+   580→        }
+   581→      }
+   582→    }
+   583→    const skillScore = Math.min(skillMatches / Math.min(3, input.skills.length), 1) * 20
+   584→    score += skillScore
+   585→    if (matchedSkills.length > 0) {
+   586→      reasons.push(`Your skills align: ${[...new Set(matchedSkills)].slice(0, 3).join(", ")}`)
+   587→    }
+   588→  } else {
+   589→    score += 10
+   590→  }
+   591→
+   592→  // 4. Subjects match (15%)
+   593→  if (input.subjects.length > 0) {
+   594→    let subjectMatches = 0
+   595→    for (const subject of input.subjects) {
+   596→      for (const matchSubject of career.matchSubjects) {
+   597→        if (fuzzyMatch(subject, matchSubject)) {
+   598→          subjectMatches++
+   599→          break
+   600→        }
+   601→      }
+   602→    }
+   603→    const subjectScore = Math.min(subjectMatches / Math.min(2, input.subjects.length), 1) * 15
+   604→    score += subjectScore
+   605→    if (subjectMatches > 0) {
+   606→      reasons.push(`Strong subject foundation: ${input.subjects.filter((s) => career.matchSubjects.some((ms) => fuzzyMatch(s, ms))).slice(0, 2).join(", ")}`)
+   607→    }
+   608→  } else {
+   609→    score += 7
+   610→  }
+   611→
+   612→  // 5. Stream match (10%)
+   613→  const streamMap: Record<string, string[]> = {
+   614→    Science: ["AI Engineer", "Data Scientist", "Cybersecurity Analyst", "Robotics Engineer", "Semiconductor Engineer", "EV Specialist", "Bioinformatics Analyst"],
+   615→    Engineering: ["AI Engineer", "Robotics Engineer", "Semiconductor Engineer", "EV Specialist", "Cybersecurity Analyst"],
+   616→    Medicine: ["Bioinformatics Analyst"],
+   617→    Commerce: ["Data Scientist"],
+   618→    "Arts/Humanities": ["Data Scientist", "Cybersecurity Analyst"],
+   619→    Other: [],
+   620→  }
+   621→  const streamCareers = streamMap[input.stream] || []
+   622→  if (streamCareers.includes(career.title)) {
+   623→    score += 10
+   624→    reasons.push(`Your ${input.stream} stream is a great foundation`)
+   625→  } else {
+   626→    score += 5
+   627→  }
+   628→
+   629→  const finalScore = Math.round(Math.min(score, TOTAL))
+   630→  return {
+   631→    career,
+   632→    score: finalScore,
+   633→    reasons: reasons.slice(0, 4),
+   634→  }
+   635→}
+   636→
+   637→/**
+   638→ * Rank all careers and return the top N.
+   639→ */
+   640→export function predictCareers(
+   641→  input: CareerPredictionInput,
+   642→  limit = 5,
+   643→): ScoredCareer[] {
+   644→  return EMERGING_CAREERS
+   645→    .map((career) => predictCareer(career, input))
+   646→    .sort((a, b) => b.score - a.score)
+   647→    .slice(0, limit)
+   648→}
+   649→

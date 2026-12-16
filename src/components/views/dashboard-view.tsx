@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
@@ -20,6 +20,8 @@ import {
   Clock,
   Target,
   TrendingUp,
+  Briefcase,
+  Compass,
 } from "lucide-react"
 
 import { useAppStore } from "@/lib/store"
@@ -280,6 +282,7 @@ export function DashboardView() {
       <Tabs defaultValue="recommendations" className="mt-8">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="recommendations">Smart Matches</TabsTrigger>
+          <TabsTrigger value="pathways">Career Pathways</TabsTrigger>
           <TabsTrigger value="saved">Saved Items</TabsTrigger>
           <TabsTrigger value="assessments">My Assessments</TabsTrigger>
           <TabsTrigger value="profile">Profile</TabsTrigger>
@@ -287,6 +290,16 @@ export function DashboardView() {
 
         <TabsContent value="recommendations" className="mt-4">
           <SmartRecommendationsTab onExplore={() => setView("universities")} onExams={() => setView("exams")} />
+        </TabsContent>
+
+        <TabsContent value="pathways" className="mt-4">
+          <CareerPathwaysTab
+            profile={data?.profile ?? null}
+            savedItems={data?.savedItems ?? []}
+            isLoading={isLoading}
+            onPredictor={() => setView("predictor")}
+            onFinder={() => setView("finder")}
+          />
         </TabsContent>
 
         <TabsContent value="saved" className="mt-4">
@@ -407,9 +420,16 @@ function SavedItemsTab({
 
   const courses = items.filter((i) => i.itemType === "COURSE")
   const universities = items.filter((i) => i.itemType === "UNIVERSITY")
+  const careers = items.filter((i) => i.itemType === "CAREER")
 
   return (
     <div className="space-y-6">
+      <SavedGroup
+        title="Saved Careers"
+        icon={<Briefcase className="h-4 w-4" />}
+        items={careers}
+        onUnsave={onUnsave}
+      />
       <SavedGroup
         title="Saved Courses"
         icon={<GraduationCap className="h-4 w-4" />}
@@ -1084,6 +1104,243 @@ type SmartRec = {
   breakdown: { budget: number; academic: number; major: number; exam: number; location: number }
   reasons: string[]
   country: { id: string; name: string; code: string; flagEmoji: string | null } | null
+}
+
+// ============================================================
+// Career Pathways tab — recommended careers from the COMPLETE Career
+// Library (140+ careers) + course↔career pathways + saved careers.
+// ============================================================
+
+type PathwayCareer = {
+  id: string
+  name: string
+  slug: string
+  category: string
+  summary: string
+  avgSalary: string | null
+  outlook: string | null
+}
+
+type PathwayPrediction = {
+  career: PathwayCareer
+  score: number
+  reasons: string[]
+  isEmerging: boolean
+  recommendedCourses: { id: string; title: string; level: string; relevance: number; reason: string; pathwayNote?: string }[]
+}
+
+function derivePredictorInput(profile: Profile | null) {
+  const p = profile as any
+  const stream =
+    /commerce/i.test(p?.currentQualification || "")
+      ? "Commerce"
+      : /arts|humanities/i.test(p?.currentQualification || "")
+        ? "Arts"
+        : /medicine|bio/i.test(p?.currentQualification || "")
+          ? "Science"
+          : "Science"
+  const interests = String(p?.fieldOfInterest || p?.intendedField || "")
+    .split(/,|\band\b|\/|\|/)
+    .map((s: string) => s.trim())
+    .filter(Boolean)
+  const goals = String(p?.careerGoals || p?.careerObjective || "")
+    .split(/,|\/|\||\band\b/)
+    .map((s: string) => s.trim())
+    .filter(Boolean)
+  return {
+    currentEducation: p?.educationLevel || p?.currentGrade || "12th",
+    stream,
+    subjects: [],
+    skills: [],
+    interests,
+    careerGoals: goals,
+    limit: 6,
+  }
+}
+
+function CareerPathwaysTab({
+  profile,
+  savedItems,
+  isLoading: dashboardLoading,
+  onPredictor,
+  onFinder,
+}: {
+  profile: Profile | null
+  savedItems: SavedItemT[]
+  isLoading: boolean
+  onPredictor: () => void
+  onFinder: () => void
+}) {
+  const payload = useMemo(() => derivePredictorInput(profile), [profile])
+
+  const { data, isLoading } = useQuery<{ predictions: PathwayPrediction[] }>({
+    queryKey: ["career-pathways", profile?.id, payload.currentEducation, payload.stream, payload.interests.join(","), payload.careerGoals.join(",")],
+    queryFn: async () => {
+      const res = await fetch("/api/careers/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+      if (!res.ok) throw new Error("Failed to predict careers")
+      return res.json()
+    },
+    staleTime: 5 * 60_000,
+  })
+
+  const savedCareers = savedItems.filter((s) => s.itemType === "CAREER")
+
+  return (
+    <div className="space-y-6">
+      {/* Intro banner */}
+      <div className="flex flex-col gap-4 rounded-2xl border bg-card/50 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Compass className="h-5 w-5" />
+          </div>
+          <div>
+            <h3 className="text-base font-semibold">Career Pathways</h3>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Recommended careers from the complete Career Library, each linked
+              to real courses from the database — with compatibility scores and
+              qualification pathways.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button size="sm" onClick={onPredictor}>
+            <Sparkles className="h-4 w-4" /> Career Predictor
+          </Button>
+          <Button size="sm" variant="outline" onClick={onFinder}>
+            <GraduationCap className="h-4 w-4" /> Course Finder
+          </Button>
+        </div>
+      </div>
+
+      {/* Saved careers */}
+      {savedCareers.length > 0 && (
+        <div>
+          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+            <Briefcase className="h-4 w-4" /> Saved Careers
+            <Badge variant="secondary">{savedCareers.length}</Badge>
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {savedCareers.map((c) => (
+              <Badge key={c.id} variant="outline" className="gap-1.5 py-1.5 text-xs">
+                <Briefcase className="h-3 w-3" />
+                {c.title}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recommended careers */}
+      {isLoading || dashboardLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : (data?.predictions?.length ?? 0) === 0 ? (
+        <Card className="py-10">
+          <CardContent className="flex flex-col items-center text-center">
+            <Compass className="h-10 w-10 text-muted-foreground" />
+            <p className="mt-3 text-base font-medium">No career matches yet</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Complete your profile (field of interest and career goals) to see
+              personalised career pathways.
+            </p>
+            <Button className="mt-4" size="sm" onClick={onPredictor}>
+              Try the Career Predictor
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+            <Target className="h-4 w-4" />
+            Recommended careers for you
+            <Badge variant="secondary">{data?.predictions?.length ?? 0}</Badge>
+          </h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            {data!.predictions.map((p, idx) => (
+              <motion.div
+                key={p.career.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.2) }}
+              >
+                <Card className="card-hover h-full py-4">
+                  <CardContent className="space-y-3 px-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate font-semibold">{p.career.name}</span>
+                          {p.isEmerging ? (
+                            <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                              <Sparkles className="mr-1 h-3 w-3" /> Emerging
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary">Established</Badge>
+                          )}
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {p.career.summary}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-center">
+                        <span
+                          className={cn(
+                            "text-lg font-bold tabular-nums",
+                            p.score >= 70
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : p.score >= 40
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-muted-foreground"
+                          )}
+                        >
+                          {p.score}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                          match
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Briefcase className="h-3 w-3" /> {p.career.category}
+                      </span>
+                      {p.career.avgSalary && (
+                        <span className="inline-flex items-center gap-1">
+                          <TrendingUp className="h-3 w-3" /> {p.career.avgSalary.split(";")[0]}
+                        </span>
+                      )}
+                    </div>
+                    {p.reasons.length > 0 && (
+                      <p className="line-clamp-1 text-xs text-muted-foreground">
+                        <CheckCircle2 className="mr-1 inline h-3 w-3 text-emerald-500" />
+                        {p.reasons[0]}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between gap-2 border-t pt-2.5">
+                      <span className="text-xs text-muted-foreground">
+                        {p.recommendedCourses.length} linked course
+                        {p.recommendedCourses.length === 1 ? "" : "s"}
+                      </span>
+                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onPredictor}>
+                        View pathway
+                        <ArrowRight className="ml-1 h-3 w-3" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function SmartRecommendationsTab({

@@ -320,3 +320,13 @@ model Career {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }
+
+// Key-value store for configurable platform rules — e.g. the recommendation
+// scoring weights used by the AI Course Finder and Future Career Predictor,
+// and the emerging-career keyword list. Managed from the Admin Panel so
+// routine tuning requires no code changes.
+model SystemConfig {
+  key       String   @id
+  value     String   // JSON blob
+  updatedAt DateTime @updatedAt
+}

@@ -3,13 +3,17 @@
 /**
  * AI Course Finder — full view component
  * ---------------------------------------
- * 3 tabs:
+ * 4 tabs:
  *   1. Assessment — 7-step wizard that POSTs answers to /api/courses/finder
- *      and renders the Top 10 recommended courses with compatibility scores.
+ *      and renders the Top 10 recommended courses with compatibility scores
+ *      and the careers available after each course (linkedCareers).
  *   2. Conversational Search — keyword-based natural language query against
  *      /api/courses/search.
  *   3. Compare Courses — side-by-side comparison of 2-3 selected courses,
  *      backed by /api/courses/compare.
+ *   4. Career Pathways — searchable explorer over the career library
+ *      (/api/careers); pick a career and see the courses that lead to it
+ *      via the two-way course↔career mapping (/api/mapping/courses).
  *
  * No external AI APIs are used — the recommendation engine is a pure
  * rule-based scoring system living in `@/lib/course-finder`.
@@ -79,6 +83,7 @@ import {
   Gauge,
   GitCompare,
   GraduationCap,
+  Info,
   Layers,
   Lightbulb,
   ListChecks,
@@ -87,6 +92,7 @@ import {
   MessageSquare,
   Plus,
   RotateCcw,
+  Route,
   Search,
   Sparkles,
   Target,
@@ -102,10 +108,72 @@ import type { AssessmentAnswers, ScoredCourse } from "@/lib/course-finder"
 
 type Course = Omit<ScoredCourse, "score" | "reasons" | "scoreBreakdown">
 
+/** A career linked to a recommended course (COURSE → CAREERS mapping). */
+type LinkedCareer = {
+  career: {
+    id: string
+    name: string
+    slug: string
+    category: string
+    avgSalary: string | null
+    outlook: string | null
+    keySkills: string[]
+    isEmerging: boolean
+  }
+  relevance: number // 0-100
+  reason: string
+  pathwayNote?: string
+}
+
+/** Recommended course as returned by /api/courses/finder (with linked careers). */
+type FinderCourse = ScoredCourse & { linkedCareers: LinkedCareer[] }
+
 type FinderResponse = {
-  recommendations: ScoredCourse[]
+  recommendations: FinderCourse[]
   totalCoursesScanned: number
+  totalCareersConsidered: number
+  totalEmergingCareers: number
   answers: AssessmentAnswers
+}
+
+/** Career library item from GET /api/careers (arrays pre-parsed by the API). */
+type PathwayCareer = {
+  id: string
+  name: string
+  slug: string
+  category: string
+  summary: string
+  avgSalary: string | null
+  outlook: string | null
+  keySkills: string[]
+  careerPath: {
+    stage: string
+    role?: string
+    description?: string
+    salaryRange?: string
+  }[]
+}
+
+/** A course linked to a career (CAREER → COURSES mapping). */
+type PathwayCourseLink = {
+  course: {
+    id: string
+    title: string
+    level: string
+    field: string | null
+    duration: string | null
+    avgFees: string | null
+    country: { name: string; code: string } | null
+  }
+  relevance: number // 0-100
+  reason: string
+  pathwayNote?: string
+}
+
+type PathwayCoursesResponse = {
+  career: { id: string; name: string; slug: string; category: string }
+  courses: PathwayCourseLink[]
+  totalCoursesConsidered: number
 }
 
 type SearchResponse = {
@@ -323,10 +391,32 @@ function readCompareFromStorage(): Course[] {
   }
 }
 
+/** Convert a pathway mapping course link into a Course for the compare list. */
+function pathwayCourseToCourse(p: PathwayCourseLink): Course {
+  return {
+    id: p.course.id,
+    title: p.course.title,
+    level: p.course.level,
+    field: p.course.field ?? null,
+    description: "",
+    duration: p.course.duration ?? null,
+    mode: null,
+    eligibility: null,
+    avgFees: p.course.avgFees ?? null,
+    careerProspects: [],
+    skills: [],
+    syllabus: [],
+    certifications: [],
+    country: p.course.country ?? null,
+  }
+}
+
 // ---- Sub-components -------------------------------------------------------
 
 function ScoreCircle({ score, size = 72 }: { score: number; size?: number }) {
-  const stroke = 6
+  // Compact circles (per-career / pathway relevance) hide the label.
+  const compact = size < 56
+  const stroke = compact ? 4 : 6
   const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius
   const clamped = Math.max(0, Math.min(100, score))
@@ -364,10 +454,19 @@ function ScoreCircle({ score, size = 72 }: { score: number; size?: number }) {
           scoreTextClass(score)
         )}
       >
-        <span className="text-lg font-bold leading-none tabular-nums">{score}</span>
-        <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider opacity-70">
-          match
+        <span
+          className={cn(
+            "font-bold leading-none tabular-nums",
+            compact ? "text-xs" : "text-lg"
+          )}
+        >
+          {score}
         </span>
+        {!compact && (
+          <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider opacity-70">
+            match
+          </span>
+        )}
       </div>
     </div>
   )
@@ -484,7 +583,7 @@ function CourseResultCard({
   onToggleCompare,
   onView,
 }: {
-  course: ScoredCourse
+  course: FinderCourse
   saved: boolean
   onToggleSave: () => void
   inCompare: boolean
@@ -612,6 +711,33 @@ function CourseResultCard({
           </div>
         )}
 
+        {/* Careers after this course (preview — full list in the dialog) */}
+        {course.linkedCareers.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <Route className="h-3 w-3" /> Careers after this course
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {course.linkedCareers.slice(0, 3).map((lc) => (
+                <span
+                  key={lc.career.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[10px] font-medium text-foreground/80"
+                >
+                  {lc.career.name}
+                  <span className="rounded-full bg-primary/10 px-1 text-[9px] font-bold tabular-nums text-primary">
+                    {lc.relevance}
+                  </span>
+                </span>
+              ))}
+              {course.linkedCareers.length > 3 && (
+                <span className="text-[10px] text-muted-foreground">
+                  +{course.linkedCareers.length - 3} more
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Score breakdown (collapsible) */}
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-primary hover:underline">
@@ -662,14 +788,18 @@ function CourseDetailDialog({
   onToggleSave,
   inCompare,
   onToggleCompare,
+  savedCareerIds,
+  onToggleSaveCareer,
 }: {
-  course: ScoredCourse | null
+  course: FinderCourse | null
   open: boolean
   onOpenChange: (o: boolean) => void
   saved: boolean
   onToggleSave: () => void
   inCompare: boolean
   onToggleCompare: () => void
+  savedCareerIds: Set<string>
+  onToggleSaveCareer: (link: LinkedCareer) => void
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -801,6 +931,96 @@ function CourseDetailDialog({
                       >
                         {p}
                       </Badge>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Careers after this course (two-way mapping engine) */}
+              {course.linkedCareers.length > 0 && (
+                <section>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-primary">
+                    <Route className="h-3.5 w-3.5" /> Careers After This
+                    Course
+                  </h3>
+                  <div className="space-y-2.5">
+                    {course.linkedCareers.slice(0, 8).map((lc) => (
+                      <div
+                        key={lc.career.id}
+                        className="rounded-xl border bg-muted/20 p-3"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-bold leading-snug">
+                                {lc.career.name}
+                              </span>
+                              <Badge variant="outline" className="text-[10px]">
+                                {lc.career.category}
+                              </Badge>
+                              {lc.career.isEmerging ? (
+                                <Badge
+                                  variant="outline"
+                                  className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
+                                >
+                                  <Sparkles className="h-3 w-3" /> Emerging
+                                </Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                >
+                                  Established
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {lc.reason}
+                            </p>
+                            {lc.career.keySkills.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1">
+                                {lc.career.keySkills
+                                  .slice(0, 4)
+                                  .map((s, i) => (
+                                    <span
+                                      key={i}
+                                      className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                                    >
+                                      {s}
+                                    </span>
+                                  ))}
+                              </div>
+                            )}
+                            {lc.pathwayNote && (
+                              <div className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-[11px] text-amber-700 dark:text-amber-300">
+                                <Info className="mt-0.5 h-3 w-3 shrink-0" />
+                                <span>{lc.pathwayNote}</span>
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 flex-col items-center gap-1.5">
+                            <ScoreCircle score={lc.relevance} size={44} />
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 w-7 p-0"
+                              onClick={() => onToggleSaveCareer(lc)}
+                              aria-label={
+                                savedCareerIds.has(lc.career.id)
+                                  ? `Unsave ${lc.career.name} career`
+                                  : `Save ${lc.career.name} career`
+                              }
+                              aria-pressed={savedCareerIds.has(lc.career.id)}
+                            >
+                              {savedCareerIds.has(lc.career.id) ? (
+                                <BookmarkCheck className="h-4 w-4 text-primary" />
+                              ) : (
+                                <Bookmark className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </section>
@@ -1021,6 +1241,15 @@ function PrintReport({
                   <strong>Career prospects:</strong> {c.careerProspects.join(", ")}
                 </p>
               )}
+              {c.linkedCareers.length > 0 && (
+                <p className="mt-0.5 text-xs text-gray-700">
+                  <strong>Careers after this course:</strong>{" "}
+                  {c.linkedCareers
+                    .slice(0, 3)
+                    .map((lc) => `${lc.career.name} (${lc.relevance})`)
+                    .join(", ")}
+                </p>
+              )}
             </li>
           ))}
         </ol>
@@ -1055,8 +1284,11 @@ export function CourseFinderView() {
   const [customGoalInput, setCustomGoalInput] = useState("")
 
   // --- Results / dialog / saved state ---
-  const [viewingCourse, setViewingCourse] = useState<ScoredCourse | null>(null)
+  const [viewingCourse, setViewingCourse] = useState<FinderCourse | null>(null)
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
+  const [savedCareerIds, setSavedCareerIds] = useState<Set<string>>(
+    () => new Set()
+  )
 
   // --- Conversational search state ---
   const [searchInput, setSearchInput] = useState("")
@@ -1240,6 +1472,45 @@ export function CourseFinderView() {
     }
     setCompareCourses((prev) => [...prev, normalized])
     toast.success("Added to comparison")
+  }
+
+  // --- Save career to the platform SavedItem API (itemType: CAREER) ---
+  const toggleSaveCareer = async (link: LinkedCareer) => {
+    const willSave = !savedCareerIds.has(link.career.id)
+    if (!willSave) {
+      setSavedCareerIds((prev) => {
+        const next = new Set(prev)
+        next.delete(link.career.id)
+        return next
+      })
+      toast.success("Removed from saved careers")
+      return
+    }
+    try {
+      const r = await fetch("/api/saved", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemType: "CAREER",
+          itemId: link.career.id,
+          title: link.career.name,
+          subtitle: link.career.category,
+          meta: JSON.stringify({
+            relevance: link.relevance,
+            reason: link.reason,
+          }),
+        }),
+      })
+      if (r.status === 401) {
+        toast.info("Sign in to save")
+        return
+      }
+      if (!r.ok) throw new Error("Failed to save career")
+      setSavedCareerIds((prev) => new Set(prev).add(link.career.id))
+      toast.success("Career saved to your dashboard")
+    } catch {
+      toast.error("Failed to save career")
+    }
   }
 
   // --- Career goal input handlers ---
@@ -1585,15 +1856,16 @@ export function CourseFinderView() {
           <span className="gradient-text">Find Your Perfect Course</span>
         </h1>
         <p className="mt-3 max-w-2xl text-muted-foreground">
-          Take a quick 7-step assessment, search courses conversationally, or
-          compare shortlisted programs side-by-side. Our rule-based engine
-          scores every course across 7 dimensions to surface the best matches
-          for your profile.
+          Take a quick 7-step assessment, search courses conversationally,
+          compare shortlisted programs side-by-side, or explore the career
+          pathways any course can unlock. Our rule-based engine scores every
+          course across 7 dimensions to surface the best matches for your
+          profile.
         </p>
       </header>
 
       <Tabs defaultValue="assessment" className="no-print">
-        <TabsList className="grid w-full grid-cols-3 sm:w-auto sm:inline-flex">
+        <TabsList className="grid w-full grid-cols-4 sm:w-auto sm:inline-flex">
           <TabsTrigger value="assessment" className="gap-1.5">
             <Compass className="h-4 w-4" />
             <span className="hidden sm:inline">Assessment</span>
@@ -1608,6 +1880,11 @@ export function CourseFinderView() {
             <GitCompare className="h-4 w-4" />
             <span className="hidden sm:inline">Compare</span>
             <span className="sm:hidden">Compare</span>
+          </TabsTrigger>
+          <TabsTrigger value="pathways" className="gap-1.5">
+            <Route className="h-4 w-4" />
+            <span className="hidden sm:inline">Career Pathways</span>
+            <span className="sm:hidden">Pathways</span>
           </TabsTrigger>
         </TabsList>
 
@@ -1887,6 +2164,14 @@ export function CourseFinderView() {
             />
           )}
         </TabsContent>
+
+        {/* --- Tab 4: Career Pathways ----------------------------------- */}
+        <TabsContent value="pathways" className="mt-6">
+          <CareerPathwaysPanel
+            compareIds={compareIds}
+            onToggleCompare={toggleCompare}
+          />
+        </TabsContent>
       </Tabs>
 
       {/* Hidden printable report — visible only when printing */}
@@ -1903,6 +2188,8 @@ export function CourseFinderView() {
         onToggleSave={() => viewingCourse && toggleSave(viewingCourse)}
         inCompare={!!viewingCourse && compareIds.includes(viewingCourse.id)}
         onToggleCompare={() => viewingCourse && toggleCompare(viewingCourse)}
+        savedCareerIds={savedCareerIds}
+        onToggleSaveCareer={toggleSaveCareer}
       />
     </div>
   )
@@ -1941,8 +2228,8 @@ function AssessmentResults({
   data: FinderResponse
   savedIds: Set<string>
   compareIds: string[]
-  viewingCourse: ScoredCourse | null
-  onSetViewingCourse: (c: ScoredCourse) => void
+  viewingCourse: FinderCourse | null
+  onSetViewingCourse: (c: FinderCourse) => void
   onToggleSave: (c: ScoredCourse) => void
   onToggleCompare: (c: ScoredCourse) => void
   onEditAnswers: () => void
@@ -1958,11 +2245,16 @@ function AssessmentResults({
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
               <TrendingUp className="h-3.5 w-3.5" />
-              {data.totalCoursesScanned} courses scanned
+              Top matches
             </div>
             <h2 className="mt-1 text-xl font-bold">
               Your Top {data.recommendations.length} Recommendations
             </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {data.totalCoursesScanned} courses scanned ·{" "}
+              {data.totalCareersConsidered} careers linked ·{" "}
+              {data.totalEmergingCareers} emerging careers
+            </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Generated {generatedAt}
             </p>
@@ -2321,5 +2613,397 @@ function CompareTable({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+// ---- Tab 4: Career Pathways explorer --------------------------------------
+
+function PathwayCourseSkeleton() {
+  return (
+    <Card className="rounded-2xl">
+      <CardContent className="space-y-3 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-5 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
+          <Skeleton className="h-12 w-12 rounded-full" />
+        </div>
+        <Skeleton className="h-3 w-2/3" />
+      </CardContent>
+    </Card>
+  )
+}
+
+function PathwayCourseCard({
+  link,
+  inCompare,
+  onToggleCompare,
+}: {
+  link: PathwayCourseLink
+  inCompare: boolean
+  onToggleCompare: () => void
+}) {
+  return (
+    <Card className="flex h-full flex-col rounded-2xl transition-all hover:shadow-sm">
+      <CardContent className="flex flex-1 flex-col gap-3 p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+              <Badge variant="secondary">
+                {LEVEL_LABELS[link.course.level] || link.course.level}
+              </Badge>
+              {link.course.field && (
+                <Badge variant="outline">{link.course.field}</Badge>
+              )}
+            </div>
+            <h4 className="text-sm font-semibold leading-snug">
+              {link.course.title}
+            </h4>
+            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              {link.course.duration && (
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" />
+                  {link.course.duration}
+                </span>
+              )}
+              {link.course.avgFees && (
+                <span className="inline-flex items-center gap-1">
+                  <Wallet className="h-3.5 w-3.5" />
+                  {link.course.avgFees}
+                </span>
+              )}
+            </div>
+          </div>
+          <ScoreCircle score={link.relevance} size={48} />
+        </div>
+
+        <p className="text-xs text-muted-foreground">{link.reason}</p>
+
+        {link.pathwayNote && (
+          <div className="flex items-start gap-1.5 rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>{link.pathwayNote}</span>
+          </div>
+        )}
+
+        <div className="mt-auto flex justify-end border-t pt-3">
+          <Button
+            size="sm"
+            variant={inCompare ? "secondary" : "outline"}
+            onClick={onToggleCompare}
+          >
+            <GitCompare className="mr-1 h-3.5 w-3.5" />
+            {inCompare ? "Added to Compare" : "Compare"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function CareerPathwaysPanel({
+  compareIds,
+  onToggleCompare,
+}: {
+  compareIds: string[]
+  onToggleCompare: (course: ScoredCourse | Course) => void
+}) {
+  const [searchText, setSearchText] = useState("")
+  const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null)
+
+  // Career library (149 records — arrays are pre-parsed by the API).
+  const { data: careers = [], isLoading: careersLoading } =
+    useQuery<PathwayCareer[]>({
+      queryKey: ["pathways-careers"],
+      queryFn: async () => {
+        const r = await fetch("/api/careers?limit=300")
+        if (!r.ok) throw new Error("Failed to load careers")
+        return r.json()
+      },
+    })
+
+  // Courses that lead to the selected career (fires once a career is picked).
+  const { data: mapping, isLoading: mappingLoading } =
+    useQuery<PathwayCoursesResponse>({
+      queryKey: ["pathway-courses", selectedSlug],
+      queryFn: async () => {
+        const r = await fetch(
+          `/api/mapping/courses?careerSlug=${encodeURIComponent(
+            selectedSlug ?? ""
+          )}&limit=10`
+        )
+        if (!r.ok) throw new Error("Failed to load courses for this career")
+        return r.json()
+      },
+      enabled: !!selectedSlug,
+    })
+
+  // Filter-as-you-type on career name and category.
+  const filteredCareers = useMemo(() => {
+    const q = searchText.trim().toLowerCase()
+    if (!q) return careers
+    return careers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q)
+    )
+  }, [careers, searchText])
+
+  const selectedCareer = useMemo(
+    () => careers.find((c) => c.slug === selectedSlug) ?? null,
+    [careers, selectedSlug]
+  )
+
+  const handleSelectCareer = (career: PathwayCareer) => {
+    setSelectedSlug(career.slug)
+    setSearchText(career.name)
+    setDropdownOpen(false)
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-5">
+      {/* Left — career selector + selected career card */}
+      <div className="space-y-4 lg:col-span-2">
+        <Card className="rounded-2xl">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Route className="h-5 w-5 text-primary" />
+              Explore a Career
+            </CardTitle>
+            <CardDescription>
+              {careersLoading
+                ? "Loading the career library…"
+                : `Search ${careers.length} careers and see the courses that lead there.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchText}
+                onChange={(e) => {
+                  setSearchText(e.target.value)
+                  setDropdownOpen(true)
+                }}
+                onFocus={() => setDropdownOpen(true)}
+                onBlur={() => setDropdownOpen(false)}
+                placeholder="Type to search careers… e.g. Data Scientist"
+                className="pl-9"
+                aria-label="Search careers"
+              />
+              {searchText && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setSearchText("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  aria-label="Clear career search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+              {dropdownOpen && (
+                <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-popover p-1 shadow-lg">
+                  {careersLoading ? (
+                    <div className="space-y-2 p-2">
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full" />
+                    </div>
+                  ) : filteredCareers.length === 0 ? (
+                    <p className="p-3 text-center text-xs text-muted-foreground">
+                      No careers match &quot;{searchText}&quot;
+                    </p>
+                  ) : (
+                    filteredCareers.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => handleSelectCareer(c)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent",
+                          c.slug === selectedSlug &&
+                            "bg-primary/10 text-primary"
+                        )}
+                      >
+                        <span className="truncate font-medium">{c.name}</span>
+                        <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                          {c.category}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {selectedCareer ? (
+          <Card className="rounded-2xl border-primary/40 bg-primary/5">
+            <CardHeader className="pb-2">
+              <Badge
+                variant="secondary"
+                className="w-fit bg-primary/10 text-primary"
+              >
+                {selectedCareer.category}
+              </Badge>
+              <CardTitle className="text-lg leading-snug">
+                {selectedCareer.name}
+              </CardTitle>
+              {selectedCareer.summary && (
+                <CardDescription className="line-clamp-3">
+                  {selectedCareer.summary}
+                </CardDescription>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {selectedCareer.avgSalary && (
+                <div className="flex items-start gap-1.5 rounded-lg border bg-card p-2.5 text-xs text-foreground/90">
+                  <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>{selectedCareer.avgSalary}</span>
+                </div>
+              )}
+              {selectedCareer.outlook && (
+                <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <TrendingUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span className="line-clamp-3">
+                    {selectedCareer.outlook}
+                  </span>
+                </div>
+              )}
+              {selectedCareer.careerPath.length > 0 && (
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <Route className="h-3 w-3" /> Career path
+                  </div>
+                  <div className="space-y-1.5">
+                    {selectedCareer.careerPath.map((s, i) => (
+                      <div
+                        key={i}
+                        className="flex items-start gap-2 rounded-lg border bg-card p-2"
+                      >
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold leading-snug">
+                            {s.role || s.stage}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                            {s.stage}
+                            {s.salaryRange ? ` · ${s.salaryRange}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {selectedCareer.keySkills.length > 0 && (
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <Wrench className="h-3 w-3" /> Key skills
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedCareer.keySkills.slice(0, 8).map((s, i) => (
+                      <span
+                        key={i}
+                        className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-12 text-center">
+            <Route className="h-8 w-8 text-muted-foreground" />
+            <h3 className="mt-3 text-sm font-semibold">No career selected</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Search above and pick a career to see its pathway.
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Right — courses that lead to the selected career */}
+      <div className="lg:col-span-3">
+        {selectedCareer ? (
+          <>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-semibold">
+                <GraduationCap className="h-4 w-4 text-primary" />
+                Courses that lead to {selectedCareer.name}
+              </h3>
+              {mapping && (
+                <Badge variant="outline" className="shrink-0">
+                  Top {mapping.courses.length} of{" "}
+                  {mapping.totalCoursesConsidered} courses
+                </Badge>
+              )}
+            </div>
+            {mappingLoading ? (
+              <div className="space-y-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <PathwayCourseSkeleton key={i} />
+                ))}
+              </div>
+            ) : !mapping || mapping.courses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-16 text-center">
+                <Lightbulb className="h-10 w-10 text-muted-foreground" />
+                <h3 className="mt-3 text-lg font-semibold">
+                  No courses mapped yet
+                </h3>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                  We couldn&apos;t find courses that lead to{" "}
+                  {selectedCareer.name}. Try a closely related career.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {mapping.courses.map((p, idx) => (
+                  <motion.div
+                    key={p.course.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.25,
+                      delay: Math.min(idx * 0.04, 0.3),
+                    }}
+                  >
+                    <PathwayCourseCard
+                      link={p}
+                      inCompare={compareIds.includes(p.course.id)}
+                      onToggleCompare={() =>
+                        onToggleCompare(pathwayCourseToCourse(p))
+                      }
+                    />
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="flex h-full min-h-[320px] flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-16 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <Route className="h-7 w-7" />
+            </div>
+            <h3 className="mt-4 text-lg font-semibold">
+              Pick a career to explore pathways
+            </h3>
+            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+              Choose any career from the library to see the courses that can
+              get you there — with relevance scores and pathway notes.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

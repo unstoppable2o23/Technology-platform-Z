@@ -1,36 +1,23 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
-import { predictCareers, type CareerPredictionInput } from "@/lib/career-predictor"
+import { predictCareersFromDb, type CareerPredictionInput } from "@/lib/career-matcher"
+import { getCoursesForCareer } from "@/lib/course-career-map"
+import { toDbCareer } from "@/lib/career-types"
+import { getRecommendationConfig } from "@/lib/recommendation-config"
+import { toParsedCourse } from "@/lib/course-parse"
 
 /**
  * Future Career Predictor — POST /api/careers/predict
  *
- * Takes a student's education, skills, interests, and career goals,
- * then returns the top 5 recommended emerging career paths with
- * compatibility scores, reasons, and linked course recommendations.
+ * Scores EVERY published career in the Career Library (140+ existing careers
+ * plus new emerging/future careers) against the student's education, stream,
+ * subjects, skills, interests and career goals — then links each recommended
+ * career to real courses from the complete course database.
  *
- * No external AI APIs — pure rule-based weighted scoring.
+ * No external AI APIs — pure rule-based weighted scoring, with all matching
+ * derived dynamically from the career records themselves. Careers or courses
+ * added by administrators are included automatically.
  */
-
-function parseRich(value: string | null) {
-  const empty = { careerProspects: [] as string[], skills: [] as string[], syllabus: [] as string[], certifications: [] as string[] }
-  if (!value) return empty
-  try {
-    const parsed = JSON.parse(value)
-    if (Array.isArray(parsed)) return { ...empty, careerProspects: parsed.map(String) }
-    if (typeof parsed === "object" && parsed !== null) {
-      return {
-        careerProspects: Array.isArray(parsed.jobs) ? parsed.jobs.map(String) : [],
-        skills: Array.isArray(parsed.skills) ? parsed.skills.map(String) : [],
-        syllabus: Array.isArray(parsed.syllabus) ? parsed.syllabus.map(String) : [],
-        certifications: Array.isArray(parsed.certifications) ? parsed.certifications.map(String) : [],
-      }
-    }
-    return empty
-  } catch {
-    return empty
-  }
-}
 
 export async function POST(req: Request) {
   try {
@@ -44,50 +31,56 @@ export async function POST(req: Request) {
       careerGoals: Array.isArray(body.careerGoals) ? body.careerGoals : [],
     }
 
-    // Get predictions
-    const predictions = predictCareers(input, 5)
+    const config = await getRecommendationConfig()
+    const limit = Math.min(12, Math.max(1, Number(body.limit) || 6))
 
-    // For each predicted career, fetch recommended courses from the DB
-    const predictionsWithCourses = await Promise.all(
-      predictions.map(async (p) => {
-        if (p.career.recommendedCourseFields.length === 0) {
-          return { ...p, recommendedCourses: [] }
-        }
-        const rawCourses = (await db.course.findMany({
-          where: { field: { in: p.career.recommendedCourseFields } },
-          take: 5,
-          orderBy: { title: "asc" },
-        })) as unknown as Array<Record<string, unknown> & {
-          id: string; title: string; level: string; field: string | null
-          duration: string | null; avgFees: string | null; careerProspects: string | null
-        }>
+    // ALL published careers participate — the library is never filtered
+    const careers = (await db.career.findMany({
+      where: { isPublished: true },
+    })).map(toDbCareer)
 
-        const recommendedCourses = rawCourses.map((c) => {
-          const rich = parseRich(c.careerProspects as string | null)
-          return {
-            id: c.id,
-            title: c.title,
-            level: c.level,
-            field: c.field,
-            duration: c.duration,
-            avgFees: c.avgFees,
-            skills: rich.skills,
-          }
-        })
-        return { ...p, recommendedCourses }
-      }),
-    )
+    const predictions = predictCareersFromDb(careers, input, config.careerPredictor, limit)
+
+    // Link each predicted career to real courses (CAREER → COURSES direction).
+    // The full course database participates — links are derived from course
+    // fields, listed career prospects, levels and skills at runtime.
+    const rawCourses = await db.course.findMany({ take: 2000 })
+    const courses = rawCourses.map(toParsedCourse)
+
+    const predictionsWithCourses = predictions.map((p) => {
+      const links = getCoursesForCareer(p.career, courses, 8)
+      return {
+        ...p,
+        recommendedCourses: links.map((l) => ({
+          id: l.course.id,
+          title: l.course.title,
+          level: l.course.level,
+          field: l.course.field,
+          duration: l.course.duration,
+          avgFees: l.course.avgFees,
+          skills: [],
+          relevance: l.relevance,
+          reason: l.reason,
+          pathwayNote: l.pathwayNote,
+        })),
+      }
+    })
 
     return NextResponse.json({
       predictions: predictionsWithCourses,
       input,
+      meta: {
+        careersConsidered: careers.length,
+        coursesConsidered: courses.length,
+        emergingConsidered: predictions.filter((p) => p.isEmerging).length,
+      },
     })
   } catch (e) {
     console.error("Career predict error:", e)
     const msg = e instanceof Error ? e.message : String(e)
     return NextResponse.json(
       { error: "Failed to predict careers", detail: msg.substring(0, 300) },
-      { status: 500 },
+      { status: 500 }
     )
   }
 }
