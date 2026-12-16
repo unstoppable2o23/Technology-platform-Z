@@ -1319,6 +1319,8 @@ const RESOURCES: ResourceConfig[] = [
 type WeightsConfig = {
   careerPredictor: { goals: number; interests: number; skills: number; subjects: number; stream: number; education: number }
   courseFinder: { educationLevel: number; fieldInterest: number; skillsAlignment: number; budget: number; duration: number; careerGoal: number; mode: number }
+  searchWeights: { courseName: number; subject: number; interest: number; careerGoal: number; skills: number; categoryQualification: number }
+  searchSynonyms: string[][]
 }
 
 const PREDICTOR_DIMENSIONS: { key: keyof WeightsConfig["careerPredictor"]; label: string; help: string }[] = [
@@ -1340,6 +1342,15 @@ const FINDER_DIMENSIONS: { key: keyof WeightsConfig["courseFinder"]; label: stri
   { key: "mode", label: "Study Mode", help: "Full-time / Online preference" },
 ]
 
+const SEARCH_DIMENSIONS: { key: keyof WeightsConfig["searchWeights"]; label: string; help: string }[] = [
+  { key: "courseName", label: "Course Name Relevance", help: "Query keywords vs the course title" },
+  { key: "subject", label: "Subject Relevance", help: "Query keywords vs syllabus & eligibility subjects" },
+  { key: "interest", label: "Interest Relevance", help: "Query topics vs field & description" },
+  { key: "careerGoal", label: "Career Goal Relevance", help: "Mentioned careers vs course prospects & pathways" },
+  { key: "skills", label: "Skills Relevance", help: "Query skills vs course skills/syllabus" },
+  { key: "categoryQualification", label: "Category & Qualification", help: "Field category, level & stream eligibility fit" },
+]
+
 function RecommendationRulesTab() {
   const qc = useQueryClient()
   const { data, isLoading } = useQuery<{ config: WeightsConfig; defaults: WeightsConfig }>({
@@ -1355,7 +1366,7 @@ function RecommendationRulesTab() {
   const current = draft ?? data?.config ?? null
 
   const saveMutation = useMutation({
-    mutationFn: async (payload: WeightsConfig) => {
+    mutationFn: async (payload: Omit<WeightsConfig, "searchSynonyms"> & { searchSynonyms?: string | string[][] }) => {
       const res = await fetch("/api/admin/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1368,10 +1379,19 @@ function RecommendationRulesTab() {
     onSuccess: () => {
       toast.success("Recommendation rules saved — new weights apply immediately")
       setDraft(null)
+      setSynonymText(null)
       qc.invalidateQueries({ queryKey: ["admin", "config"] })
     },
     onError: (e: any) => toast.error(e?.message || "Could not save"),
   })
+
+  const handleSave = () => {
+    if (!current) return
+    saveMutation.mutate({
+      ...current,
+      ...(synonymsDirty ? { searchSynonyms: effectiveSynonymText as string | string[][] } : {}),
+    })
+  }
 
   const resetMutation = useMutation({
     mutationFn: async () => {
@@ -1382,12 +1402,13 @@ function RecommendationRulesTab() {
     onSuccess: () => {
       toast.success("Reset to platform defaults")
       setDraft(null)
+      setSynonymText(null)
       qc.invalidateQueries({ queryKey: ["admin", "config"] })
     },
     onError: (e: any) => toast.error(e?.message || "Could not reset"),
   })
 
-  const setWeight = (engine: "careerPredictor" | "courseFinder", key: string, value: number) => {
+  const setWeight = (engine: "careerPredictor" | "courseFinder" | "searchWeights", key: string, value: number) => {
     if (!current) return
     setDraft({
       ...current,
@@ -1395,12 +1416,23 @@ function RecommendationRulesTab() {
     } as WeightsConfig)
   }
 
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(data?.config)
+  // Synonym dictionary as editable text ("genai = generative ai, llm" lines)
+  const [synonymText, setSynonymText] = useState<string | null>(null)
+  const initialSynonymText = (data?.config.searchSynonyms ?? [])
+    .map((g) => g.join(" = "))
+    .join("\n")
+  const effectiveSynonymText = synonymText ?? initialSynonymText
+  const synonymsDirty = synonymText !== null && synonymText !== initialSynonymText
+
+  const dirty = (!!draft && JSON.stringify(draft) !== JSON.stringify(data?.config)) || synonymsDirty
   const predictorTotal = current
     ? Object.values(current.careerPredictor).reduce((a, b) => a + b, 0)
     : 0
   const finderTotal = current
     ? Object.values(current.courseFinder).reduce((a, b) => a + b, 0)
+    : 0
+  const searchTotal = current
+    ? Object.values(current.searchWeights).reduce((a, b) => a + b, 0)
     : 0
 
   if (isLoading || !current) {
@@ -1493,8 +1525,69 @@ function RecommendationRulesTab() {
         </Card>
       </div>
 
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card className="py-5">
+          <CardHeader>
+            <CardTitle className="text-base">Conversational Search — relevance weights</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Total: {searchTotal} pts (scaled to 100%). These weights rank the
+              courses returned by natural-language searches.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {SEARCH_DIMENSIONS.map((d) => (
+              <div key={d.key} className="space-y-1.5">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">{d.label}</span>
+                  <span className="tabular-nums text-muted-foreground">{current.searchWeights[d.key]}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  step={1}
+                  value={current.searchWeights[d.key]}
+                  onChange={(e) => setWeight("searchWeights", d.key, Number(e.target.value))}
+                  className="w-full accent-emerald-600"
+                  aria-label={`${d.label} weight`}
+                />
+                <p className="text-xs text-muted-foreground">{d.help}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="py-5">
+          <CardHeader>
+            <CardTitle className="text-base">Conversational Search — synonym dictionary</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Add synonym groups the search engine will recognise. One group per
+              line, e.g. <code className="rounded bg-muted px-1">genai = generative ai, llm</code>.
+              These are <strong>added</strong> to the built-in dictionary (AI,
+              ML, CS, IT, EV, cybersecurity and 100+ more) — new courses and
+              careers are searchable automatically from their database fields.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <textarea
+              value={effectiveSynonymText}
+              onChange={(e) => setSynonymText(e.target.value)}
+              placeholder={"genai = generative ai, llm\nholotech = holographic technology"}
+              rows={8}
+              className="w-full rounded-xl border bg-background p-3 font-mono text-xs outline-none focus:ring-2 focus:ring-emerald-500/40"
+              aria-label="Search synonym groups"
+            />
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              {effectiveSynonymText.trim()
+                ? `${effectiveSynonymText.trim().split("\n").filter(Boolean).length} custom group(s)`
+                : "No custom synonyms yet — the built-in dictionary is active."}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={() => current && saveMutation.mutate(current)} disabled={!dirty || saveMutation.isPending}>
+        <Button onClick={handleSave} disabled={!dirty || saveMutation.isPending}>
           {saveMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
           Save Rules
         </Button>

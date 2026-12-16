@@ -88,6 +88,8 @@ const ALIAS_GROUPS: string[][] = [
 ]
 
 function aliasExpand(term: string): string[] {
+  const cached = ALIAS_CACHE.get(term)
+  if (cached) return cached
   const t = normalize(term)
   const result = new Set<string>([t])
   for (const group of ALIAS_GROUPS) {
@@ -101,8 +103,15 @@ function aliasExpand(term: string): string[] {
       group.forEach((g) => result.add(normalize(g)))
     }
   }
-  return [...result]
+  // ALIAS_GROUPS is a static module constant — the expansion of a given
+  // term never changes, so it is safe to cache permanently. This keeps the
+  // two-way mapping fast enough to run against every course/career pair.
+  const out = [...result]
+  ALIAS_CACHE.set(term, out)
+  return out
 }
+
+const ALIAS_CACHE = new Map<string, string[]>()
 
 /** Canonical course-field equivalence (field names + close variants). */
 function fieldsMatch(courseField: string | null, careerField: string): boolean {

@@ -177,10 +177,37 @@ type PathwayCoursesResponse = {
 }
 
 type SearchResponse = {
-  results: Course[]
+  results: SearchCourseResult[]
   intent: string
+  intents: string[]
   matchedFields: string[]
+  detected: {
+    qualification: string | null
+    stream: string | null
+    topics: string[]
+    careers: string[]
+    exclusions: string[]
+    constraints: Record<string, unknown>
+  } | null
   totalResults: number
+  totalScanned?: number
+  totalCareersConsidered?: number
+  fallbackUsed: boolean
+  fallbackNote: string | null
+  suggestions: string[]
+  excludedCount?: number
+  error?: string
+}
+
+/** A course returned by the conversational search — scored, explained and
+ *  linked to careers from the Career Library. */
+type SearchCourseResult = Course & {
+  score: number
+  reasons: string[]
+  scoreBreakdown: { dimension: string; score: number; max: number }[]
+  eligibilityStatus: "eligible" | "needs-qualification"
+  eligibilityNote: string | null
+  linkedCareers: LinkedCareer[]
 }
 
 type CompareResponse = {
@@ -308,10 +335,11 @@ const CAREER_SUGGESTIONS = [
 const MODES = ["Full-time", "Online", "Part-time", "any"]
 
 const SUGGESTED_QUERIES = [
-  "affordable AI courses",
-  "online cybersecurity programs",
-  "short diploma in robotics",
-  "best courses for software engineer",
+  "Courses after 12th science",
+  "I like computers and mathematics",
+  "How can I become a data scientist?",
+  "Affordable online computer courses",
+  "Healthcare courses without becoming a doctor",
 ]
 
 const LEVEL_LABELS: Record<string, string> = {
@@ -326,6 +354,13 @@ const INTENT_LABELS: Record<string, string> = {
   search: "Search",
   recommend: "Recommend",
   compare: "Compare",
+  qualification: "Qualification",
+  interest: "Interests",
+  career: "Career goal",
+  constraint: "Constraints",
+  stream: "Academic stream",
+  exclusion: "Exclusions",
+  combined: "Combined query",
   budget: "Budget-friendly",
   online: "Online programs",
   short: "Short duration",
@@ -1293,6 +1328,10 @@ export function CourseFinderView() {
   // --- Conversational search state ---
   const [searchInput, setSearchInput] = useState("")
   const [activeQuery, setActiveQuery] = useState("")
+  // Reuse the 7-step assessment answers as search context when available.
+  const [useAssessmentCtx, setUseAssessmentCtx] = useState(true)
+  const assessmentReady =
+    !!answers.currentEducation || answers.interests.length > 0 || answers.skills.length > 0
 
   // --- Compare list (persisted to sessionStorage) ---
   const [compareCourses, setCompareCourses] = useState<Course[]>(() =>
@@ -1334,16 +1373,48 @@ export function CourseFinderView() {
   })
 
   // --- Conversational search query (fires only when the user submits) ---
-  const { data: searchData, isLoading: searchLoading } = useQuery<SearchResponse>({
-    queryKey: ["course-search", activeQuery],
+  // POST carries the student's assessment answers as optional relevance
+  // context (Part 9 integration) — the query signal always wins.
+  const searchCtx = useMemo(
+    () =>
+      useAssessmentCtx && assessmentReady
+        ? {
+            currentEducation: answers.currentEducation,
+            stream: answers.stream,
+            favoriteSubjects: answers.favoriteSubjects,
+            skills: answers.skills,
+            interests: answers.interests,
+            budget: answers.budget,
+            careerGoals: answers.careerGoals,
+          }
+        : undefined,
+    [useAssessmentCtx, assessmentReady, answers]
+  )
+
+  const {
+    data: searchData,
+    isLoading: searchLoading,
+    isError: searchError,
+    error: searchErrorObj,
+    refetch: refetchSearch,
+  } = useQuery<SearchResponse, Error>({
+    queryKey: ["course-search", activeQuery, searchCtx],
     queryFn: async () => {
-      const r = await fetch(
-        `/api/courses/search?q=${encodeURIComponent(activeQuery)}`
-      )
-      if (!r.ok) throw new Error("Search failed")
-      return r.json()
+      const r = await fetch("/api/courses/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: activeQuery, assessment: searchCtx }),
+      })
+      const d = await r.json().catch(() => null)
+      if (!r.ok) {
+        throw new Error(
+          d?.error || "Search failed — please try again."
+        )
+      }
+      return d as SearchResponse
     },
     enabled: activeQuery.trim().length > 0,
+    retry: 1,
   })
 
   // --- Compare query (fires when 2+ courses are selected) ---
@@ -1536,6 +1607,11 @@ export function CourseFinderView() {
   const handleSuggestedQuery = (q: string) => {
     setSearchInput(q)
     setActiveQuery(q)
+  }
+
+  const handleNewSearch = () => {
+    setSearchInput("")
+    setActiveQuery("")
   }
 
   // --- Print handler ---
@@ -2017,20 +2093,23 @@ export function CourseFinderView() {
                 Conversational Course Search
               </CardTitle>
               <CardDescription>
-                Describe what you&apos;re looking for in plain English — our
-                keyword engine detects your intent and matches relevant fields.
+                Describe what you&apos;re looking for in plain English — the
+                engine detects your qualification, interests, career goals and
+                constraints, then ranks matching courses from the complete
+                database.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <form onSubmit={handleSubmitSearch} className="flex gap-2">
+              <form onSubmit={handleSubmitSearch} className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={searchInput}
                     onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="Ask anything... e.g. 'I want to study AI and machine learning'"
+                    placeholder="Ask anything... e.g. 'I completed 12th commerce, like computers and want an affordable career in technology'"
                     className="pl-9"
                     aria-label="Search query"
+                    maxLength={500}
                   />
                   {searchInput && (
                     <button
@@ -2043,10 +2122,34 @@ export function CourseFinderView() {
                     </button>
                   )}
                 </div>
-                <Button type="submit" disabled={!searchInput.trim()}>
-                  <Search className="mr-1 h-4 w-4" /> Search
-                </Button>
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={!searchInput.trim()} className="flex-1 sm:flex-none">
+                    <Search className="mr-1 h-4 w-4" /> Search
+                  </Button>
+                  {activeQuery && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleNewSearch}
+                      className="flex-1 sm:flex-none"
+                    >
+                      <RotateCcw className="mr-1 h-3.5 w-3.5" /> New search
+                    </Button>
+                  )}
+                </div>
               </form>
+
+              {/* Assessment context toggle (Part 9) */}
+              {assessmentReady && (
+                <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
+                  <Checkbox
+                    checked={useAssessmentCtx}
+                    onCheckedChange={(v) => setUseAssessmentCtx(!!v)}
+                    aria-label="Use assessment answers to improve search relevance"
+                  />
+                  Use my assessment answers to improve relevance
+                </label>
+              )}
 
               <div>
                 <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -2067,25 +2170,69 @@ export function CourseFinderView() {
             </CardContent>
           </Card>
 
-          {/* Intent + matched fields badges */}
+          {/* Detected intent + matched topics badges */}
           {activeQuery && searchData && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Detected intent:
-              </span>
-              <Badge variant="secondary" className="bg-primary/10 text-primary">
-                {INTENT_LABELS[searchData.intent] || searchData.intent}
-              </Badge>
-              {searchData.matchedFields.map((f) => (
-                <Badge key={f} variant="outline" className="gap-1">
-                  <Sparkles className="h-3 w-3" />
-                  {f}
+            <div className="mt-4 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Understood as:
+                </span>
+                <Badge variant="secondary" className="bg-primary/10 text-primary">
+                  <Sparkles className="mr-1 h-3 w-3" />
+                  {INTENT_LABELS[searchData.intent] || searchData.intent}
                 </Badge>
-              ))}
-              <span className="ml-auto text-xs text-muted-foreground">
-                {searchData.totalResults} result
-                {searchData.totalResults === 1 ? "" : "s"}
-              </span>
+                {searchData.detected?.qualification && (
+                  <Badge variant="outline" className="gap-1">
+                    <GraduationCap className="h-3 w-3" />
+                    After {searchData.detected.qualification}
+                  </Badge>
+                )}
+                {searchData.detected?.stream && (
+                  <Badge variant="outline" className="gap-1">
+                    <Layers className="h-3 w-3" />
+                    {searchData.detected.stream} stream
+                  </Badge>
+                )}
+                {searchData.detected?.topics.map((t) => (
+                  <Badge key={t} variant="outline" className="gap-1">
+                    <Sparkles className="h-3 w-3" />
+                    {t}
+                  </Badge>
+                ))}
+                {searchData.detected?.careers.map((c) => (
+                  <Badge
+                    key={c}
+                    variant="outline"
+                    className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  >
+                    <Briefcase className="h-3 w-3" />
+                    {c}
+                  </Badge>
+                ))}
+                {searchData.detected?.exclusions.slice(0, 3).map((x) => (
+                  <Badge
+                    key={x}
+                    variant="outline"
+                    className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                  >
+                    <X className="h-3 w-3" />
+                    without {x}
+                  </Badge>
+                ))}
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {searchData.totalResults} course
+                  {searchData.totalResults === 1 ? "" : "s"} matched
+                  {searchData.totalScanned
+                    ? ` · ${searchData.totalScanned} scanned`
+                    : ""}
+                </span>
+              </div>
+              {searchData.fallbackUsed && searchData.fallbackNote && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{searchData.fallbackNote}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -2096,14 +2243,53 @@ export function CourseFinderView() {
                 <RecommendationSkeleton key={i} />
               ))}
             </div>
+          ) : searchError ? (
+            <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-red-500/20 bg-red-500/5 px-6 py-16 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/10 text-red-500">
+                <Search className="h-6 w-6" />
+              </div>
+              <h3 className="mt-4 text-lg font-semibold">
+                Something went wrong
+              </h3>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                {searchErrorObj?.message ||
+                  "We could not complete your search. This is a technical issue — not an empty result."}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <Button size="sm" onClick={() => refetchSearch()}>
+                  <RotateCcw className="mr-1 h-3.5 w-3.5" /> Retry
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleNewSearch}>
+                  Start a new search
+                </Button>
+              </div>
+            </div>
           ) : searchData ? (
             searchData.results.length === 0 ? (
               <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/30 px-6 py-16 text-center">
                 <Search className="h-10 w-10 text-muted-foreground" />
-                <h3 className="mt-3 text-lg font-semibold">No matches found</h3>
-                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                  Try rephrasing your query, or use the Assessment tab for a
-                  guided recommendation.
+                <h3 className="mt-3 text-lg font-semibold">
+                  No courses matched your search
+                </h3>
+                <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                  We could not find courses matching that description in the
+                  database. Try one of these related searches:
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {(searchData.suggestions?.length
+                    ? searchData.suggestions
+                    : SUGGESTED_QUERIES
+                  )
+                    .slice(0, 5)
+                    .map((q) => (
+                      <Chip key={q} active={false} onClick={() => handleSuggestedQuery(q)}>
+                        {q}
+                      </Chip>
+                    ))}
+                </div>
+                <p className="mt-4 max-w-md text-xs text-muted-foreground">
+                  Looking for a guided experience? Use the Assessment tab for a
+                  personalised recommendation.
                 </p>
               </div>
             ) : (
@@ -2118,12 +2304,13 @@ export function CourseFinderView() {
                       delay: Math.min(idx * 0.03, 0.3),
                     }}
                   >
-                    <SimpleSearchCard
+                    <SearchCourseCard
                       course={course}
                       saved={savedIds.has(course.id)}
                       inCompare={compareIds.includes(course.id)}
-                      onToggleSave={() => toggleSave(course as ScoredCourse)}
+                      onToggleSave={() => toggleSave(course)}
                       onToggleCompare={() => toggleCompare(course)}
+                      onView={() => setViewingCourse(course)}
                     />
                   </motion.div>
                 ))}
@@ -2315,42 +2502,97 @@ function AssessmentResults({
 
 // ---- Tab 2: Simple search result card -------------------------------------
 
-function SimpleSearchCard({
+/**
+ * Conversational search result card — shows the compatibility score,
+ * eligibility status, why-it-matches explanations, linked careers and
+ * actions (view details, save, compare).
+ */
+function SearchCourseCard({
   course,
   saved,
   inCompare,
   onToggleSave,
   onToggleCompare,
+  onView,
 }: {
-  course: Course
+  course: SearchCourseResult
   saved: boolean
   inCompare: boolean
   onToggleSave: () => void
   onToggleCompare: () => void
+  onView: () => void
 }) {
   return (
-    <Card className="flex h-full flex-col rounded-2xl">
+    <Card
+      className={cn(
+        "flex h-full flex-col rounded-2xl border-2 transition-shadow hover:shadow-md",
+        scoreBorderClass(course.score)
+      )}
+    >
       <CardHeader className="pb-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="secondary">
-            {LEVEL_LABELS[course.level] || course.level}
-          </Badge>
-          {course.field && <Badge variant="outline">{course.field}</Badge>}
-          {course.country && (
-            <Badge variant="outline" className="gap-1">
-              <MapPin className="h-3 w-3" />
-              {course.country.name}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary">
+              {LEVEL_LABELS[course.level] || course.level}
             </Badge>
-          )}
+            {course.field && <Badge variant="outline">{course.field}</Badge>}
+            {course.country && (
+              <Badge variant="outline" className="gap-1">
+                <MapPin className="h-3 w-3" />
+                {course.country.name}
+              </Badge>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-col items-center">
+            <span className="text-lg font-bold leading-none text-primary">
+              {course.score}%
+            </span>
+            <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
+              match
+            </span>
+          </div>
         </div>
         <CardTitle className="mt-2 line-clamp-2 text-base leading-snug">
           {course.title}
         </CardTitle>
+        <div className="mt-1">
+          {course.eligibilityStatus === "eligible" ? (
+            <Badge
+              variant="outline"
+              className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+            >
+              <Check className="h-3 w-3" /> Eligible for you
+            </Badge>
+          ) : (
+            <Badge
+              variant="outline"
+              className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+            >
+              <Info className="h-3 w-3" /> Additional qualification needed
+            </Badge>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-3">
-        <p className="line-clamp-2 text-sm text-muted-foreground">
-          {course.description}
-        </p>
+        {/* Why this course matches */}
+        {course.reasons.length > 0 && (
+          <ul className="space-y-1">
+            {course.reasons.slice(0, 2).map((r, i) => (
+              <li
+                key={i}
+                className="flex items-start gap-1.5 text-xs text-foreground/80"
+              >
+                <Sparkles className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
+                <span>{r}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {course.eligibilityNote && (
+          <p className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-2 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+            {course.eligibilityNote}
+          </p>
+        )}
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
           {course.duration && (
             <span className="inline-flex items-center gap-1">
@@ -2371,9 +2613,29 @@ function SimpleSearchCard({
             </span>
           )}
         </div>
-        {course.skills.length > 0 && (
+        {course.eligibility && (
+          <p className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+            <span className="font-medium">Eligibility:</span> {course.eligibility}
+          </p>
+        )}
+        {/* Careers after this course (two-way mapping) */}
+        {course.linkedCareers.length > 0 && (
           <div className="flex flex-wrap gap-1.5 border-t pt-2.5">
-            {course.skills.slice(0, 4).map((s, i) => (
+            {course.linkedCareers.slice(0, 3).map((lc) => (
+              <Badge
+                key={lc.career.id}
+                variant="outline"
+                className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
+              >
+                <Briefcase className="h-3 w-3" />
+                {lc.career.name}
+              </Badge>
+            ))}
+          </div>
+        )}
+        {course.skills.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {course.skills.slice(0, 3).map((s, i) => (
               <span
                 key={i}
                 className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
@@ -2381,9 +2643,9 @@ function SimpleSearchCard({
                 {s}
               </span>
             ))}
-            {course.skills.length > 4 && (
+            {course.skills.length > 3 && (
               <span className="text-[10px] text-muted-foreground">
-                +{course.skills.length - 4} more
+                +{course.skills.length - 3} more
               </span>
             )}
           </div>
@@ -2393,19 +2655,25 @@ function SimpleSearchCard({
             <Checkbox checked={inCompare} onCheckedChange={onToggleCompare} />
             Compare
           </label>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onToggleSave}
-            aria-label={saved ? "Unsave course" : "Save course"}
-            aria-pressed={saved}
-          >
-            {saved ? (
-              <BookmarkCheck className="h-4 w-4 text-primary" />
-            ) : (
-              <Bookmark className="h-4 w-4" />
-            )}
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onToggleSave}
+              aria-label={saved ? "Unsave course" : "Save course"}
+              aria-pressed={saved}
+            >
+              {saved ? (
+                <BookmarkCheck className="h-4 w-4 text-primary" />
+              ) : (
+                <Bookmark className="h-4 w-4" />
+              )}
+            </Button>
+            <Button size="sm" variant="outline" onClick={onView}>
+              View details
+              <ChevronRight className="ml-0.5 h-3.5 w-3.5" />
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

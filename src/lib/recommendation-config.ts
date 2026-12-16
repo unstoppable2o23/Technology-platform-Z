@@ -7,6 +7,7 @@
 
 import { db } from "@/lib/db"
 import { DEFAULT_CAREER_WEIGHTS, type PredictorWeights } from "./career-matcher"
+import { DEFAULT_SEARCH_WEIGHTS, type SearchWeights } from "./conversational-search"
 
 export type FinderWeights = {
   educationLevel: number
@@ -31,11 +32,21 @@ export const DEFAULT_FINDER_WEIGHTS: FinderWeights = {
 export type RecommendationConfig = {
   careerPredictor: PredictorWeights
   courseFinder: FinderWeights
+  /** Conversational search relevance weights (name/subject/interest/…) */
+  searchWeights: SearchWeights
+  /**
+   * Admin-defined synonym groups for the conversational search — an array of
+   * string groups, e.g. [["genai", "generative ai", "llm"]]. Merged with the
+   * built-in dictionary so admins only ADD synonyms, never remove defaults.
+   */
+  searchSynonyms: string[][]
 }
 
 export const DEFAULT_CONFIG: RecommendationConfig = {
   careerPredictor: DEFAULT_CAREER_WEIGHTS,
   courseFinder: DEFAULT_FINDER_WEIGHTS,
+  searchWeights: DEFAULT_SEARCH_WEIGHTS,
+  searchSynonyms: [],
 }
 
 const CACHE_TTL_MS = 30_000
@@ -55,12 +66,40 @@ function clampFinder(w: Partial<FinderWeights>, fallback: FinderWeights): Finder
   return merged
 }
 
+function clampSearchWeights(w: Record<string, unknown>, fallback: SearchWeights): SearchWeights {
+  const merged = { ...fallback }
+  for (const key of Object.keys(fallback) as (keyof SearchWeights)[]) {
+    const n = Number(w[key])
+    if (Number.isFinite(n) && n >= 0 && n <= 100) merged[key] = n
+  }
+  const total = Object.values(merged).reduce((a, b) => a + (Number(b) || 0), 0)
+  if (total <= 0) return fallback
+  return merged
+}
+
+function parseSynonymGroups(raw: unknown): string[][] {
+  if (!Array.isArray(raw)) return []
+  const groups: string[][] = []
+  for (const g of raw) {
+    if (
+      Array.isArray(g) &&
+      g.length >= 2 &&
+      g.every((x) => typeof x === "string" && x.trim().length > 0)
+    ) {
+      groups.push(g.map((x) => x.trim().toLowerCase()))
+    }
+  }
+  return groups
+}
+
 export async function getRecommendationConfig(): Promise<RecommendationConfig> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.config
   try {
-    let row: { key: string; value: string } | null = null
+    let rows: { key: string; value: string }[] = []
     try {
-      row = await db.systemConfig.findUnique({ where: { key: "recommendation_weights" } })
+      rows = await db.systemConfig.findMany({
+        where: { key: { in: ["recommendation_weights", "search_synonyms"] } },
+      })
     } catch {
       // First run on a database without the table yet — create it and retry.
       await db.$executeRawUnsafe(
@@ -70,14 +109,26 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
            "updatedAt" TIMESTAMP(3) NOT NULL
          )`
       )
-      row = null
+      rows = []
     }
     let config = DEFAULT_CONFIG
-    if (row?.value) {
-      const parsed = JSON.parse(row.value)
+    const weightsRow = rows.find((r) => r.key === "recommendation_weights")
+    if (weightsRow?.value) {
+      const parsed = JSON.parse(weightsRow.value)
       config = {
         careerPredictor: clampWeights(parsed.careerPredictor, DEFAULT_CAREER_WEIGHTS),
         courseFinder: clampFinder(parsed.courseFinder, DEFAULT_FINDER_WEIGHTS),
+        searchWeights: clampSearchWeights(parsed.searchWeights ?? {}, DEFAULT_SEARCH_WEIGHTS),
+        searchSynonyms: config.searchSynonyms,
+      }
+    }
+    const synonymsRow = rows.find((r) => r.key === "search_synonyms")
+    if (synonymsRow?.value) {
+      try {
+        const parsed = JSON.parse(synonymsRow.value)
+        config = { ...config, searchSynonyms: parseSynonymGroups(parsed) }
+      } catch {
+        // Malformed synonyms JSON — keep built-ins only.
       }
     }
     cache = { at: Date.now(), config }
