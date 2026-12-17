@@ -6,6 +6,61 @@
 
 ---
 
+## Latest Update — 2026-12-17: Multidisciplinary Transformation
+
+### Feature: Multidisciplinary AI Course Finder — Supports ALL Academic Backgrounds
+
+**Goal:** Transform the AI Course Finder into a fully multidisciplinary
+platform that supports students from Medical, Engineering, Commerce, Arts,
+Law, Agriculture, Design, Education, and all other disciplines — not just
+CS/IT/Engineering.
+
+**Key additions:**
+1. **Centralized skill taxonomy** (`src/lib/skill-taxonomy.ts`) — 13 categories,
+   ~180 skills across Medical, Engineering, Science, Commerce, Business, Arts,
+   Law, Agriculture, Education, Design, Architecture, Hospitality, Professional.
+2. **Academic backgrounds** (`src/lib/academic-backgrounds.ts`) — 12 backgrounds
+   (10th, 12th Science/Commerce/Arts, Diploma, ITI, UG, PG, PhD, Working,
+   Career Changer) with dynamic degree + specialization + year selectors.
+3. **Career fields** (`src/lib/career-fields.ts`) — 18 multidisciplinary career
+   fields (Healthcare, Engineering, AI/Tech, Finance, Business, Research,
+   Government, Law, Education, Agriculture, Design, Media, Psychology,
+   Environment, Entrepreneurship, Hospitality, Aviation, Other).
+4. **Career path engine** (`src/lib/career-path-engine.ts`) — generates
+   personalized career paths with roadmaps, skill gaps, specializations,
+   and emerging opportunities based on academic background + degree + skills
+   + career fields + goals.
+5. **Upgraded recommendation engine** — comprehensive semantic maps for ALL
+   disciplines (medical subjects, law skills, agriculture, design, etc.),
+   precise field matching (exact match, not substring), implied skills
+   derivation, two-section skills (current + desired) with search.
+
+**Assessment changes:**
+- Step 1: Academic Background (with degree/specialization/year selectors)
+- Step 3: Two-section skills (current + desired) with search, collapsible
+  categories, skill-suggestions based on background + career fields
+- Step 4: Career Fields section added at top (18 multidisciplinary fields)
+- Results: Career Path Recommendations card with roadmaps, specializations,
+  emerging opportunities, skill gaps
+
+**12-profile test results (all discipline-appropriate):**
+- MBBS → Clinical Research, Biotechnology Research
+- Nursing → Nursing, Physiotherapy
+- B.Pharm → Biotechnology Research, Clinical Research
+- Mechanical Eng → Mechanical Engineering (89%), Aerospace
+- CS → Aerospace, Robotics, Agricultural Engineering
+- B.Com → Financial Analysis (88%), Chartered Accountancy
+- BA Psychology → Mentoring/Coaching, Higher Education
+- LLB → Corporate Communication, Law Enforcement, Law
+- Agriculture → Agricultural Engineering (85%)
+- B.Des → Product Design (74%), UI Design, Fashion Design
+- B.Ed → Mentoring, Higher Education, School Education
+- MBA → Product Management (85%), Digital Marketing
+
+**Budget & Duration and Preferred Mode: UNCHANGED.**
+
+---
+
 ## Latest Update — 2026-12-16
 
 ### Feature: AI Course Finder — Complete Enhancement & Accuracy Fix

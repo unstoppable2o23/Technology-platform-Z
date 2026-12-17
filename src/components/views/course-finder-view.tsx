@@ -104,6 +104,10 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { AssessmentAnswers, ScoredCourse } from "@/lib/course-finder"
+import { SKILL_TAXONOMY, ALL_SKILLS, searchSkills, suggestDesiredSkills } from "@/lib/skill-taxonomy"
+import { ACADEMIC_BACKGROUNDS, BACKGROUND_TO_EDUCATION_LEVEL, BACKGROUND_TO_STREAM, inferStreamFromDegree } from "@/lib/academic-backgrounds"
+import { CAREER_FIELDS, ALL_CAREER_FIELDS, getCareerGoalsForFields } from "@/lib/career-fields"
+import type { CareerPathRecommendation } from "@/lib/career-path-engine"
 
 // ---- Types ----------------------------------------------------------------
 
@@ -131,9 +135,11 @@ type FinderCourse = ScoredCourse & { linkedCareers: LinkedCareer[] }
 
 type FinderResponse = {
   recommendations: FinderCourse[]
+  careerPaths: CareerPathRecommendation[]
   totalCoursesScanned: number
   totalCareersConsidered: number
   totalEmergingCareers: number
+  totalCareerPaths: number
   answers: AssessmentAnswers
 }
 
@@ -220,11 +226,11 @@ type CompareResponse = {
 const TOTAL_STEPS = 7
 
 const STEPS = [
-  { label: "Education", title: "What's your current education level?" },
+  { label: "Background", title: "What's your academic background?" },
   { label: "Stream", title: "Which stream are you from?" },
   { label: "Subjects", title: "Which subjects do you enjoy the most?" },
   { label: "Skills", title: "Which skills do you currently have?" },
-  { label: "Interests", title: "Which fields interest you?" },
+  { label: "Interests", title: "Which career fields interest you?" },
   { label: "Budget", title: "What's your budget & preferred duration?" },
   { label: "Goals", title: "What are your career goals & preferred mode?" },
 ] as const
@@ -1465,6 +1471,10 @@ export function CourseFinderView() {
     currentEducation: "",
     stream: "",
     streamSubcategory: "",
+    academicBackground: "",
+    degree: "",
+    specialization: "",
+    yearOfStudy: "",
     favoriteSubjects: [],
     strongestSubjects: [],
     avoidSubjects: [],
@@ -1472,8 +1482,10 @@ export function CourseFinderView() {
     skills: [],
     skillLevels: {},
     skillsToDevelop: [],
+    desiredSkills: [],
     interests: [],
     topInterests: [],
+    careerFields: [],
     careerMotivations: [],
     budget: "",
     preferredDuration: "",
@@ -1481,6 +1493,8 @@ export function CourseFinderView() {
     mode: "",
   })
   const [customGoalInput, setCustomGoalInput] = useState("")
+  const [skillSearch, setSkillSearch] = useState("")
+  const [desiredSkillSearch, setDesiredSkillSearch] = useState("")
 
   // --- Results / dialog / saved state ---
   const [viewingCourse, setViewingCourse] = useState<FinderCourse | null>(null)
@@ -1604,7 +1618,7 @@ export function CourseFinderView() {
   const stepValid = useMemo(() => {
     switch (step) {
       case 0:
-        return !!answers.currentEducation
+        return !!answers.academicBackground
       case 1:
         return !!answers.stream
       case 2:
@@ -1612,7 +1626,7 @@ export function CourseFinderView() {
       case 3:
         return answers.skills.length > 0
       case 4:
-        return answers.interests.length > 0
+        return answers.interests.length > 0 || (answers.careerFields || []).length > 0
       case 5:
         return !!answers.budget && !!answers.preferredDuration
       case 6:
@@ -1638,8 +1652,21 @@ export function CourseFinderView() {
       goToStep(step + 1)
       return
     }
-    // Last step — submit assessment
-    finderMutation.mutate(answers)
+    // Last step — submit assessment. Derive currentEducation and stream from
+    // the academic background (and degree if present) so the engine gets the
+    // right eligibility signals without the user picking them separately.
+    const bg = answers.academicBackground || ""
+    const derivedEducation = BACKGROUND_TO_EDUCATION_LEVEL[bg] || answers.currentEducation || "12th"
+    const derivedStream =
+      (answers.degree && inferStreamFromDegree(answers.degree)) ||
+      BACKGROUND_TO_STREAM[bg] ||
+      answers.stream ||
+      "Science"
+    finderMutation.mutate({
+      ...answers,
+      currentEducation: derivedEducation,
+      stream: derivedStream,
+    })
   }
 
   const handleBack = () => goToStep(step - 1)
@@ -1656,6 +1683,10 @@ export function CourseFinderView() {
       currentEducation: "",
       stream: "",
       streamSubcategory: "",
+      academicBackground: "",
+      degree: "",
+      specialization: "",
+      yearOfStudy: "",
       favoriteSubjects: [],
       strongestSubjects: [],
       avoidSubjects: [],
@@ -1663,8 +1694,10 @@ export function CourseFinderView() {
       skills: [],
       skillLevels: {},
       skillsToDevelop: [],
+      desiredSkills: [],
       interests: [],
       topInterests: [],
+      careerFields: [],
       careerMotivations: [],
       budget: "",
       preferredDuration: "",
@@ -1672,6 +1705,8 @@ export function CourseFinderView() {
       mode: "",
     })
     setCustomGoalInput("")
+    setSkillSearch("")
+    setDesiredSkillSearch("")
     setDirection(-1)
     setStep(0)
   }
@@ -1800,18 +1835,98 @@ export function CourseFinderView() {
     switch (step) {
       case 0:
         return (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {EDUCATION_LEVELS.map((e) => (
-              <OptionCard
-                key={e.value}
-                active={answers.currentEducation === e.value}
-                onClick={() =>
-                  setAnswers((a) => ({ ...a, currentEducation: e.value }))
-                }
-                label={e.label}
-                description={e.desc}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {ACADEMIC_BACKGROUNDS.map((bg) => (
+                <OptionCard
+                  key={bg.id}
+                  active={answers.academicBackground === bg.id}
+                  onClick={() =>
+                    setAnswers((a) => ({
+                      ...a,
+                      academicBackground: bg.id,
+                      degree: "",
+                      specialization: "",
+                      yearOfStudy: "",
+                    }))
+                  }
+                  label={bg.label}
+                  description={bg.description}
+                />
+              ))}
+            </div>
+            {/* Dynamic degree/specialization/year selectors */}
+            {answers.academicBackground && (() => {
+              const bg = ACADEMIC_BACKGROUNDS.find((b) => b.id === answers.academicBackground)
+              if (!bg) return null
+              return (
+                <div className="space-y-3 rounded-lg bg-primary/5 p-4">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-primary">
+                    Tell us more about your background
+                  </div>
+                  {bg.degrees.length > 0 && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                        Degree
+                      </label>
+                      <Select
+                        value={answers.degree}
+                        onValueChange={(v) => setAnswers((a) => ({ ...a, degree: v }))}
+                      >
+                        <SelectTrigger className="w-full" aria-label="Degree">
+                          <SelectValue placeholder="Select your degree" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {bg.degrees.map((d) => (
+                            <SelectItem key={d} value={d}>{d}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {bg.specializations.length > 0 && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                        Specialization <span className="text-muted-foreground/60">(optional)</span>
+                      </label>
+                      <Select
+                        value={answers.specialization}
+                        onValueChange={(v) => setAnswers((a) => ({ ...a, specialization: v }))}
+                      >
+                        <SelectTrigger className="w-full" aria-label="Specialization">
+                          <SelectValue placeholder="Select specialization" />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-60">
+                          {bg.specializations.map((s) => (
+                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  {(answers.academicBackground === "undergraduate" || answers.academicBackground === "postgraduate") && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                        Current year <span className="text-muted-foreground/60">(optional)</span>
+                      </label>
+                      <Select
+                        value={answers.yearOfStudy}
+                        onValueChange={(v) => setAnswers((a) => ({ ...a, yearOfStudy: v }))}
+                      >
+                        <SelectTrigger className="w-full" aria-label="Year of study">
+                          <SelectValue placeholder="Select year" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "Completed"].map((y) => (
+                            <SelectItem key={y} value={y}>{y}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
           </div>
         )
 
@@ -1961,111 +2076,294 @@ export function CourseFinderView() {
 
       case 3:
         return (
-          <div className="space-y-4">
-            {SKILL_CATEGORIES.map((cat) => (
-              <div key={cat.label}>
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {cat.label}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {cat.items.map((s) => (
+          <div className="space-y-5">
+            {/* Section 1: Current Skills */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5 text-sm font-semibold">
+                <Wrench className="h-4 w-4 text-primary" /> Which skills do you currently have?
+              </div>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={skillSearch}
+                  onChange={(e) => setSkillSearch(e.target.value)}
+                  placeholder="Search skills across all categories..."
+                  className="pl-9"
+                  aria-label="Search current skills"
+                />
+              </div>
+              {skillSearch.trim() ? (
+                <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+                  {searchSkills(skillSearch).map(({ skill, category }) => (
                     <Chip
-                      key={s}
-                      active={answers.skills.includes(s)}
+                      key={skill}
+                      active={answers.skills.includes(skill)}
                       onClick={() =>
                         setAnswers((a) => {
-                          const skills = toggleInArray(a.skills, s)
+                          const skills = toggleInArray(a.skills, skill)
                           const levels = { ...a.skillLevels }
-                          if (!skills.includes(s)) delete levels[s]
-                          else if (!levels[s]) levels[s] = "intermediate"
+                          if (!skills.includes(skill)) delete levels[skill]
+                          else if (!levels[skill]) levels[skill] = "intermediate"
                           return {
                             ...a,
                             skills,
                             skillLevels: levels,
-                            skillsToDevelop: (a.skillsToDevelop || []).filter(
-                              (x) => x !== s
-                            ),
+                            desiredSkills: (a.desiredSkills || []).filter((x) => x !== skill),
                           }
                         })
                       }
+                      className={answers.skills.includes(skill) ? "" : "border-dashed"}
+                    >
+                      {skill}
+                      <span className="ml-1 text-[9px] text-muted-foreground">{category.split(" ")[0]}</span>
+                    </Chip>
+                  ))}
+                  {searchSkills(skillSearch).length === 0 && (
+                    <span className="text-xs text-muted-foreground">No skills found. Try a different search.</span>
+                  )}
+                </div>
+              ) : (
+                SKILL_TAXONOMY.map((cat) => (
+                  <details key={cat.id} className="group rounded-lg border" open={cat.id === "professional" || cat.id === "engineering"}>
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-3">
+                      <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
+                        {cat.label}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {cat.skills.filter((s) => answers.skills.includes(s)).length}/{cat.skills.length}
+                      </span>
+                    </summary>
+                    <div className="flex flex-wrap gap-2 p-3 pt-0">
+                      {cat.skills.map((s) => (
+                        <Chip
+                          key={s}
+                          active={answers.skills.includes(s)}
+                          onClick={() =>
+                            setAnswers((a) => {
+                              const skills = toggleInArray(a.skills, s)
+                              const levels = { ...a.skillLevels }
+                              if (!skills.includes(s)) delete levels[s]
+                              else if (!levels[s]) levels[s] = "intermediate"
+                              return {
+                                ...a,
+                                skills,
+                                skillLevels: levels,
+                                desiredSkills: (a.desiredSkills || []).filter((x) => x !== s),
+                              }
+                            })
+                          }
+                        >
+                          {s}
+                        </Chip>
+                      ))}
+                    </div>
+                  </details>
+                ))
+              )}
+              {answers.skills.length > 0 && (
+                <div className="rounded-lg bg-primary/5 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                      <Check className="h-3.5 w-3.5" /> Your skills ({answers.skills.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAnswers((a) => ({ ...a, skills: [], skillLevels: {} }))}
+                      className="text-[10px] text-muted-foreground hover:text-foreground"
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {answers.skills.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() =>
+                          setAnswers((a) => {
+                            const skills = a.skills.filter((x) => x !== s)
+                            const levels = { ...a.skillLevels }
+                            delete levels[s]
+                            return { ...a, skills, skillLevels: levels }
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground"
+                      >
+                        {s}
+                        <X className="h-3 w-3" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <Separator />
+
+            {/* Section 2: Desired Skills */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5 text-sm font-semibold">
+                <Target className="h-4 w-4 text-primary" /> Which skills do you want to develop?
+                <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+              </div>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={desiredSkillSearch}
+                  onChange={(e) => setDesiredSkillSearch(e.target.value)}
+                  placeholder="Search skills to develop..."
+                  className="pl-9"
+                  aria-label="Search desired skills"
+                />
+              </div>
+              {/* Suggestions based on background + career fields */}
+              {(() => {
+                const suggestions = suggestDesiredSkills(
+                  answers.academicBackground || "12th-science",
+                  answers.careerFields || [],
+                  answers.skills,
+                  8,
+                )
+                if (suggestions.length === 0) return null
+                return (
+                  <div className="rounded-lg bg-primary/5 p-3">
+                    <div className="mb-2 text-[11px] font-medium text-muted-foreground">
+                      Suggested based on your background & career fields:
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {suggestions.map((s) => (
+                        <Chip
+                          key={s}
+                          active={(answers.desiredSkills || []).includes(s)}
+                          onClick={() =>
+                            setAnswers((a) => ({
+                              ...a,
+                              desiredSkills: toggleInArray(a.desiredSkills || [], s),
+                            }))
+                          }
+                          className="border-dashed"
+                        >
+                          {s}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+              {desiredSkillSearch.trim() ? (
+                <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+                  {searchSkills(desiredSkillSearch).filter(({ skill }) => !answers.skills.includes(skill)).map(({ skill, category }) => (
+                    <Chip
+                      key={skill}
+                      active={(answers.desiredSkills || []).includes(skill)}
+                      onClick={() =>
+                        setAnswers((a) => ({
+                          ...a,
+                          desiredSkills: toggleInArray(a.desiredSkills || [], skill),
+                        }))
+                      }
+                      className="border-dashed"
+                    >
+                      {skill}
+                      <span className="ml-1 text-[9px] text-muted-foreground">{category.split(" ")[0]}</span>
+                    </Chip>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2 rounded-lg border p-3">
+                  {ALL_SKILLS.filter((s) => !answers.skills.includes(s)).slice(0, 40).map((s) => (
+                    <Chip
+                      key={s}
+                      active={(answers.desiredSkills || []).includes(s)}
+                      onClick={() =>
+                        setAnswers((a) => ({
+                          ...a,
+                          desiredSkills: toggleInArray(a.desiredSkills || [], s),
+                        }))
+                      }
+                      className="border-dashed"
                     >
                       {s}
                     </Chip>
                   ))}
                 </div>
-              </div>
-            ))}
-            {answers.skills.length > 0 && (
-              <div className="rounded-lg bg-primary/5 p-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
-                  <Wrench className="h-3.5 w-3.5" /> Your skills & proficiency
-                </div>
-                <div className="space-y-1.5">
-                  {answers.skills.map((s) => (
-                    <div
-                      key={s}
-                      className="flex items-center justify-between gap-2"
+              )}
+              {answers.desiredSkills && answers.desiredSkills.length > 0 && (
+                <div className="rounded-lg bg-primary/5 p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                      <Target className="h-3.5 w-3.5" /> Skills to develop ({answers.desiredSkills.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAnswers((a) => ({ ...a, desiredSkills: [] }))}
+                      className="text-[10px] text-muted-foreground hover:text-foreground"
                     >
-                      <span className="text-sm">{s}</span>
-                      <Select
-                        value={(answers.skillLevels || {})[s] || "intermediate"}
-                        onValueChange={(v) =>
+                      Clear all
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {answers.desiredSkills.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() =>
                           setAnswers((a) => ({
                             ...a,
-                            skillLevels: {
-                              ...(a.skillLevels || {}),
-                              [s]: v as "beginner" | "intermediate" | "advanced",
-                            },
+                            desiredSkills: a.desiredSkills!.filter((x) => x !== s),
                           }))
                         }
+                        className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
                       >
-                        <SelectTrigger className="h-7 w-[130px] text-xs" aria-label={`${s} proficiency`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PROFICIENCY_LEVELS.map((p) => (
-                            <SelectItem key={p} value={p.toLowerCase()}>
-                              {p}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ))}
+                        {s}
+                        <X className="h-3 w-3" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
-            <details className="group rounded-lg border p-3">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-primary">
-                <ChevronRight className="h-3.5 w-3.5 transition-transform group-open:rotate-90" />
-                Skills you want to develop (optional)
-              </summary>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {SKILLS.filter((s) => !answers.skills.includes(s)).map((s) => (
-                  <Chip
-                    key={s}
-                    active={(answers.skillsToDevelop || []).includes(s)}
-                    onClick={() =>
-                      setAnswers((a) => ({
-                        ...a,
-                        skillsToDevelop: toggleInArray(
-                          a.skillsToDevelop || [],
-                          s
-                        ),
-                      }))
-                    }
-                  >
-                    {s}
-                  </Chip>
-                ))}
-              </div>
-            </details>
+              )}
+            </div>
           </div>
         )
 
       case 4:
         return (
           <div className="space-y-5">
+            {/* Career Fields — multidisciplinary (NEW) */}
+            <div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <Briefcase className="h-3.5 w-3.5" /> Career Fields
+              </div>
+              <p className="mb-2 text-[11px] text-muted-foreground">
+                Select the career fields that interest you — this drives multidisciplinary recommendations.
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {CAREER_FIELDS.map((cf) => (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    onClick={() =>
+                      setAnswers((a) => ({
+                        ...a,
+                        careerFields: toggleInArray(a.careerFields || [], cf.label),
+                      }))
+                    }
+                    aria-pressed={(answers.careerFields || []).includes(cf.label)}
+                    className={cn(
+                      "flex flex-col items-start gap-0.5 rounded-lg border p-2.5 text-left transition-all",
+                      (answers.careerFields || []).includes(cf.label)
+                        ? "border-primary bg-primary/5 shadow-sm"
+                        : "border-border bg-card hover:border-primary/40 hover:bg-accent/50"
+                    )}
+                  >
+                    <span className="text-xs font-semibold">{cf.label}</span>
+                    <span className="text-[10px] text-muted-foreground line-clamp-1">{cf.description}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Separator />
             <div>
               <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
                 <Layers className="h-3.5 w-3.5" /> Emerging Technology Fields
@@ -2939,10 +3237,14 @@ function AssessmentResults({
 
   const a = data.answers
   const profileRows: { label: string; value: string }[] = [
-    { label: "Education", value: a.currentEducation || "—" },
+    { label: "Background", value: a.academicBackground ? (ACADEMIC_BACKGROUNDS.find((b) => b.id === a.academicBackground)?.label || a.academicBackground) : "—" },
+    { label: "Degree", value: a.degree || "—" },
+    { label: "Specialization", value: a.specialization || "—" },
     { label: "Stream", value: a.stream + (a.streamSubcategory ? ` (${a.streamSubcategory})` : "") || "—" },
     { label: "Subjects", value: a.favoriteSubjects.join(", ") || "—" },
-    { label: "Skills", value: a.skills.join(", ") || "—" },
+    { label: "Current Skills", value: a.skills.join(", ") || "—" },
+    { label: "Desired Skills", value: (a.desiredSkills || []).join(", ") || "—" },
+    { label: "Career Fields", value: (a.careerFields || []).join(", ") || "—" },
     { label: "Interests", value: a.interests.join(", ") || "—" },
     { label: "Budget", value: BUDGETS.find((b) => b.value === a.budget)?.label || "No preference" },
     { label: "Duration", value: DURATIONS.find((d) => d.value === a.preferredDuration)?.label || "No preference" },
@@ -2966,6 +3268,7 @@ function AssessmentResults({
             <p className="mt-1 text-xs text-muted-foreground">
               {data.totalCoursesScanned} courses scanned ·{" "}
               {data.totalCareersConsidered} careers linked ·{" "}
+              {data.totalCareerPaths || 0} career paths ·{" "}
               {data.totalEmergingCareers} emerging careers
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -3006,6 +3309,121 @@ function AssessmentResults({
                 </div>
               ))}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Career Path Recommendations (multidisciplinary engine) */}
+      {data.careerPaths && data.careerPaths.length > 0 && (
+        <Card className="rounded-2xl border-primary/20">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Route className="h-4 w-4 text-primary" /> Your Career Path Recommendations
+            </CardTitle>
+            <CardDescription className="text-xs">
+              {data.careerPaths.length} personalized career paths based on your academic background, skills, and career fields — with roadmaps, skill gaps, and emerging opportunities.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {data.careerPaths.slice(0, 4).map((path, idx) => (
+              <details key={path.career.id} className="group rounded-lg border" open={idx === 0}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                      path.career.isEmerging ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
+                    )}>
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold truncate">{path.career.name}</span>
+                        {path.career.isEmerging && (
+                          <Badge variant="outline" className="shrink-0 border-primary/30 text-[9px] text-primary">Emerging</Badge>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-muted-foreground">{path.career.category}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-bold text-primary">{path.relevance}%</span>
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
+                  </div>
+                </summary>
+                <div className="space-y-3 p-3 pt-0">
+                  {/* Reasons */}
+                  {path.reasons.length > 0 && (
+                    <div className="space-y-1">
+                      {path.reasons.map((r, i) => (
+                        <div key={i} className="flex items-start gap-1.5 text-xs text-foreground/80">
+                          <Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" />
+                          <span>{r}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {/* Skills matched + gap */}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Skills you have</div>
+                      <div className="flex flex-wrap gap-1">
+                        {path.matchedSkills.length > 0 ? path.matchedSkills.map((s) => (
+                          <span key={s} className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">{s}</span>
+                        )) : <span className="text-[10px] text-muted-foreground">—</span>}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Skills to develop</div>
+                      <div className="flex flex-wrap gap-1">
+                        {path.skillsGap.length > 0 ? path.skillsGap.map((s) => (
+                          <span key={s} className="rounded border border-amber-500/20 bg-amber-500/5 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">{s}</span>
+                        )) : <span className="text-[10px] text-muted-foreground">—</span>}
+                      </div>
+                    </div>
+                  </div>
+                  {/* Roadmap */}
+                  <div>
+                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Learning Roadmap</div>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {path.roadmap.map((stage, i) => (
+                        <div key={i} className="flex items-center gap-1">
+                          <span className="rounded-lg border bg-card px-2 py-1 text-[10px]">
+                            <span className="font-semibold text-primary">{stage.stage}</span>
+                            <span className="ml-1 text-muted-foreground">{stage.skills.slice(2, 5).join(", ")}</span>
+                          </span>
+                          {i < path.roadmap.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Specializations + emerging */}
+                  {(path.specializations.length > 0 || path.emergingOpportunities.length > 0) && (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {path.specializations.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Specializations</div>
+                          <div className="flex flex-wrap gap-1">
+                            {path.specializations.map((s) => (
+                              <span key={s} className="rounded-md border px-1.5 py-0.5 text-[10px]">{s}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {path.emergingOpportunities.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-primary">Emerging Opportunities</div>
+                          <div className="flex flex-wrap gap-1">
+                            {path.emergingOpportunities.map((s) => (
+                              <span key={s} className="rounded-md bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-primary">{s}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </details>
+            ))}
           </CardContent>
         </Card>
       )}

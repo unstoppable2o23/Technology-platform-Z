@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { recommendCourses, deriveImpliedSkills, type AssessmentAnswers } from "@/lib/course-finder"
+import { recommendCareerPaths } from "@/lib/career-path-engine"
 import { getCareersForCourse } from "@/lib/course-career-map"
 import { toDbCareer } from "@/lib/career-types"
 import { isEmergingCareer } from "@/lib/career-matcher"
@@ -27,6 +28,11 @@ export async function POST(req: Request) {
       currentEducation: String(body.currentEducation || "12th"),
       stream: String(body.stream || "Science"),
       streamSubcategory: typeof body.streamSubcategory === "string" ? body.streamSubcategory : undefined,
+      // NEW multidisciplinary fields
+      academicBackground: typeof body.academicBackground === "string" ? body.academicBackground : undefined,
+      degree: typeof body.degree === "string" ? body.degree : undefined,
+      specialization: typeof body.specialization === "string" ? body.specialization : undefined,
+      yearOfStudy: typeof body.yearOfStudy === "string" ? body.yearOfStudy : undefined,
       favoriteSubjects: Array.isArray(body.favoriteSubjects) ? body.favoriteSubjects.map(String) : [],
       strongestSubjects: Array.isArray(body.strongestSubjects) ? body.strongestSubjects.map(String) : undefined,
       avoidSubjects: Array.isArray(body.avoidSubjects) ? body.avoidSubjects.map(String) : undefined,
@@ -40,8 +46,10 @@ export async function POST(req: Request) {
           ? body.skillLevels as AssessmentAnswers["skillLevels"]
           : undefined,
       skillsToDevelop: Array.isArray(body.skillsToDevelop) ? body.skillsToDevelop.map(String) : undefined,
+      desiredSkills: Array.isArray(body.desiredSkills) ? body.desiredSkills.map(String) : undefined,
       interests: Array.isArray(body.interests) ? body.interests.map(String) : [],
       topInterests: Array.isArray(body.topInterests) ? body.topInterests.map(String) : undefined,
+      careerFields: Array.isArray(body.careerFields) ? body.careerFields.map(String) : undefined,
       budget: String(body.budget || "any"),
       preferredDuration: String(body.preferredDuration || "any"),
       careerGoals: Array.isArray(body.careerGoals) ? body.careerGoals.map(String) : [],
@@ -126,11 +134,34 @@ export async function POST(req: Request) {
       ),
     }))
 
+    // Generate career path recommendations (multidisciplinary engine).
+    // This is separate from course-linked careers — it produces personalized
+    // career paths with roadmaps, skill gaps, specializations and emerging
+    // opportunities based on the student's academic background, degree,
+    // skills, desired skills, career fields and career goals.
+    const careerPaths = recommendCareerPaths(
+      {
+        academicBackground: answers.academicBackground,
+        degree: answers.degree,
+        specialization: answers.specialization,
+        skills: answers.skills,
+        desiredSkills: answers.desiredSkills,
+        careerFields: answers.careerFields,
+        careerGoals: answers.careerGoals,
+        favoriteSubjects: answers.favoriteSubjects,
+        interests: answers.interests,
+      },
+      careers,
+      8,
+    )
+
     return NextResponse.json({
       recommendations: recommendationsWithCareers,
+      careerPaths: careerPaths.paths,
       totalCoursesScanned: courses.length,
       totalCareersConsidered: careers.length,
       totalEmergingCareers: careers.filter((c) => isEmergingCareer(c)).length,
+      totalCareerPaths: careerPaths.paths.length,
       answers,
     })
   } catch (e) {

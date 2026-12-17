@@ -28,10 +28,18 @@ import { normalize, fuzzyMatch, distinctiveMatch, tokens } from "./match-utils"
 // ---- Types ----------------------------------------------------------------
 
 export type AssessmentAnswers = {
-  currentEducation: string // 10th, 12th, UG, PG, Working
+  currentEducation: string // 10th, 12th, UG, PG, Working (derived from academicBackground)
   stream: string // Science, Commerce, Arts/Humanities, Engineering, Medicine, ...
   /** Optional subcategory — PCM, PCB, PCMB, etc. (Part 2). */
   streamSubcategory?: string
+  /** NEW: Academic background id (multidisciplinary). */
+  academicBackground?: string // "10th", "12th-science", "undergraduate", "phd", etc.
+  /** NEW: Degree — MBBS, B.Tech, B.Com, BA, LLB, etc. */
+  degree?: string
+  /** NEW: Specialization — Computer Science, Cardiology, Marketing, etc. */
+  specialization?: string
+  /** NEW: Current year of study. */
+  yearOfStudy?: string
   favoriteSubjects: string[] // e.g. ["Mathematics", "Physics", "Computer Science"]
   /** Subjects the student is strongest in (Part 3). */
   strongestSubjects?: string[]
@@ -42,11 +50,15 @@ export type AssessmentAnswers = {
   skills: string[] // e.g. ["Python", "Problem Solving", "Creativity"]
   /** Per-skill level (Part 4). */
   skillLevels?: Record<string, "beginner" | "intermediate" | "advanced">
-  /** Skills the student wants to develop (Part 4). */
+  /** Skills the student wants to develop (Part 4 / new multidisciplinary). */
   skillsToDevelop?: string[]
+  /** NEW: Desired skills (multidisciplinary — separate from current skills). */
+  desiredSkills?: string[]
   interests: string[] // categories from EMERGING/CLASSIC/INTERDISCIPLINARY lists
   /** Ranked top-5 interests (Part 5). */
   topInterests?: string[]
+  /** NEW: Career fields (multidisciplinary — Healthcare, Engineering, Law, etc.) */
+  careerFields?: string[]
   budget: string // "under-5L", "5-10L", "10-20L", "20L+", "any"
   preferredDuration: string // "1-2", "3-4", "2", "any" (years)
   careerGoals: string[] // e.g. ["Software Engineer", "Researcher", "Entrepreneur"]
@@ -144,7 +156,7 @@ const INTEREST_SEMANTICS: Record<string, SemanticExpansion> = {
     keywords: ["robotics", "robot", "automation", "mechatronics", "embedded", "iot", "internet of things", "drone", "control systems", "sensors", "actuators"],
   },
   "Healthcare and Biotechnology": {
-    fields: ["Medicine", "Pharmacy", "Health Sciences", "Public Health", "Dentistry", "Sciences"],
+    fields: ["Medicine", "Pharmacy", "Health Sciences", "Public Health", "Dentistry"],
     keywords: ["biotechnology", "biotech", "bioinformatics", "genetics", "genomics", "molecular biology", "microbiology", "biochemistry", "biomedical", "medical technology", "healthcare", "health care", "pharmacology", "clinical", "therapeutics"],
   },
   "Green Energy and Sustainability": {
@@ -211,6 +223,70 @@ const SUBJECT_SEMANTICS: Record<string, SemanticExpansion> = {
   "Biology": {
     fields: ["Medicine", "Sciences", "Health Sciences", "Pharmacy"],
     keywords: ["biology", "biological", "biotechnology", "genetics", "microbiology", "zoology", "botany", "ecology", "anatomy", "physiology", "molecular biology", "life sciences"],
+  },
+  "Anatomy": {
+    fields: ["Medicine", "Health Sciences", "Sciences"],
+    keywords: ["anatomy", "human anatomy", "dissection", "histology", "embryology", "osteology", "neuroanatomy", "gross anatomy", "clinical anatomy"],
+  },
+  "Human Physiology": {
+    fields: ["Medicine", "Health Sciences", "Sciences"],
+    keywords: ["physiology", "human physiology", "pathophysiology", "organ systems", "homeostasis", "neurophysiology", "cardiovascular", "respiratory", "endocrine"],
+  },
+  "Pathology": {
+    fields: ["Medicine", "Health Sciences", "Sciences"],
+    keywords: ["pathology", "pathophysiology", "disease", "histopathology", "clinical pathology", "hematology", "microbiology", "molecular pathology"],
+  },
+  "Pharmacology": {
+    fields: ["Medicine", "Pharmacy", "Health Sciences"],
+    keywords: ["pharmacology", "pharmacokinetics", "pharmacodynamics", "drug", "therapeutics", "toxicology", "clinical pharmacology", "pharmacy", "pharmaceutical"],
+  },
+  "Microbiology": {
+    fields: ["Medicine", "Sciences", "Pharmacy", "Health Sciences"],
+    keywords: ["microbiology", "bacteriology", "virology", "immunology", "parasitology", "mycology", "microbial", "infection", "pathogen"],
+  },
+  "Biochemistry": {
+    fields: ["Medicine", "Sciences", "Pharmacy"],
+    keywords: ["biochemistry", "biochemical", "enzymology", "metabolism", "molecular biology", "proteins", "clinical biochemistry", "biomolecules"],
+  },
+  "Clinical Research": {
+    fields: ["Medicine", "Health Sciences", "Pharmacy", "Public Health"],
+    keywords: ["clinical research", "clinical trials", "drug development", "pharmacovigilance", "regulatory affairs", "gcp", "good clinical practice", "research methodology"],
+  },
+  "Patient Care": {
+    fields: ["Medicine", "Health Sciences", "Public Health"],
+    keywords: ["patient care", "nursing", "healthcare", "clinical practice", "bedside", "caregiving", "medical care", "healthcare management"],
+  },
+  "Nursing": {
+    fields: ["Health Sciences", "Medicine"],
+    keywords: ["nursing", "nurse", "patient care", "healthcare", "clinical nursing", "community health nursing", "midwifery", "critical care"],
+  },
+  "Public Health": {
+    fields: ["Public Health", "Medicine", "Health Sciences"],
+    keywords: ["public health", "epidemiology", "community health", "global health", "health policy", "biostatistics", "health promotion", "preventive medicine"],
+  },
+  "Physiotherapy": {
+    fields: ["Health Sciences", "Medicine"],
+    keywords: ["physiotherapy", "physical therapy", "rehabilitation", "exercise therapy", "manual therapy", "sports therapy", "musculoskeletal", "neurological rehabilitation"],
+  },
+  "Dentistry": {
+    fields: ["Dentistry", "Medicine"],
+    keywords: ["dentistry", "dental", "oral health", "orthodontics", "periodontics", "endodontics", "oral surgery", "prosthodontics", "dental surgery"],
+  },
+  "Biotechnology": {
+    fields: ["Sciences", "Medicine", "Engineering"],
+    keywords: ["biotechnology", "biotech", "genetic engineering", "recombinant dna", "fermentation", "bioprocess", "molecular biology", "bioinformatics"],
+  },
+  "Genetics": {
+    fields: ["Sciences", "Medicine"],
+    keywords: ["genetics", "genomics", "molecular genetics", "gene", "dna", "heredity", "genetic engineering", "population genetics", "human genetics"],
+  },
+  "Nutrition & Dietetics": {
+    fields: ["Health Sciences", "Medicine", "Sciences"],
+    keywords: ["nutrition", "dietetics", "diet", "food science", "clinical nutrition", "community nutrition", "sports nutrition", "therapeutic diet"],
+  },
+  "Epidemiology": {
+    fields: ["Public Health", "Medicine", "Sciences"],
+    keywords: ["epidemiology", "disease surveillance", "outbreak investigation", "biostatistics", "public health research", "infectious disease", "chronic disease"],
   },
   "Computer Science": {
     fields: ["Computer Science", "Data Science", "Engineering"],
@@ -328,6 +404,116 @@ const SKILL_SEMANTICS: Record<string, SemanticExpansion> = {
     fields: ["Arts & Humanities", "Education", "Media"],
     keywords: ["writing", "english", "literature", "journalism", "content", "creative writing", "technical writing", "communication"],
   },
+  // ---- Medical skills ----
+  "Anatomy": {
+    fields: ["Medicine", "Health Sciences", "Sciences"],
+    keywords: ["anatomy", "medical", "medicine", "mbbs", "clinical", "healthcare", "nursing", "physiotherapy", "dental"],
+  },
+  "Patient Care": {
+    fields: ["Medicine", "Health Sciences", "Public Health"],
+    keywords: ["patient care", "nursing", "healthcare", "clinical", "medicine", "medical", "healthcare management"],
+  },
+  "Clinical Research": {
+    fields: ["Medicine", "Health Sciences", "Pharmacy", "Public Health"],
+    keywords: ["clinical research", "clinical trials", "medical research", "pharmacology", "drug development", "healthcare"],
+  },
+  "Pharmacy": {
+    fields: ["Pharmacy", "Medicine", "Health Sciences"],
+    keywords: ["pharmacy", "pharmaceutical", "pharmacology", "drug", "medicine", "clinical pharmacy", "pharmaceutics"],
+  },
+  "Nursing": {
+    fields: ["Health Sciences", "Medicine"],
+    keywords: ["nursing", "patient care", "healthcare", "clinical nursing", "midwifery", "community health"],
+  },
+  "Physiotherapy": {
+    fields: ["Health Sciences", "Medicine"],
+    keywords: ["physiotherapy", "physical therapy", "rehabilitation", "healthcare", "allied health"],
+  },
+  "Dentistry": {
+    fields: ["Dentistry", "Medicine"],
+    keywords: ["dentistry", "dental", "oral health", "dental surgery", "orthodontics"],
+  },
+  "Public Health": {
+    fields: ["Public Health", "Medicine", "Health Sciences"],
+    keywords: ["public health", "epidemiology", "community health", "global health", "health policy", "preventive medicine"],
+  },
+  "Microbiology": {
+    fields: ["Sciences", "Medicine", "Pharmacy"],
+    keywords: ["microbiology", "bacteriology", "virology", "infection", "pathogen", "laboratory"],
+  },
+  "Biochemistry": {
+    fields: ["Sciences", "Medicine", "Pharmacy"],
+    keywords: ["biochemistry", "biochemical", "molecular biology", "metabolism", "clinical biochemistry"],
+  },
+  "Biotechnology": {
+    fields: ["Sciences", "Medicine", "Engineering"],
+    keywords: ["biotechnology", "biotech", "genetic engineering", "molecular biology", "bioinformatics"],
+  },
+  // ---- Commerce/Finance skills ----
+  "Accounting": {
+    fields: ["Commerce", "Business"],
+    keywords: ["accounting", "accountancy", "financial accounting", "taxation", "auditing", "ca", "chartered accountant"],
+  },
+  "Financial Analysis": {
+    fields: ["Commerce", "Business"],
+    keywords: ["financial analysis", "finance", "investment", "banking", "financial modelling", "corporate finance"],
+  },
+  "Banking": {
+    fields: ["Commerce", "Business"],
+    keywords: ["banking", "bank", "finance", "investment", "financial services", "credit", "loan"],
+  },
+  "Taxation": {
+    fields: ["Commerce", "Business"],
+    keywords: ["taxation", "tax", "gst", "income tax", "corporate tax", "indirect tax", "direct tax"],
+  },
+  "FinTech": {
+    fields: ["Commerce", "Business", "Computer Science"],
+    keywords: ["fintech", "financial technology", "blockchain", "digital payment", "cryptocurrency", "digital banking"],
+  },
+  // ---- Arts/Humanities skills ----
+  "Psychology": {
+    fields: ["Arts & Humanities", "Sciences"],
+    keywords: ["psychology", "counselling", "mental health", "behavioral", "cognitive", "clinical psychology"],
+  },
+  "Journalism": {
+    fields: ["Arts & Humanities"],
+    keywords: ["journalism", "news", "reporting", "media", "mass communication", "editorial", "broadcast"],
+  },
+  "Creative Writing": {
+    fields: ["Arts & Humanities"],
+    keywords: ["creative writing", "writing", "content", "literature", "english", "scriptwriting", "storytelling"],
+  },
+  // ---- Law skills ----
+  "Legal Research": {
+    fields: ["Law"],
+    keywords: ["legal research", "law", "legal", "jurisprudence", "case law", "statutory", "precedent"],
+  },
+  "Corporate Law": {
+    fields: ["Law"],
+    keywords: ["corporate law", "company law", "mergers", "acquisitions", "corporate governance", "commercial law"],
+  },
+  // ---- Agriculture skills ----
+  "Agronomy": {
+    fields: ["Sciences", "Engineering"],
+    keywords: ["agronomy", "agriculture", "crop science", "soil science", "plant breeding", "farming"],
+  },
+  "Food Technology": {
+    fields: ["Sciences", "Engineering"],
+    keywords: ["food technology", "food science", "food processing", "nutrition", "food engineering", "dairy technology"],
+  },
+  // ---- Design skills ----
+  "UI/UX Design": {
+    fields: ["Arts & Humanities", "Computer Science"],
+    keywords: ["ui ux", "user experience", "user interface", "design", "interaction design", "product design", "wireframe"],
+  },
+  "Graphic Design": {
+    fields: ["Arts & Humanities"],
+    keywords: ["graphic design", "visual design", "typography", "illustration", "branding", "layout", "adobe"],
+  },
+  "Animation": {
+    fields: ["Arts & Humanities"],
+    keywords: ["animation", "3d", "motion graphics", "vfx", "visual effects", "maya", "blender", "after effects"],
+  },
 }
 
 /** Career goal → course fields + keywords + prospect titles. */
@@ -424,6 +610,38 @@ const CAREER_SEMANTICS: Record<string, SemanticExpansion> = {
     fields: ["Education", "Sciences"],
     keywords: ["education", "research", "phd", "academic", "teaching", "higher education"],
   },
+  "Research Scientist": {
+    fields: ["Sciences", "Medicine", "Engineering"],
+    keywords: ["research", "scientific", "laboratory", "investigation", "epidemiology", "clinical research", "biotechnology", "biomedical", "academic", "phd", "doctoral"],
+  },
+  "Public Health Specialist": {
+    fields: ["Public Health", "Medicine", "Health Sciences"],
+    keywords: ["public health", "epidemiology", "community health", "global health", "health policy", "preventive medicine", "health promotion"],
+  },
+  "Epidemiologist": {
+    fields: ["Public Health", "Medicine", "Sciences"],
+    keywords: ["epidemiology", "public health", "disease surveillance", "biostatistics", "outbreak", "infectious disease"],
+  },
+  "Biotechnologist": {
+    fields: ["Sciences", "Medicine", "Engineering"],
+    keywords: ["biotechnology", "biotech", "genetic engineering", "molecular biology", "bioinformatics", "bioprocess"],
+  },
+  "Physiotherapist": {
+    fields: ["Health Sciences", "Medicine"],
+    keywords: ["physiotherapy", "physical therapy", "rehabilitation", "allied health", "exercise therapy"],
+  },
+  "Pharmacist": {
+    fields: ["Pharmacy", "Medicine", "Health Sciences"],
+    keywords: ["pharmacy", "pharmaceutical", "pharmacology", "drug", "clinical pharmacy", "pharmaceutics"],
+  },
+  "Nurse": {
+    fields: ["Health Sciences", "Medicine"],
+    keywords: ["nursing", "patient care", "healthcare", "clinical nursing", "midwifery"],
+  },
+  "Dentist": {
+    fields: ["Dentistry", "Medicine"],
+    keywords: ["dentistry", "dental", "oral health", "dental surgery", "orthodontics"],
+  },
 }
 
 /** Stream → eligible course fields (used for eligibility + stream scoring). */
@@ -518,45 +736,60 @@ function expandConcept(
   return { fields: [], keywords: [nc] }
 }
 
-/** Collect all semantic expansions for a list of concepts. */
+/** Collect all semantic expansions for a list of concepts.
+ *  When `primaryFieldsOnly` is true, only the first field in each expansion
+ *  is used — this prevents over-broad field matching (e.g. "Sciences" being
+ *  a secondary field for "Anatomy" shouldn't make every Sciences course
+ *  match an Anatomy subject). */
 function collectExpansions(
   concepts: string[],
   map: Record<string, SemanticExpansion>,
+  primaryFieldsOnly = false,
 ): { fields: Set<string>; keywords: Set<string> } {
   const fields = new Set<string>()
   const keywords = new Set<string>()
   for (const c of concepts) {
     const exp = expandConcept(c, map)
-    exp.fields.forEach((f) => fields.add(f))
+    if (primaryFieldsOnly && exp.fields.length > 0) {
+      fields.add(exp.fields[0])
+    } else {
+      exp.fields.forEach((f) => fields.add(f))
+    }
     exp.keywords.forEach((k) => keywords.add(k))
   }
   return { fields, keywords }
 }
 
-/** Check if a course field matches any of the given fields (fuzzy). */
+/** Check if a course field matches any of the given fields.
+ *  Uses distinctiveMatch to avoid false positives like "Sciences" matching
+ *  "Health Sciences" via substring. */
 function fieldMatchesAny(courseField: string | null, fields: Set<string>): boolean {
   if (!courseField || fields.size === 0) return false
   for (const f of fields) {
-    if (fuzzyMatch(courseField, f)) return true
+    if (distinctiveMatch(courseField, f)) return true
   }
   return false
 }
 
-/** Count keyword hits in course text (title, description, skills, syllabus).
+/** Count keyword hits in course text.
+ *  By default checks title + description + syllabus + careerProspects —
+ *  NOT skills (which may include implied skills that would create false
+ *  matches between unrelated courses and interests/subjects).
  *  Short keywords (< 4 chars) use word-boundary matching to avoid false
  *  positives ("ai" inside "available", "ml" inside "html"). */
 function countKeywordHits(
   course: { title: string; description: string; skills: string[]; syllabus: string[]; careerProspects: string[] },
   keywords: Set<string>,
+  includeSkills = false,
 ): string[] {
   if (keywords.size === 0) return []
   const haystacks = [
     course.title,
     course.description,
-    course.skills.join(" "),
     course.syllabus.join(" "),
     course.careerProspects.join(" "),
   ]
+  if (includeSkills) haystacks.push(course.skills.join(" "))
   const combined = normalize(haystacks.join(" "))
   const hits: string[] = []
   for (const kw of keywords) {
@@ -588,15 +821,29 @@ export function deriveImpliedSkills(course: {
   description: string
 }): string[] {
   const combined = normalize([course.title, course.field || "", course.description].join(" "))
+  const courseFieldNorm = normalize(course.field || "")
   const implied = new Set<string>()
   for (const [skill, exp] of Object.entries(SKILL_SEMANTICS)) {
-    // Field match — the course's field matches one of the skill's fields
-    if (course.field && exp.fields.some((f) => fuzzyMatch(course.field!, f))) {
-      implied.add(skill)
-      continue
+    // Field match — EXACT normalized match only. "Sciences" != "Health
+    // Sciences" even though it's a substring. This prevents a Mathematics
+    // course (field "Sciences") from inheriting medical skills.
+    if (courseFieldNorm && exp.fields.length > 0) {
+      const primaryFieldNorm = normalize(exp.fields[0])
+      if (courseFieldNorm === primaryFieldNorm) {
+        implied.add(skill)
+        continue
+      }
     }
-    // Keyword match — any of the skill's keywords appear in the course text
-    if (exp.keywords.some((kw) => combined.includes(kw))) {
+    // Keyword match — any of the skill's keywords appear in the course text.
+    // Short keywords (< 4 chars) use word-boundary matching to avoid false
+    // positives ("ai" inside "available").
+    if (exp.keywords.some((kw) => {
+      if (kw.length < 4) {
+        const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)
+        return re.test(combined)
+      }
+      return combined.includes(kw)
+    })) {
       implied.add(skill)
     }
   }
@@ -694,14 +941,25 @@ function scoreSubject(
   ]
   if (allSubjects.length === 0) return { score: max * 0.3, max, matched: [] }
 
-  const { fields, keywords } = collectExpansions(allSubjects, SUBJECT_SEMANTICS)
+  const { fields, keywords } = collectExpansions(allSubjects, SUBJECT_SEMANTICS, true)
   const fieldHit = fieldMatchesAny(course.field, fields)
-  const keywordHits = countKeywordHits(course, keywords)
+  // For subject scoring, only check title + description + syllabus — NOT
+  // skills (which may include implied skills that would create false matches
+  // between unrelated courses and subjects).
+  const subjectHaystack = normalize([course.title, course.description, course.syllabus.join(" ")].join(" "))
+  const keywordHits: string[] = []
+  for (const kw of keywords) {
+    if (kw.length < 4) {
+      const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)
+      if (re.test(subjectHaystack)) keywordHits.push(kw)
+    } else {
+      if (subjectHaystack.includes(kw)) keywordHits.push(kw)
+    }
+  }
 
-  // Also match subject names directly against course syllabus/skills
+  // Match subject names directly against course syllabus + title only
   const directHits = allSubjects.filter((s) =>
     course.syllabus.some((sy) => fuzzyMatch(sy, s)) ||
-    course.skills.some((sk) => fuzzyMatch(sk, s)) ||
     fuzzyMatch(course.title, s),
   )
 
