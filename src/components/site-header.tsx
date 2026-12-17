@@ -35,6 +35,7 @@ import {
   User,
   Users,
   UserCog,
+  UserCircle,
   ChevronDown,
   Sparkles,
   Target,
@@ -163,6 +164,10 @@ export function SiteHeader() {
                 <DropdownMenuItem onClick={() => handleNav("dashboard")}>
                   <LayoutDashboard className="mr-2 h-4 w-4" />
                   Dashboard
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleNav("my-profile")}>
+                  <UserCircle className="mr-2 h-4 w-4" />
+                  My Profile
                 </DropdownMenuItem>
                 {session.role === "COUNSELLOR" && (
                   <DropdownMenuItem onClick={() => handleNav("counsellor")}>

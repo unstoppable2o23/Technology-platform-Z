@@ -115,8 +115,47 @@ model StudentProfile {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
+  // ---- Unified Student Profile (Phase 1) ----
+  // Academic background (multidisciplinary)
+  academicBackground String?  // "10th", "12th-science", "undergraduate", "phd", etc.
+  degree             String?  // "MBBS", "B.Tech", "B.Com", "BA", "LLB", etc.
+  specialization     String?  // "Computer Science", "Cardiology", "Marketing", etc.
+  streamSubcategory  String?  // PCM, PCB, PCMB, With Mathematics, etc.
+  institution        String?  // college/university name
+  currentYear        String?  // "1st Year", "2nd Year", "Completed", etc.
+  graduationYear     String?
+  careerStatus       String?  // "Student", "Working Professional", "Career Changer"
+  // Profile metadata
+  profileCompletion  Int      @default(0)  // 0-100
+  preferredLanguage  String?
+  city               String?
+  state              String?
+  // Unified JSON-array fields (shared across all features)
+  favoriteSubjects   String?  // JSON array
+  strongestSubjects  String?  // JSON array
+  avoidSubjects      String?  // JSON array
+  skills             String?  // JSON array of current skills
+  skillLevels        String?  // JSON map skill→proficiency
+  desiredSkills      String?  // JSON array of skills to develop
+  interests          String?  // JSON array
+  topInterests       String?  // JSON array (ranked top-5)
+  careerFields       String?  // JSON array (Healthcare, Engineering, etc.)
+  careerMotivations  String?  // JSON array
+  preferredMode      String?  // Full-time, Online, Part-time, any
+  preferredDuration  String?  // 1-2, 3-4, 2, any
+  budgetPreference   String?  // under-5L, 5-10L, 10-20L, 20L+, any
+
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   counsellor         CounsellorProfile? @relation(fields: [counsellorId], references: [id], onDelete: SetNull)
+
+  // Unified profile relations
+  studentSkills       StudentSkill[]
+  studentInterests    StudentInterest[]
+  studentGoals        StudentGoal[]
+  careerAssessments   CareerAssessment[]
+  careerRecommendations CareerRecommendation[]
+  courseRecommendations CourseRecommendation[]
+  studentActivities   StudentActivity[]
 }
 
 model Country {
@@ -329,4 +368,141 @@ model SystemConfig {
   key       String   @id
   value     String   // JSON blob
   updatedAt DateTime @updatedAt
+}
+
+// ---- Unified Student Intelligence System ----
+// Centralized skill catalog, student skills, interests, goals, assessments,
+// recommendations and activity tracking. Shared across AI Course Finder,
+// Career Predictor and Career Match.
+
+model SkillCategory {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  icon        String?
+  parentId    String?
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  skills      Skill[]
+}
+
+model Skill {
+  id               String   @id @default(cuid())
+  categoryId       String
+  name             String   @unique
+  description      String?
+  relatedDisciplines String? // JSON array
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  category         SkillCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  studentSkills    StudentSkill[]
+}
+
+model StudentSkill {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  skillName         String   // denormalized for easy querying
+  skillId           String?  // optional FK to Skill catalog
+  categoryId        String?
+  proficiencyLevel  String   @default("intermediate") // beginner, intermediate, advanced
+  skillStatus       String   @default("have") // have, want, learning, completed
+  priority          Int      @default(0) // 0-5 (higher = more important)
+  source            String?  // "self-reported", "assessment", "verified"
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  skill             Skill?         @relation(fields: [skillId], references: [id], onDelete: SetNull)
+
+  @@unique([studentProfileId, skillName, skillStatus])
+  @@index([studentProfileId])
+  @@index([skillName])
+}
+
+model StudentInterest {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  interestCategory  String   // "academic", "career", "emerging", "classic", "interdisciplinary"
+  interestName      String
+  priority          Int      @default(0) // 0-5
+  createdAt         DateTime @default(now())
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([studentProfileId, interestName])
+  @@index([studentProfileId])
+}
+
+model StudentGoal {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  goalType          String   // "short-term", "long-term", "career", "learning"
+  goalDescription   String
+  targetDate        String?
+  status            String   @default("active") // active, achieved, abandoned
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+model CareerAssessment {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  assessmentAnswers String   // JSON blob of all answers
+  assessmentVersion String   @default("1.0")
+  feature           String   // "course-finder", "career-predictor", "career-match"
+  completionStatus  String   @default("completed") // in-progress, completed
+  createdAt         DateTime @default(now())
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+model CareerRecommendation {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  careerId          String?
+  careerName        String
+  matchScore        Int      // 0-100
+  matchExplanation  String?  // JSON array of reasons
+  feature           String   @default("career-predictor") // which feature generated this
+  recommendationDate DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+model CourseRecommendation {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  courseId          String?
+  courseTitle       String
+  matchScore        Int      // 0-100
+  recommendationReason String?
+  feature           String   @default("course-finder")
+  recommendationDate DateTime @default(now())
+  createdAt         DateTime @default(now())
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+model StudentActivity {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  activityType      String   // "profile-update", "skill-added", "assessment-completed", "course-saved", etc.
+  referenceId       String?  // related entity id
+  description       String?
+  createdAt         DateTime @default(now())
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
 }

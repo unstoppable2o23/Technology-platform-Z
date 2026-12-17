@@ -6,7 +6,92 @@
 
 ---
 
-## Latest Update — 2026-12-17: Multidisciplinary Transformation
+## Latest Update — 2026-12-17: Unified Student Profile & Shared Intelligence
+
+### Feature: Unified Student Profile — ENTER ONCE, USE EVERYWHERE
+
+**Goal:** Build a centralized student profile and shared database architecture
+so that AI Course Finder, Career Predictor, and Career Match all use the same
+student information, academic background, skills, interests, career goals,
+and preferences.
+
+**Key principle:** ENTER ONCE, USE EVERYWHERE. The student enters their
+information only once. Whenever they update their profile, all three features
+automatically use the latest information.
+
+**What was built:**
+
+1. **Database schema extension** (prisma/schema.prisma):
+   - Extended `StudentProfile` with 20+ new fields (academicBackground, degree,
+     specialization, institution, currentYear, graduationYear, careerStatus,
+     profileCompletion, preferredLanguage, city, state, and JSON arrays for
+     skills, interests, careerFields, careerGoals, etc.)
+   - Added 8 new models: `SkillCategory`, `Skill`, `StudentSkill`,
+     `StudentInterest`, `StudentGoal`, `CareerAssessment`,
+     `CareerRecommendation`, `CourseRecommendation`, `StudentActivity`
+   - All existing fields preserved for backward compatibility
+
+2. **Centralized skill catalog** — seeded 13 categories and 198 skills from
+   the skill taxonomy into the database (SkillCategory + Skill tables).
+
+3. **Student Profile Service** (`src/lib/student-profile-service.ts`):
+   - `getUnifiedProfile()` — fetches the unified profile for the current user
+   - `updateUnifiedProfile()` — updates the profile with automatic completion calculation
+   - `profileToAssessmentAnswers()` — converts profile → Course Finder format
+   - `saveAssessment()` — saves assessment results to DB (preserves history)
+   - `saveCourseRecommendations()` / `saveCareerRecommendations()` — saves recs
+   - `logActivity()` / `getRecentActivity()` — activity tracking
+
+4. **Skill Intelligence Service** (`src/lib/skill-intelligence-service.ts`):
+   - `getSkillCatalog()` — fetches categories + skills from DB
+   - `getStudentSkills()` — all student skills grouped by status
+   - `addStudentSkill()` / `removeStudentSkill()` — CRUD with dedup
+   - `updateSkillProficiency()` — update proficiency levels
+   - `suggestSkillsToDevelop()` — suggestions based on background + career fields
+   - `identifySkillGap()` — skills needed for a career the student doesn't have
+   - Auto-syncs StudentSkill table → JSON arrays on StudentProfile for fast engine access
+
+5. **API routes:**
+   - `GET/PUT /api/profile` — unified profile (updated to handle new fields)
+   - `GET/POST /api/profile/skills` — student skill management
+   - `DELETE/PATCH /api/profile/skills/[skillName]` — remove/update individual skill
+   - `GET /api/skills` — full skill catalog
+   - `GET /api/profile/activity` — recent student activity
+
+6. **My Profile page** (`src/components/views/my-profile-view.tsx`):
+   - Academic background with degree/specialization/year selectors
+   - Current skills with search + add/remove
+   - Desired skills with suggestions based on background + career fields
+   - Career fields selection (18 multidisciplinary fields)
+   - Career goals display
+   - Preferences (mode, budget, duration)
+   - Profile completion indicator
+   - Sticky save bar with unsaved changes indicator
+
+7. **Navigation**: "My Profile" added to user dropdown menu
+
+8. **AI Course Finder integration**:
+   - "Load from Profile" banner on Step 1 (appears when profile exists)
+   - Auto-fills all assessment answers from the unified profile
+   - Saves assessment answers back to profile on submission
+   - All three features now share the same profile data
+
+**Verified end-to-end flow:**
+1. Student signs up → fills My Profile (Undergraduate/MBBS, Anatomy + Patient Care skills, Healthcare career field)
+2. Saves profile → profileCompletion calculated, activity logged
+3. Opens AI Course Finder → sees "Load from Profile" button
+4. Clicks Load → assessment auto-fills (background, degree, skills, career fields)
+5. All three features use the same shared profile data
+
+**Backward compatibility:**
+- All existing StudentProfile fields preserved
+- Legacy onboarding fields still work
+- Existing users retain their information
+- No duplicate profile systems
+
+---
+
+## 2026-12-17: Multidisciplinary Transformation
 
 ### Feature: Multidisciplinary AI Course Finder — Supports ALL Academic Backgrounds
 

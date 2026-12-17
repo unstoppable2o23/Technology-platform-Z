@@ -24,6 +24,7 @@ import { CounsellorDashboardView } from "@/components/views/counsellor-dashboard
 import { UserManagementView } from "@/components/views/user-management-view"
 import { CourseFinderView } from "@/components/views/course-finder-view"
 import { CareerPredictorView } from "@/components/views/career-predictor-view"
+import { MyProfileView } from "@/components/views/my-profile-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 
@@ -128,6 +129,8 @@ export default function Home() {
         return <CourseFinderView />
       case "predictor":
         return <CareerPredictorView />
+      case "my-profile":
+        return <MyProfileView />
       default:
         return <HomeView />
     }

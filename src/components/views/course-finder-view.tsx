@@ -1496,6 +1496,49 @@ export function CourseFinderView() {
   const [skillSearch, setSkillSearch] = useState("")
   const [desiredSkillSearch, setDesiredSkillSearch] = useState("")
 
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // Load the student's shared profile and offer to auto-fill the assessment.
+  const { data: profileData } = useQuery<{ profile: Record<string, unknown> | null }>({
+    queryKey: ["profile"],
+    queryFn: async () => {
+      const r = await fetch("/api/profile")
+      if (r.status === 401) return { profile: null }
+      if (!r.ok) throw new Error("Failed to load profile")
+      return r.json()
+    },
+    retry: 1,
+  })
+  const profileLoaded = !!(profileData?.profile && (profileData.profile as any).academicBackground)
+
+  const loadFromProfile = () => {
+    const p = profileData?.profile as any
+    if (!p) return
+    setAnswers((a) => ({
+      ...a,
+      academicBackground: p.academicBackground || "",
+      degree: p.degree || "",
+      specialization: p.specialization || "",
+      streamSubcategory: p.streamSubcategory || "",
+      yearOfStudy: p.currentYear || "",
+      currentEducation: p.currentEducation || a.currentEducation,
+      stream: p.stream || a.stream,
+      favoriteSubjects: p.favoriteSubjects || [],
+      strongestSubjects: p.strongestSubjects || [],
+      skills: p.skills || [],
+      skillLevels: p.skillLevels || {},
+      desiredSkills: p.desiredSkills || [],
+      interests: p.interests || [],
+      topInterests: p.topInterests || [],
+      careerFields: p.careerFields || [],
+      careerGoals: p.careerGoals || [],
+      careerMotivations: p.careerMotivations || [],
+      budget: p.budgetPreference || "any",
+      preferredDuration: p.preferredDuration || "any",
+      mode: p.preferredMode || "any",
+    }))
+    toast.success("Loaded from your profile — update anything and continue")
+  }
+
   // --- Results / dialog / saved state ---
   const [viewingCourse, setViewingCourse] = useState<FinderCourse | null>(null)
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set())
@@ -1667,6 +1710,35 @@ export function CourseFinderView() {
       currentEducation: derivedEducation,
       stream: derivedStream,
     })
+
+    // Save the assessment answers back to the unified profile (ENTER ONCE,
+    // USE EVERYWHERE) — so Career Predictor and Career Match can use them.
+    // This is a fire-and-forget save; errors don't block the recommendation.
+    fetch("/api/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        academicBackground: answers.academicBackground,
+        degree: answers.degree,
+        specialization: answers.specialization,
+        streamSubcategory: answers.streamSubcategory,
+        currentYear: answers.yearOfStudy,
+        favoriteSubjects: answers.favoriteSubjects,
+        strongestSubjects: answers.strongestSubjects,
+        avoidSubjects: answers.avoidSubjects,
+        skills: answers.skills,
+        skillLevels: answers.skillLevels,
+        desiredSkills: answers.desiredSkills || answers.skillsToDevelop,
+        interests: answers.interests,
+        topInterests: answers.topInterests,
+        careerFields: answers.careerFields,
+        careerGoals: answers.careerGoals,
+        careerMotivations: answers.careerMotivations,
+        budgetPreference: answers.budget,
+        preferredDuration: answers.preferredDuration,
+        preferredMode: answers.mode,
+      }),
+    }).catch(() => {})
   }
 
   const handleBack = () => goToStep(step - 1)
@@ -2768,6 +2840,18 @@ export function CourseFinderView() {
           ) : (
             <Card className="rounded-2xl">
               <CardHeader>
+                {/* Load from profile banner */}
+                {profileLoaded && step === 0 && (
+                  <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Compass className="h-4 w-4 text-primary" />
+                      <span>You have a saved profile. Load it to skip re-entering your information.</span>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={loadFromProfile}>
+                      Load from Profile
+                    </Button>
+                  </div>
+                )}
                 {/* Progress bar + step indicators */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
