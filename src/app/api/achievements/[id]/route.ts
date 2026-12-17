@@ -2,88 +2,49 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
 
-// DELETE /api/achievements/[id] — delete an achievement (ownership checked)
+// DELETE /api/achievements/[id]
 export async function DELETE(
-  req: Request,
+  _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const user = await requireUser()
     const { id } = await params
+    const profile = await db.studentProfile.findUnique({ where: { userId: user.id } })
+    if (!profile) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-    const achievement = await db.achievement.findUnique({ where: { id } })
-    if (!achievement) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
-    }
-
-    const profile = await db.studentProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true },
-    })
-
-    if (!profile || achievement.studentProfileId !== profile.id) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-    }
-
-    await db.achievement.delete({ where: { id } })
+    await db.achievement.deleteMany({ where: { id, studentProfileId: profile.id } })
     return NextResponse.json({ success: true })
   } catch (e: any) {
-    if (e?.message === "UNAUTHORIZED") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-    console.error("Achievement DELETE error:", e)
+    if (e?.message === "UNAUTHORIZED") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     return NextResponse.json({ error: "Server error" }, { status: 500 })
   }
 }
 
-// PUT /api/achievements/[id] — update an achievement (ownership checked)
-export async function PUT(
+// PATCH /api/achievements/[id] — update
+export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
     const user = await requireUser()
     const { id } = await params
+    const profile = await db.studentProfile.findUnique({ where: { userId: user.id } })
+    if (!profile) return NextResponse.json({ error: "Not found" }, { status: 404 })
+
     const body = await req.json().catch(() => ({}))
-
-    const achievement = await db.achievement.findUnique({ where: { id } })
-    if (!achievement) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 })
+    const data: Record<string, any> = {}
+    for (const f of ["title", "description", "category", "issuingOrganization", "achievementDate", "verificationUrl"]) {
+      if (body[f] !== undefined) data[f] = body[f]
     }
 
-    const profile = await db.studentProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true },
+    const achievement = await db.achievement.updateMany({
+      where: { id, studentProfileId: profile.id },
+      data,
     })
-
-    if (!profile || achievement.studentProfileId !== profile.id) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-    }
-
-    const updated = await db.achievement.update({
-      where: { id },
-      data: {
-        title:
-          typeof body.title === "string" && body.title.trim()
-            ? body.title.trim()
-            : undefined,
-        description: body.description ?? undefined,
-        category:
-          typeof body.category === "string" && body.category.trim()
-            ? body.category.trim()
-            : undefined,
-        issuingOrganization: body.issuingOrganization ?? undefined,
-        achievementDate: body.achievementDate ?? undefined,
-        verificationUrl: body.verificationUrl ?? undefined,
-      },
-    })
-
-    return NextResponse.json({ achievement: updated })
+    return NextResponse.json({ success: true, count: achievement.count })
   } catch (e: any) {
-    if (e?.message === "UNAUTHORIZED") {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-    console.error("Achievement PUT error:", e)
+    if (e?.message === "UNAUTHORIZED") return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     return NextResponse.json({ error: "Server error" }, { status: 500 })
   }
 }

@@ -1,24 +1,26 @@
 "use client"
 
 /**
- * Interview Preparation View — Predefined question bank + practice mode.
- * No AI required — uses curated questions with sample answers and self-evaluation.
+ * Interview Preparation — Predefined Question Bank + Practice Mode
+ * No AI required. Students practice with curated questions, compare answers
+ * with sample answers, and self-evaluate using a rubric.
  */
 
 import { useState, useMemo } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 import {
-  Card, CardContent, CardHeader, CardTitle, CardDescription,
+  Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Progress } from "@/components/ui/progress"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import {
-  MessageSquare, ChevronRight, Check, Star, Lightbulb, RotateCcw, Loader2,
+  MessageSquare, ChevronRight, Check, Lightbulb, Award, RefreshCw, Loader2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -33,72 +35,60 @@ type Question = {
 }
 
 const CATEGORIES = [
-  { value: "medical", label: "Medical & Healthcare" },
-  { value: "engineering", label: "Engineering" },
-  { value: "commerce", label: "Commerce & Finance" },
-  { value: "business", label: "Business & Management" },
-  { value: "arts", label: "Arts & Humanities" },
-  { value: "law", label: "Law" },
-  { value: "hr", label: "General HR" },
-  { value: "internship", label: "Internship" },
-  { value: "fresher", label: "Freshers" },
+  "General HR", "Medical & Healthcare", "Engineering", "Commerce & Finance",
+  "Business & Management", "Arts & Humanities", "Law", "Agriculture",
+  "Education", "Design", "Internship", "Freshers",
 ]
 
-const QUESTION_TYPES = [
-  { value: "general", label: "General" },
-  { value: "technical", label: "Technical" },
-  { value: "hr", label: "HR" },
-  { value: "subject-specific", label: "Subject-specific" },
-]
-
-const EVAL_CRITERIA = [
-  { key: "relevance", label: "Relevance", desc: "Did your answer address the question?" },
-  { key: "clarity", label: "Clarity", desc: "Was your answer clear and well-structured?" },
-  { key: "completeness", label: "Completeness", desc: "Did you cover the key points?" },
-  { key: "communication", label: "Communication", desc: "Was your language professional?" },
-  { key: "knowledge", label: "Subject Knowledge", desc: "Did you demonstrate understanding?" },
+const RUBRIC_CRITERIA = [
+  { key: "relevance", label: "Relevance", desc: "Does your answer address the question directly?" },
+  { key: "clarity", label: "Clarity", desc: "Is your answer clear and well-structured?" },
+  { key: "completeness", label: "Completeness", desc: "Does it cover the key points?" },
+  { key: "communication", label: "Communication", desc: "Is the language professional and articulate?" },
+  { key: "subject", label: "Subject Knowledge", desc: "Does it demonstrate relevant knowledge?" },
 ]
 
 export function InterviewPrepView() {
-  const [category, setCategory] = useState("medical")
-  const [questionType, setQuestionType] = useState("all")
-  const [selectedQ, setSelectedQ] = useState<Question | null>(null)
+  const qc = useQueryClient()
+  const [category, setCategory] = useState("General HR")
+  const [difficulty, setDifficulty] = useState("all")
+  const [currentIdx, setCurrentIdx] = useState(0)
   const [userAnswer, setUserAnswer] = useState("")
   const [showSample, setShowSample] = useState(false)
   const [scores, setScores] = useState<Record<string, number>>({})
-  const [submitted, setSubmitted] = useState(false)
+  const [completed, setCompleted] = useState(false)
 
   const { data, isLoading } = useQuery<{ questions: Question[] }>({
-    queryKey: ["interview-questions", category, questionType],
+    queryKey: ["interview-questions", category, difficulty],
     queryFn: async () => {
       const params = new URLSearchParams({ category })
-      if (questionType !== "all") params.set("questionType", questionType)
+      if (difficulty !== "all") params.set("difficulty", difficulty)
       const r = await fetch(`/api/interview-questions?${params}`)
-      if (!r.ok) throw new Error("Failed to load")
+      if (!r.ok) throw new Error("Failed to load questions")
       return r.json()
     },
   })
 
   const questions = data?.questions || []
+  const current = questions[currentIdx]
 
-  const startPractice = (q: Question) => {
-    setSelectedQ(q)
+  const startNew = () => {
+    setCurrentIdx(0)
     setUserAnswer("")
     setShowSample(false)
     setScores({})
-    setSubmitted(false)
+    setCompleted(false)
   }
 
-  const submitEvaluation = () => {
-    setSubmitted(true)
-  }
-
-  const resetPractice = () => {
-    setSelectedQ(null)
-    setUserAnswer("")
-    setShowSample(false)
-    setScores({})
-    setSubmitted(false)
+  const next = () => {
+    if (currentIdx < questions.length - 1) {
+      setCurrentIdx(currentIdx + 1)
+      setUserAnswer("")
+      setShowSample(false)
+      setScores({})
+    } else {
+      setCompleted(true)
+    }
   }
 
   const totalScore = useMemo(() => {
@@ -107,13 +97,16 @@ export function InterviewPrepView() {
     return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
   }, [scores])
 
-  const tips: string[] = useMemo(() => {
-    if (!selectedQ?.tips) return []
-    try { return JSON.parse(selectedQ.tips) } catch { return [] }
-  }, [selectedQ])
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    )
+  }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
       <header className="mb-6">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
           <MessageSquare className="h-3.5 w-3.5" />
@@ -123,223 +116,181 @@ export function InterviewPrepView() {
           <span className="gradient-text">Practice Interview Questions</span>
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Curated interview questions by profession with sample answers and self-evaluation.
-          No AI required — practice at your own pace.
+          Predefined questions across 12 categories. Practice writing answers, compare with samples,
+          and self-evaluate using a structured rubric. No AI required.
         </p>
       </header>
 
-      {!selectedQ ? (
-        <>
-          {/* Filters */}
-          <Card className="mb-6">
-            <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</label>
-                <Select value={category} onValueChange={setCategory}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex-1">
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Question Type</label>
-                <Select value={questionType} onValueChange={setQuestionType}>
-                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All types</SelectItem>
-                    {QUESTION_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
+      {/* Category selector */}
+      <Card className="mb-6">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</label>
+            <Select value={category} onValueChange={(v) => { setCategory(v); startNew() }}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex-1">
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Difficulty</label>
+            <Select value={difficulty} onValueChange={(v) => { setDifficulty(v); startNew() }}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All levels</SelectItem>
+                <SelectItem value="beginner">Beginner</SelectItem>
+                <SelectItem value="intermediate">Intermediate</SelectItem>
+                <SelectItem value="advanced">Advanced</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {questions.length} questions available
+          </div>
+        </CardContent>
+      </Card>
 
-          {/* Questions list */}
-          {isLoading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full rounded-xl" />)}
+      {/* Practice area */}
+      {questions.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+            <Lightbulb className="h-10 w-10 text-muted-foreground" />
+            <p className="mt-3 text-sm text-muted-foreground">No questions found for this category. Try a different filter.</p>
+          </CardContent>
+        </Card>
+      ) : completed ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Award className="h-5 w-5 text-primary" /> Practice Session Complete!
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <div className="mb-2 text-sm text-muted-foreground">Average self-evaluation score:</div>
+              <div className="flex items-center gap-3">
+                <div className="text-3xl font-bold text-primary">{totalScore}/100</div>
+                <Progress value={totalScore} className="flex-1 h-3" />
+              </div>
             </div>
-          ) : questions.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-                <Lightbulb className="h-10 w-10 text-muted-foreground" />
-                <p className="mt-3 text-sm text-muted-foreground">No questions found for this category.</p>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="space-y-3">
-              {questions.map((q, idx) => (
-                <Card key={q.id} className="cursor-pointer transition-all hover:border-primary/40 hover:shadow-sm" onClick={() => startPractice(q)}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                          <Badge variant="secondary">{CATEGORIES.find((c) => c.value === q.category)?.label || q.category}</Badge>
-                          <Badge variant="outline">{q.questionType}</Badge>
-                          <Badge variant="outline" className={cn(
-                            q.difficulty === "beginner" ? "text-emerald-600" : "",
-                            q.difficulty === "advanced" ? "text-amber-600" : "",
-                          )}>{q.difficulty}</Badge>
-                        </div>
-                        <p className="text-sm font-medium">{q.question}</p>
-                      </div>
-                      <Button size="sm" variant="ghost" className="shrink-0">
-                        Practice <ChevronRight className="ml-1 h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        /* Practice mode */
-        <div className="space-y-5">
-          <Card className="border-primary/20">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary">{CATEGORIES.find((c) => c.value === selectedQ.category)?.label}</Badge>
-                    <Badge variant="outline">{selectedQ.questionType}</Badge>
-                    <Badge variant="outline">{selectedQ.difficulty}</Badge>
-                  </div>
-                  <CardTitle className="text-base leading-snug">{selectedQ.question}</CardTitle>
-                </div>
-                <Button size="sm" variant="ghost" onClick={resetPractice}>
-                  <RotateCcw className="mr-1 h-3.5 w-3.5" /> Back
-                </Button>
-              </div>
-            </CardHeader>
-          </Card>
+            <p className="text-sm text-muted-foreground">
+              Great job practicing! Review the questions you found difficult and try again.
+              Consistent practice is the key to interview success.
+            </p>
+            <Button onClick={startNew}>
+              <RefreshCw className="mr-1 h-4 w-4" /> Practice Again
+            </Button>
+          </CardContent>
+        </Card>
+      ) : current ? (
+        <div className="space-y-4">
+          {/* Progress */}
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Question {currentIdx + 1} of {questions.length}</span>
+            <Badge variant="outline" className="capitalize">{current.difficulty}</Badge>
+          </div>
+          <Progress value={((currentIdx + 1) / questions.length) * 100} className="h-1.5" />
 
-          {/* Tips */}
-          {tips.length > 0 && (
-            <Card className="bg-primary/5">
-              <CardContent className="p-4">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
-                  <Lightbulb className="h-3.5 w-3.5" /> Tips for this question
-                </div>
-                <ul className="space-y-1">
-                  {tips.map((t, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-xs text-foreground/80">
-                      <Check className="mt-0.5 h-3 w-3 shrink-0 text-primary" /> {t}
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Your answer */}
+          {/* Question */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Your Answer</CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary">{current.category}</Badge>
+                <Badge variant="outline" className="capitalize">{current.questionType}</Badge>
+              </div>
+              <CardTitle className="mt-2 text-lg leading-relaxed">{current.question}</CardTitle>
             </CardHeader>
-            <CardContent>
-              <Textarea
-                value={userAnswer}
-                onChange={(e) => setUserAnswer(e.target.value)}
-                placeholder="Write your answer here... Take your time and be thorough."
-                className="min-h-[150px]"
-              />
-              <div className="mt-2 flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">{userAnswer.length} characters</span>
+            <CardContent className="space-y-4">
+              {/* User answer */}
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Your Answer
+                </label>
+                <Textarea
+                  value={userAnswer}
+                  onChange={(e) => setUserAnswer(e.target.value)}
+                  placeholder="Write your answer here... Take your time to think it through."
+                  className="min-h-[150px]"
+                />
+                <div className="mt-1 text-[10px] text-muted-foreground">{userAnswer.length} characters</div>
+              </div>
+
+              {/* Sample answer */}
+              {showSample && current.sampleAnswer && (
+                <div className="rounded-lg bg-primary/5 p-4">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                    <Check className="h-3.5 w-3.5" /> Sample Answer
+                  </div>
+                  <p className="text-sm text-foreground/80 leading-relaxed">{current.sampleAnswer}</p>
+                </div>
+              )}
+
+              {/* Tips */}
+              {showSample && current.tips && (
+                <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
+                  <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">
+                    <Lightbulb className="h-3.5 w-3.5" /> Tips
+                  </div>
+                  <p className="text-xs text-foreground/70">{current.tips}</p>
+                </div>
+              )}
+
+              {/* Self-evaluation rubric */}
+              {showSample && (
+                <div className="space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Self-Evaluation — Rate your answer (1-5)
+                  </div>
+                  {RUBRIC_CRITERIA.map((c) => (
+                    <div key={c.key} className="flex items-center justify-between gap-3">
+                      <div className="flex-1">
+                        <div className="text-sm font-medium">{c.label}</div>
+                        <div className="text-[10px] text-muted-foreground">{c.desc}</div>
+                      </div>
+                      <div className="flex gap-1">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setScores((s) => ({ ...s, [c.key]: n * 20 }))}
+                            className={cn(
+                              "flex h-7 w-7 items-center justify-center rounded text-xs font-bold transition-all",
+                              scores[c.key] === n * 20
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted text-muted-foreground hover:bg-primary/20",
+                            )}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                 <Button
-                  size="sm"
                   variant="outline"
-                  onClick={() => setShowSample((s) => !s)}
-                  disabled={!selectedQ.sampleAnswer}
+                  onClick={() => setShowSample(true)}
+                  disabled={!userAnswer.trim() || showSample}
                 >
-                  {showSample ? "Hide" : "Show"} Sample Answer
+                  <Check className="mr-1 h-4 w-4" /> Reveal Sample Answer
+                </Button>
+                <Button onClick={next} disabled={!showSample}>
+                  {currentIdx < questions.length - 1 ? (
+                    <>Next Question <ChevronRight className="ml-1 h-4 w-4" /></>
+                  ) : (
+                    <>Finish <Award className="ml-1 h-4 w-4" /></>
+                  )}
                 </Button>
               </div>
             </CardContent>
           </Card>
-
-          {/* Sample answer */}
-          {showSample && selectedQ.sampleAnswer && (
-            <Card className="border-emerald-500/30 bg-emerald-500/5">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
-                  <Star className="h-4 w-4" /> Sample Answer
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-foreground/80">{selectedQ.sampleAnswer}</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Self-evaluation */}
-          {userAnswer.trim().length > 20 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-sm">Self-Evaluation</CardTitle>
-                <CardDescription className="text-xs">
-                  Rate yourself on each criterion (1 = poor, 5 = excellent). This is self-assessment, not AI evaluation.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {EVAL_CRITERIA.map((c) => (
-                  <div key={c.key} className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium">{c.label}</div>
-                      <div className="text-xs text-muted-foreground">{c.desc}</div>
-                    </div>
-                    <div className="flex gap-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setScores((s) => ({ ...s, [c.key]: n }))}
-                          className={cn(
-                            "flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-bold transition-all",
-                            scores[c.key] === n
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border hover:border-primary/40",
-                          )}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-                <Button
-                  className="mt-2 w-full"
-                  onClick={submitEvaluation}
-                  disabled={Object.keys(scores).length < EVAL_CRITERIA.length}
-                >
-                  <Check className="mr-1 h-4 w-4" /> Submit Self-Evaluation
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Result */}
-          {submitted && (
-            <Card className="border-primary/30 bg-primary/5">
-              <CardContent className="p-6 text-center">
-                <div className="mx-auto mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-                  <span className="text-2xl font-bold text-primary">{totalScore}/5</span>
-                </div>
-                <p className="text-sm font-semibold">
-                  {totalScore >= 4 ? "Excellent! You're well-prepared." : totalScore >= 3 ? "Good effort — keep practicing." : "Needs improvement — review the sample answer."}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Self-evaluation score based on your own assessment. Practice regularly to improve.
-                </p>
-                <Button className="mt-4" variant="outline" onClick={resetPractice}>
-                  Try Another Question
-                </Button>
-              </CardContent>
-            </Card>
-          )}
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

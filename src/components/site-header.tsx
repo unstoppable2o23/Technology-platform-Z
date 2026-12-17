@@ -42,6 +42,7 @@ import {
   Target,
   MessageSquare,
   MapPin,
+  Route,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
@@ -172,25 +173,16 @@ export function SiteHeader() {
                   <UserCircle className="mr-2 h-4 w-4" />
                   My Profile
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("portfolio")}>
-                  <FileText className="mr-2 h-4 w-4" />
-                  My Portfolio
-                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("achievements")}>
                   <Award className="mr-2 h-4 w-4" />
-                  My Achievements
+                  Achievements & Certifications
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("certifications")}>
-                  <ShieldCheck className="mr-2 h-4 w-4" />
-                  My Certifications
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => handleNav("interview-prep")}>
                   <MessageSquare className="mr-2 h-4 w-4" />
-                  Interview Prep
+                  Interview Preparation
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("roadmap")}>
-                  <MapPin className="mr-2 h-4 w-4" />
+                  <Route className="mr-2 h-4 w-4" />
                   Learning Roadmap
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("opportunities")}>
