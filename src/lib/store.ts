@@ -20,6 +20,12 @@ export type ViewName =
   | "finder"
   | "predictor"
   | "my-profile"
+  | "interview-prep"
+  | "achievements"
+  | "certifications"
+  | "portfolio"
+  | "roadmap"
+  | "opportunities"
 
 export type ViewParams = Record<string, any>
 

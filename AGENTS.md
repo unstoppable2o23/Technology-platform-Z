@@ -6,7 +6,77 @@
 
 ---
 
-## Latest Update — 2026-12-17: Unified Student Profile & Shared Intelligence
+## Latest Update — 2026-12-17: Practical Feature Expansion
+
+### Feature: Practical Student Features (No AI Required)
+
+**Goal:** Add useful student features using existing data, curated content, and
+external official resources. No fake AI, no fake job listings, no fake certifications.
+
+**Homepage preserved** — hero section, headline, buttons, platform overview,
+statistics, colors, and layout all unchanged.
+
+**6 new features added:**
+
+1. **Interview Preparation** — curated question bank (24 questions across 9 categories:
+   Medical, Engineering, Commerce, Business, Arts, Law, HR, Internship, Freshers) with
+   sample answers, tips, and self-evaluation rubric (5 criteria × 1-5 scale). Practice
+   mode: read question → write answer → compare with sample → self-evaluate.
+   No AI — purely rubric-based self-assessment.
+
+2. **My Achievements** — student-submitted achievements CRUD with 10 categories
+   (academic, competition, hackathon, research, sports, leadership, volunteer,
+   project, extracurricular, scholarship). Verification URL field. Clear
+   "Student-submitted" label on unverified entries.
+
+3. **My Certifications** — student-submitted certifications CRUD with 4-state
+   verification status (not-verified, link-provided, verified, unsuccessful).
+   "Only mark as Verified after actual verification. EduCompass does not issue certificates."
+
+4. **My Portfolio** — auto-generated from unified profile + projects + achievements +
+   certifications. Sections: Introduction, Academic Background, Skills, Skills to
+   Develop, Projects, Certifications, Achievements, Career Interests. PDF export via
+   window.print(). Privacy: "Your portfolio is private."
+
+5. **Learning Roadmap** — structured learning paths generated from the student's
+   career fields and desired skills. 4-stage timeline: Foundation → Intermediate →
+   Advanced → Specialization. Built-in roadmap templates for 18 career fields.
+
+6. **Internship & Job Opportunities** — curated external portal directory (12 resources:
+   AICTE Internship Portal, NCS, Skill India, UPSC, SSC, SWAYAM, NPTEL, etc.).
+   No fake listings — all links point to official government portals. Clear disclaimer:
+   "EduCompass does not own or control these listings."
+
+**Database additions:**
+- 5 new models: Achievement, Certification, Project, InterviewQuestion, ExternalResource
+- All linked to StudentProfile via foreign keys (except InterviewQuestion and
+  ExternalResource which are shared content)
+
+**API routes:**
+- GET/POST /api/achievements, DELETE/PUT /api/achievements/[id]
+- GET/POST /api/certifications, DELETE/PUT /api/certifications/[id]
+- GET/POST /api/projects, DELETE/PUT /api/projects/[id]
+- GET /api/interview-questions (public, filterable by category/type/difficulty)
+- GET /api/external-resources (public, filterable by resourceType)
+
+**Navigation:** 7 new items in user dropdown menu:
+My Profile, My Portfolio, My Achievements, My Certifications, Interview Prep,
+Learning Roadmap, Opportunities
+
+**Seeded data:**
+- 24 interview questions (medical, engineering, commerce, law, HR, etc.)
+- 12 external resources (AICTE, NCS, Skill India, UPSC, SSC, SWAYAM, NPTEL, etc.)
+
+**Build script** updated to seed both skill catalog and practical features data
+during Vercel build.
+
+**No AI APIs used.** All features work with predefined content, rule-based logic,
+and student-submitted data. Architecture is ready for future AI integration
+(separate service interface) without rebuilding.
+
+---
+
+## 2026-12-17: Unified Student Profile & Shared Intelligence
 
 ### Feature: Unified Student Profile — ENTER ONCE, USE EVERYWHERE
 

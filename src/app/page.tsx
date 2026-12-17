@@ -25,6 +25,12 @@ import { UserManagementView } from "@/components/views/user-management-view"
 import { CourseFinderView } from "@/components/views/course-finder-view"
 import { CareerPredictorView } from "@/components/views/career-predictor-view"
 import { MyProfileView } from "@/components/views/my-profile-view"
+import { InterviewPrepView } from "@/components/views/interview-prep-view"
+import { AchievementsView } from "@/components/views/achievements-view"
+import { CertificationsView } from "@/components/views/certifications-view"
+import { PortfolioView } from "@/components/views/portfolio-view"
+import { LearningRoadmapView } from "@/components/views/learning-roadmap-view"
+import { OpportunitiesView } from "@/components/views/opportunities-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 
@@ -131,6 +137,18 @@ export default function Home() {
         return <CareerPredictorView />
       case "my-profile":
         return <MyProfileView />
+      case "interview-prep":
+        return <InterviewPrepView />
+      case "achievements":
+        return <AchievementsView />
+      case "certifications":
+        return <CertificationsView />
+      case "portfolio":
+        return <PortfolioView />
+      case "roadmap":
+        return <LearningRoadmapView />
+      case "opportunities":
+        return <OpportunitiesView />
       default:
         return <HomeView />
     }

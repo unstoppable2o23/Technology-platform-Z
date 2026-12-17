@@ -30,6 +30,7 @@ import {
   ClipboardCheck,
   LayoutDashboard,
   Shield,
+  ShieldCheck,
   Menu,
   LogOut,
   User,
@@ -39,6 +40,8 @@ import {
   ChevronDown,
   Sparkles,
   Target,
+  MessageSquare,
+  MapPin,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
@@ -168,6 +171,31 @@ export function SiteHeader() {
                 <DropdownMenuItem onClick={() => handleNav("my-profile")}>
                   <UserCircle className="mr-2 h-4 w-4" />
                   My Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleNav("portfolio")}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  My Portfolio
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleNav("achievements")}>
+                  <Award className="mr-2 h-4 w-4" />
+                  My Achievements
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleNav("certifications")}>
+                  <ShieldCheck className="mr-2 h-4 w-4" />
+                  My Certifications
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => handleNav("interview-prep")}>
+                  <MessageSquare className="mr-2 h-4 w-4" />
+                  Interview Prep
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleNav("roadmap")}>
+                  <MapPin className="mr-2 h-4 w-4" />
+                  Learning Roadmap
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleNav("opportunities")}>
+                  <Briefcase className="mr-2 h-4 w-4" />
+                  Opportunities
                 </DropdownMenuItem>
                 {session.role === "COUNSELLOR" && (
                   <DropdownMenuItem onClick={() => handleNav("counsellor")}>

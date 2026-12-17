@@ -156,6 +156,9 @@ model StudentProfile {
   careerRecommendations CareerRecommendation[]
   courseRecommendations CourseRecommendation[]
   studentActivities   StudentActivity[]
+  achievements        Achievement[]
+  certifications      Certification[]
+  projects            Project[]
 }
 
 model Country {
@@ -505,4 +508,96 @@ model StudentActivity {
 
   studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
   @@index([studentProfileId])
+}
+
+// ---- Practical Feature Expansion (Phase 2) ----
+
+// Student achievements — student-submitted, never auto-generated
+model Achievement {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  title             String
+  description       String?
+  category          String
+  issuingOrganization String?
+  achievementDate   String?
+  verificationUrl   String?
+  isVerified        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+// Student certifications — student-submitted with verification status
+model Certification {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  name              String
+  issuingOrganization String?
+  subject           String?
+  issueDate         String?
+  expirationDate    String?
+  credentialId      String?
+  verificationUrl   String?
+  verificationStatus String  @default("not-verified")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+// Student projects — for portfolio builder
+model Project {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  title             String
+  description       String?
+  category          String?
+  technologies      String?
+  skillsDemonstrated String?
+  projectUrl        String?
+  completionDate    String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
+}
+
+// Interview question bank — predefined, no AI required
+model InterviewQuestion {
+  id                String   @id @default(cuid())
+  category          String
+  questionType      String   @default("general")
+  question          String
+  sampleAnswer      String?
+  tips              String?
+  difficulty        String   @default("intermediate")
+  isPublished       Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([category])
+  @@index([questionType])
+}
+
+// External resource directory — curated portals (no fake listings)
+model ExternalResource {
+  id                String   @id @default(cuid())
+  resourceType      String
+  name              String
+  description       String?
+  url               String
+  category          String?
+  provider          String?
+  isVerified        Boolean  @default(true)
+  lastVerifiedDate  String?
+  isPublished       Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([resourceType])
 }
