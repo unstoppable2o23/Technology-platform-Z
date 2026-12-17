@@ -21,6 +21,11 @@ import {
   Trophy,
   CheckCircle2,
   Briefcase,
+  MessageSquare,
+  Route,
+  FolderKanban,
+  Target,
+  Wrench,
 } from "lucide-react"
 import { useAppStore, type ViewName } from "@/lib/store"
 import { Button } from "@/components/ui/button"
@@ -179,6 +184,123 @@ const STEPS = [
     desc: "Track your journey, save favorites and reach your study & career goals.",
     tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300",
     ring: "text-rose-500",
+  },
+]
+
+// ---- Services showcase data ----
+const SERVICES: {
+  icon: React.ElementType
+  title: string
+  description: string
+  features: string[]
+  view: ViewName
+}[] = [
+  {
+    icon: Compass,
+    title: "AI Course Finder",
+    description: "Multidisciplinary course discovery with personalized recommendations",
+    features: ["Skill-based recommendations", "Learning interests", "Skills to develop", "Career-aligned courses"],
+    view: "finder",
+  },
+  {
+    icon: Target,
+    title: "Career Predictor",
+    description: "Discover careers that match your profile and interests",
+    features: ["Career assessments", "Career exploration", "Compatibility scoring", "Skill gap identification"],
+    view: "predictor",
+  },
+  {
+    icon: Briefcase,
+    title: "Career Match",
+    description: "Find opportunities that match your education and skills",
+    features: ["Career opportunities", "Qualification matching", "Industry exploration", "Career recommendations"],
+    view: "recommendations",
+  },
+  {
+    icon: Globe2,
+    title: "Study in India & Abroad",
+    description: "Explore countries, universities and courses worldwide",
+    features: ["Country discovery", "University exploration", "Course information", "Admission guidance"],
+    view: "abroad",
+  },
+  {
+    icon: ClipboardCheck,
+    title: "Exams & Mock Tests",
+    description: "Prepare for entrance and competitive examinations",
+    features: ["Entrance examinations", "Competitive exams", "Exam eligibility", "Free mock tests"],
+    view: "exams",
+  },
+  {
+    icon: Award,
+    title: "Scholarships",
+    description: "Discover funding opportunities and financial assistance",
+    features: ["Scholarship discovery", "Eligibility information", "Financial assistance", "Application guidance"],
+    view: "scholarships",
+  },
+  {
+    icon: MessageSquare,
+    title: "Interview Preparation",
+    description: "Practice with curated questions and self-evaluation rubrics",
+    features: ["HR questions", "Technical questions", "Sample answers", "Practice sessions"],
+    view: "interview-prep",
+  },
+  {
+    icon: FolderKanban,
+    title: "Achievements & Certifications",
+    description: "Showcase your accomplishments and verified credentials",
+    features: ["Academic achievements", "Project showcase", "Certification tracking", "Verification status"],
+    view: "achievements",
+  },
+  {
+    icon: Route,
+    title: "Learning Roadmap",
+    description: "Structured learning paths based on your career goals",
+    features: ["Skill development", "Career-focused learning", "Recommended courses", "Progress tracking"],
+    view: "roadmap",
+  },
+  {
+    icon: Briefcase,
+    title: "Opportunities",
+    description: "Curated directory of verified internship and job portals",
+    features: ["Internship portals", "Job opportunities", "Skill development", "Career resources"],
+    view: "opportunities",
+  },
+  {
+    icon: Brain,
+    title: "Psychometric Assessments",
+    description: "Scientific career, personality and aptitude tests",
+    features: ["Interest assessments", "Personality tests", "Aptitude tests", "Career guidance"],
+    view: "tests",
+  },
+  {
+    icon: Wrench,
+    title: "My Profile",
+    description: "One unified profile that powers all EduCompass features",
+    features: ["Academic background", "Skills & proficiency", "Career interests", "Preferences"],
+    view: "my-profile",
+  },
+]
+
+const HOW_IT_WORKS_STEPS: { icon: React.ElementType; title: string; description: string }[] = [
+  {
+    icon: GraduationCap,
+    title: "Build Your Profile",
+    description: "Enter your academic background, skills, and interests once — use everywhere.",
+  },
+  {
+    icon: Compass,
+    title: "Discover Courses & Opportunities",
+    description: "Get personalized course recommendations and explore study options worldwide.",
+  },
+  {
+    icon: Target,
+    title: "Explore Your Career Path",
+    description: "Find careers that match your profile with detailed roadmaps and skill gaps.",
+  },
+  {
+    icon: Trophy,
+    title: "Develop Skills & Achieve Goals",
+    description: "Follow your learning roadmap, track progress, and showcase achievements.",
   },
 ]
 
@@ -671,6 +793,111 @@ export function HomeView() {
               <Globe2 className="h-4 w-4" />
               Start exploring
             </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- All Services Showcase ---------- */}
+      <section className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.5 }}
+          className="mb-10 text-center"
+        >
+          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            Everything You Need to Shape Your Future
+          </h2>
+          <p className="mx-auto mt-3 max-w-2xl text-base text-muted-foreground">
+            From choosing the right university to discovering your ideal career, EduCompass brings
+            your complete education and career journey together in one place.
+          </p>
+        </motion.div>
+
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {SERVICES.map((svc, idx) => (
+            <motion.div
+              key={svc.title}
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, margin: "-40px" }}
+              transition={{ duration: 0.4, delay: Math.min(idx * 0.06, 0.3) }}
+            >
+              <Card className="group h-full transition-all hover:border-primary/30 hover:shadow-md">
+                <CardHeader className="pb-3">
+                  <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <svc.icon className="h-5 w-5" />
+                  </div>
+                  <CardTitle className="text-base">{svc.title}</CardTitle>
+                  <CardDescription className="text-xs">{svc.description}</CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <ul className="space-y-1">
+                    {svc.features.map((f) => (
+                      <li key={f} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <CheckCircle2 className="h-3 w-3 shrink-0 text-primary/60" />
+                        {f}
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-3 -ml-2 text-primary hover:text-primary"
+                    onClick={() => setView(svc.view)}
+                  >
+                    Explore <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                  </Button>
+                </CardContent>
+              </Card>
+            </motion.div>
+          ))}
+        </div>
+      </section>
+
+      {/* ---------- How It Works ---------- */}
+      <section className="border-y bg-muted/30">
+        <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-80px" }}
+            transition={{ duration: 0.5 }}
+            className="mb-10 text-center"
+          >
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Your Journey with EduCompass
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-base text-muted-foreground">
+              Four simple steps to discover your path and achieve your goals.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {HOW_IT_WORKS_STEPS.map((step, idx) => (
+              <motion.div
+                key={step.title}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-40px" }}
+                transition={{ duration: 0.4, delay: idx * 0.1 }}
+                className="relative text-center"
+              >
+                {/* Connector line (desktop) */}
+                {idx < HOW_IT_WORKS_STEPS.length - 1 && (
+                  <div className="absolute left-[60%] top-8 hidden h-0.5 w-[80%] bg-gradient-to-r from-primary/30 to-transparent lg:block" />
+                )}
+                <div className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+                  <step.icon className="h-7 w-7" />
+                  <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-background text-[10px] font-bold text-primary ring-2 ring-primary/20">
+                    {idx + 1}
+                  </span>
+                </div>
+                <h3 className="font-semibold">{step.title}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>

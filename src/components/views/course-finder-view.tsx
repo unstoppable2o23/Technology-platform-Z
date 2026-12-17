@@ -30,7 +30,7 @@
  *     refs are used instead.
  */
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { AnimatePresence, motion } from "framer-motion"
 import { toast } from "sonner"
@@ -108,6 +108,9 @@ import { SKILL_TAXONOMY, ALL_SKILLS, searchSkills, suggestDesiredSkills } from "
 import { ACADEMIC_BACKGROUNDS, BACKGROUND_TO_EDUCATION_LEVEL, BACKGROUND_TO_STREAM, inferStreamFromDegree } from "@/lib/academic-backgrounds"
 import { CAREER_FIELDS, ALL_CAREER_FIELDS, getCareerGoalsForFields } from "@/lib/career-fields"
 import type { CareerPathRecommendation } from "@/lib/career-path-engine"
+import { useAutoAdvance } from "@/lib/use-auto-scroll"
+import { useIsGuest, useSignupPrompt, GUEST_PREVIEW_LIMIT } from "@/lib/guest-access"
+import { SignupPromptModal } from "@/components/signup-prompt-modal"
 
 // ---- Types ----------------------------------------------------------------
 
@@ -1686,6 +1689,24 @@ export function CourseFinderView() {
     setStep(clamped)
   }
 
+  // --- Auto-advance for single-choice steps ---
+  // Steps 0 (Background), 1 (Stream) are single-choice: auto-advance after
+  // the user selects an option. Steps 2, 3, 4 (Subjects, Skills, Interests)
+  // are multi-choice: NO auto-advance (user must click Next manually).
+  // Step 5 (Budget/Duration) auto-advances when both are selected.
+  // Step 6 has career goals (multi) + mode (single) — no auto-advance.
+  const SINGLE_CHOICE_STEPS = [0, 1, 5]
+  const stepRef = useRef(step)
+  stepRef.current = step
+  const stepValidRef = useRef(stepValid)
+  stepValidRef.current = stepValid
+  const { schedule: scheduleAutoAdvance, cancel: cancelAutoAdvance } = useAutoAdvance(() => {
+    // Use refs to get current values at fire time (not stale closure values)
+    if (stepValidRef.current && stepRef.current < TOTAL_STEPS - 1) {
+      goToStep(stepRef.current + 1)
+    }
+  }, SINGLE_CHOICE_STEPS.includes(step))
+
   const handleNext = () => {
     if (!stepValid) {
       toast.error("Please complete this step before continuing")
@@ -1913,7 +1934,7 @@ export function CourseFinderView() {
                 <OptionCard
                   key={bg.id}
                   active={answers.academicBackground === bg.id}
-                  onClick={() =>
+                  onClick={() => {
                     setAnswers((a) => ({
                       ...a,
                       academicBackground: bg.id,
@@ -1921,7 +1942,11 @@ export function CourseFinderView() {
                       specialization: "",
                       yearOfStudy: "",
                     }))
-                  }
+                    // Auto-advance for single-choice (only if no degree fields to fill)
+                    if (bg.degrees.length === 0) {
+                      scheduleAutoAdvance()
+                    }
+                  }}
                   label={bg.label}
                   description={bg.description}
                 />
@@ -2010,13 +2035,18 @@ export function CourseFinderView() {
                 <Chip
                   key={s}
                   active={answers.stream === s}
-                  onClick={() =>
+                  onClick={() => {
                     setAnswers((a) => ({
                       ...a,
                       stream: s,
                       streamSubcategory: "",
                     }))
-                  }
+                    // Auto-advance for single-choice (only if no subcategory)
+                    const streamData = STREAM_SUBCATEGORIES[s]
+                    if (!streamData || streamData.length === 0) {
+                      scheduleAutoAdvance()
+                    }
+                  }}
                 >
                   {s}
                 </Chip>
@@ -2570,9 +2600,11 @@ export function CourseFinderView() {
               </label>
               <Select
                 value={answers.budget}
-                onValueChange={(v) =>
+                onValueChange={(v) => {
                   setAnswers((a) => ({ ...a, budget: v }))
-                }
+                  // Auto-advance if duration is already selected
+                  if (answers.preferredDuration) scheduleAutoAdvance()
+                }}
               >
                 <SelectTrigger className="w-full" aria-label="Budget">
                   <SelectValue placeholder="Select budget range" />
@@ -2592,9 +2624,11 @@ export function CourseFinderView() {
               </label>
               <Select
                 value={answers.preferredDuration}
-                onValueChange={(v) =>
+                onValueChange={(v) => {
                   setAnswers((a) => ({ ...a, preferredDuration: v }))
-                }
+                  // Auto-advance if budget is already selected
+                  if (answers.budget) scheduleAutoAdvance()
+                }}
               >
                 <SelectTrigger className="w-full" aria-label="Duration">
                   <SelectValue placeholder="Select preferred duration" />
@@ -3298,6 +3332,10 @@ function AssessmentResults({
   const [filterEligibility, setFilterEligibility] = useState("all")
   const [showProfile, setShowProfile] = useState(false)
 
+  // --- Guest access: limit preview results ---
+  const isGuest = useIsGuest()
+  const { isOpen: signupOpen, showPrompt, closePrompt, createAccount, login } = useSignupPrompt()
+
   const uniqueFields = useMemo(
     () =>
       [...new Set(data.recommendations.map((r) => r.field).filter(Boolean))] as string[],
@@ -3310,14 +3348,16 @@ function AssessmentResults({
   )
 
   const filtered = useMemo(() => {
-    return data.recommendations.filter((c) => {
+    const all = data.recommendations.filter((c) => {
       if (filterLevel !== "all" && c.level !== filterLevel) return false
       if (filterField !== "all" && c.field !== filterField) return false
       if (filterCountry !== "all" && c.country?.name !== filterCountry) return false
       if (filterEligibility !== "all" && c.eligibilityStatus !== filterEligibility) return false
       return true
     })
-  }, [data.recommendations, filterLevel, filterField, filterCountry, filterEligibility])
+    // Guests see only the first GUEST_PREVIEW_LIMIT results
+    return isGuest ? all.slice(0, GUEST_PREVIEW_LIMIT) : all
+  }, [data.recommendations, filterLevel, filterField, filterCountry, filterEligibility, isGuest])
 
   const a = data.answers
   const profileRows: { label: string; value: string }[] = [
@@ -3397,8 +3437,8 @@ function AssessmentResults({
         </Card>
       )}
 
-      {/* Career Path Recommendations (multidisciplinary engine) */}
-      {data.careerPaths && data.careerPaths.length > 0 && (
+      {/* Career Path Recommendations (multidisciplinary engine) — guests don't see this */}
+      {!isGuest && data.careerPaths && data.careerPaths.length > 0 && (
         <Card className="rounded-2xl border-primary/20">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -3512,8 +3552,8 @@ function AssessmentResults({
         </Card>
       )}
 
-      {/* Filter bar (Part 12) */}
-      {data.recommendations.length > 0 && (
+      {/* Filter bar (Part 12) — hidden for guests */}
+      {!isGuest && data.recommendations.length > 0 && (
         <Card className="rounded-xl">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-end">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -3627,6 +3667,41 @@ function AssessmentResults({
           ))}
         </div>
       )}
+
+      {/* Guest signup prompt — shown after limited preview results */}
+      {isGuest && filtered.length > 0 && (
+        <Card className="mt-6 border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+              <Sparkles className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-base">
+                Discover More Courses with EduCompass
+              </h3>
+              <p className="mt-1 text-sm text-muted-foreground max-w-md">
+                You&apos;re seeing {filtered.length} of {data.recommendations.length} recommendations.
+                Create your free account to unlock detailed course recommendations tailored to your
+                academic background, skills, and career goals.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={showPrompt}>
+                <Sparkles className="mr-1 h-4 w-4" /> Create Free Account
+              </Button>
+              <Button variant="outline" onClick={showPrompt}>
+                Log In
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      <SignupPromptModal
+        open={signupOpen}
+        onClose={closePrompt}
+        onCreateAccount={createAccount}
+        onLogin={login}
+      />
     </div>
   )
 }
