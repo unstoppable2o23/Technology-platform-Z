@@ -1,5 +1,19 @@
 "use client"
 
+/**
+ * SiteHeader — Professional EdTech Navigation
+ * ===========================================
+ * Redesigned with organized dropdown groups:
+ *   Discover  → Courses, Universities, Countries, Exams, Scholarships
+ *   AI Tools  → AI Course Finder, Career Predictor, Career Match
+ *   Resources → Mock Tests, Interview Prep, Learning Roadmap, Achievements
+ *   Career    → Career Exploration, Opportunities
+ *
+ * Design: compact height, subtle active states, clean dropdowns with icons,
+ * smooth hover transitions. Dark-mode preserved. Mobile uses a Sheet with
+ * expandable sections.
+ */
+
 import { useAppStore, type ViewName } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -9,6 +23,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
 import {
   Sheet,
@@ -30,10 +45,8 @@ import {
   ClipboardCheck,
   LayoutDashboard,
   Shield,
-  ShieldCheck,
   Menu,
   LogOut,
-  User,
   Users,
   UserCog,
   UserCircle,
@@ -41,34 +54,87 @@ import {
   Sparkles,
   Target,
   MessageSquare,
-  MapPin,
   Route,
+  FolderKanban,
+  ChevronRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useState } from "react"
 import { signOut } from "next-auth/react"
 import { toast } from "sonner"
 
-const NAV_ITEMS: {
+// ---- Navigation group config ----------------------------------------------
+
+type NavChild = {
   view: ViewName
   label: string
   icon: React.ElementType
-}[] = [
-  { view: "abroad", label: "Study Abroad", icon: Globe2 },
-  { view: "courses", label: "Courses", icon: BookOpen },
-  { view: "universities", label: "Universities", icon: Building2 },
-  { view: "exams", label: "Exams", icon: FileText },
-  { view: "mocktests", label: "Mock Tests", icon: ClipboardCheck },
-  { view: "scholarships", label: "Scholarships", icon: Award },
-  { view: "careers", label: "Careers", icon: Briefcase },
-  { view: "tests", label: "Assessments", icon: Brain },
-  { view: "recommendations", label: "Career Match", icon: Compass },
+  desc?: string
+}
+
+type NavGroup = {
+  id: string
+  label: string
+  children: NavChild[]
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "discover",
+    label: "Discover",
+    children: [
+      { view: "courses", label: "Courses", icon: BookOpen, desc: "Browse 1,400+ courses across fields" },
+      { view: "universities", label: "Universities", icon: Building2, desc: "Explore top-ranked universities" },
+      { view: "abroad", label: "Countries", icon: Globe2, desc: "Study in India & abroad guidance" },
+      { view: "exams", label: "Exams", icon: FileText, desc: "Entrance exam patterns & dates" },
+      { view: "scholarships", label: "Scholarships", icon: Award, desc: "Funding opportunities" },
+    ],
+  },
+  {
+    id: "ai-tools",
+    label: "AI Tools",
+    children: [
+      { view: "finder", label: "AI Course Finder", icon: Sparkles, desc: "Personalized course recommendations" },
+      { view: "predictor", label: "Career Predictor", icon: Target, desc: "Discover careers that match you" },
+      { view: "recommendations", label: "Career Match", icon: Compass, desc: "Find opportunities for your profile" },
+    ],
+  },
+  {
+    id: "resources",
+    label: "Resources",
+    children: [
+      { view: "mocktests", label: "Mock Tests", icon: ClipboardCheck, desc: "Free practice tests with scoring" },
+      { view: "interview-prep", label: "Interview Preparation", icon: MessageSquare, desc: "Practice questions & self-evaluation" },
+      { view: "roadmap", label: "Learning Roadmap", icon: Route, desc: "Structured learning paths" },
+      { view: "achievements", label: "Achievements", icon: FolderKanban, desc: "Showcase your accomplishments" },
+    ],
+  },
+  {
+    id: "career",
+    label: "Career",
+    children: [
+      { view: "careers", label: "Career Exploration", icon: Briefcase, desc: "Browse 140+ career paths" },
+      { view: "opportunities", label: "Opportunities", icon: Globe2, desc: "Internship & job portal directory" },
+      { view: "tests", label: "Psychometric Assessments", icon: Brain, desc: "Career, personality & aptitude tests" },
+    ],
+  },
 ]
 
+// Flat set of all child views for active-state lookup
+const ALL_CHILD_VIEWS = new Set<string>(NAV_GROUPS.flatMap((g) => g.children.map((c) => c.view)))
+
+/** Which group contains a given view? */
+function groupForView(view: string): string | null {
+  for (const g of NAV_GROUPS) {
+    if (g.children.some((c) => c.view === view)) return g.id
+  }
+  return null
+}
+
 export function SiteHeader() {
-  const { view, setView, setAuthOpen, session, setSession, setMobileNavOpen } =
-    useAppStore()
+  const { view, setView, setAuthOpen, session, setSession } = useAppStore()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [expandedGroup, setExpandedGroup] = useState<string | null>("ai-tools")
 
   const handleNav = (v: ViewName) => {
     setView(v)
@@ -82,135 +148,147 @@ export function SiteHeader() {
     toast.success("Logged out successfully")
   }
 
+  const activeGroup = groupForView(view)
+
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/60 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         {/* Logo */}
         <button
           onClick={() => setView("home")}
-          className="flex items-center gap-2 transition-opacity hover:opacity-80"
+          className="flex shrink-0 items-center gap-2 transition-opacity hover:opacity-80"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <GraduationCap className="h-5 w-5" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+            <GraduationCap className="h-4.5 w-4.5" />
           </div>
           <div className="hidden flex-col leading-none sm:flex">
-            <span className="text-lg font-bold tracking-tight">EduCompass</span>
-            <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+            <span className="text-base font-bold tracking-tight">EduCompass</span>
+            <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
               Study & Career Guidance
             </span>
           </div>
         </button>
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-0.5 lg:flex">
-          {/* AI Course Finder — highlighted */}
-          <button
-            onClick={() => handleNav("finder")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary transition-all hover:bg-primary/20",
-              view === "finder" && "ring-2 ring-primary/30",
-            )}
-          >
-            <Sparkles className="h-4 w-4" />
-            AI Course Finder
-          </button>
-          <button
-            onClick={() => handleNav("predictor")}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg bg-violet-500/10 px-3 py-2 text-sm font-semibold text-violet-700 transition-all hover:bg-violet-500/20 dark:text-violet-300",
-              view === "predictor" && "ring-2 ring-violet-500/30",
-            )}
-          >
-            <Target className="h-4 w-4" />
-            Career Predictor
-          </button>
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.view}
-              onClick={() => handleNav(item.view)}
-              className={cn(
-                "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                view === item.view
-                  ? "bg-primary/10 text-primary"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
+        {/* Desktop nav — grouped dropdowns */}
+        <nav className="hidden flex-1 items-center justify-center gap-0.5 lg:flex">
+          {NAV_GROUPS.map((group) => {
+            const isActive = activeGroup === group.id
+            return (
+              <DropdownMenu key={group.id}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className={cn(
+                      "flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                    )}
+                  >
+                    {group.label}
+                    <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="center" className="w-64">
+                  <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {group.label}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {group.children.map((child) => {
+                    const Icon = child.icon
+                    return (
+                      <DropdownMenuItem
+                        key={child.view}
+                        onClick={() => handleNav(child.view)}
+                        className={cn(
+                          "flex items-start gap-2.5 py-2",
+                          view === child.view && "bg-primary/5",
+                        )}
+                      >
+                        <div className={cn(
+                          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
+                          view === child.view
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-muted-foreground",
+                        )}>
+                          <Icon className="h-3.5 w-3.5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium leading-tight">{child.label}</div>
+                          {child.desc && (
+                            <div className="text-[11px] text-muted-foreground leading-tight mt-0.5">
+                              {child.desc}
+                            </div>
+                          )}
+                        </div>
+                      </DropdownMenuItem>
+                    )
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
+          })}
         </nav>
 
         {/* Right actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <ThemeToggle />
 
           {session ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" className="flex items-center gap-2 px-2">
                   <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
                     {session.name.charAt(0).toUpperCase()}
                   </div>
-                  <span className="hidden max-w-[100px] truncate text-sm font-medium sm:inline">
+                  <span className="hidden max-w-[80px] truncate text-sm font-medium md:inline">
                     {session.name.split(" ")[0]}
                   </span>
-                  <ChevronDown className="h-4 w-4 opacity-60" />
+                  <ChevronDown className="h-3.5 w-3.5 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-56">
                 <div className="px-2 py-1.5">
                   <p className="text-sm font-semibold">{session.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {session.email}
-                  </p>
+                  <p className="truncate text-xs text-muted-foreground">{session.email}</p>
                 </div>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => handleNav("dashboard")}>
-                  <LayoutDashboard className="mr-2 h-4 w-4" />
-                  Dashboard
+                  <LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("my-profile")}>
-                  <UserCircle className="mr-2 h-4 w-4" />
-                  My Profile
+                  <UserCircle className="mr-2 h-4 w-4" /> My Profile
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("achievements")}>
-                  <Award className="mr-2 h-4 w-4" />
-                  Achievements & Certifications
+                  <FolderKanban className="mr-2 h-4 w-4" /> Achievements & Certifications
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("interview-prep")}>
-                  <MessageSquare className="mr-2 h-4 w-4" />
-                  Interview Preparation
+                  <MessageSquare className="mr-2 h-4 w-4" /> Interview Preparation
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("roadmap")}>
-                  <Route className="mr-2 h-4 w-4" />
-                  Learning Roadmap
+                  <Route className="mr-2 h-4 w-4" /> Learning Roadmap
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleNav("opportunities")}>
-                  <Briefcase className="mr-2 h-4 w-4" />
-                  Opportunities
+                  <Briefcase className="mr-2 h-4 w-4" /> Opportunities
                 </DropdownMenuItem>
                 {session.role === "COUNSELLOR" && (
                   <DropdownMenuItem onClick={() => handleNav("counsellor")}>
-                    <Users className="mr-2 h-4 w-4" />
-                    Counsellor Dashboard
+                    <Users className="mr-2 h-4 w-4" /> Counsellor Dashboard
                   </DropdownMenuItem>
                 )}
                 {session.role === "ADMIN" && (
                   <>
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => handleNav("admin")}>
-                      <Shield className="mr-2 h-4 w-4" />
-                      Admin Panel
+                      <Shield className="mr-2 h-4 w-4" /> Admin Panel
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleNav("usermgmt")}>
-                      <UserCog className="mr-2 h-4 w-4" />
-                      User & Permission Management
+                      <UserCog className="mr-2 h-4 w-4" /> User Management
                     </DropdownMenuItem>
                   </>
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleLogout} className="text-destructive">
-                  <LogOut className="mr-2 h-4 w-4" />
-                  Log out
+                  <LogOut className="mr-2 h-4 w-4" /> Log out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -251,94 +329,97 @@ export function SiteHeader() {
                   EduCompass
                 </SheetTitle>
               </SheetHeader>
-              <nav className="mt-6 flex flex-col gap-1">
-                {/* AI Course Finder — highlighted */}
-                <button
-                  onClick={() => handleNav("finder")}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg bg-primary/10 px-3 py-2.5 text-sm font-semibold text-primary transition-colors",
-                    view === "finder" && "ring-2 ring-primary/30",
-                  )}
-                >
-                  <Sparkles className="h-4 w-4" />
-                  AI Course Finder
-                </button>
-                <button
-                  onClick={() => handleNav("predictor")}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg bg-violet-500/10 px-3 py-2.5 text-sm font-semibold text-violet-700 transition-colors dark:text-violet-300",
-                    view === "predictor" && "ring-2 ring-violet-500/30",
-                  )}
-                >
-                  <Target className="h-4 w-4" />
-                  Career Predictor
-                </button>
-                {NAV_ITEMS.map((item) => {
-                  const Icon = item.icon
+              <nav className="mt-4 flex flex-col gap-1">
+                {/* Expandable groups */}
+                {NAV_GROUPS.map((group) => {
+                  const isExpanded = expandedGroup === group.id
+                  const hasActive = group.children.some((c) => c.view === view)
                   return (
-                    <button
-                      key={item.view}
-                      onClick={() => handleNav(item.view)}
-                      className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                        view === item.view
-                          ? "bg-primary/10 text-primary"
-                          : "text-foreground hover:bg-accent"
+                    <div key={group.id}>
+                      <button
+                        onClick={() => setExpandedGroup(isExpanded ? null : group.id)}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+                          hasActive
+                            ? "bg-primary/10 text-primary"
+                            : "text-foreground hover:bg-accent",
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          {group.label}
+                          {hasActive && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
+                        </span>
+                        <ChevronRight className={cn("h-4 w-4 transition-transform", isExpanded && "rotate-90")} />
+                      </button>
+                      {isExpanded && (
+                        <div className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-border/60 pl-3">
+                          {group.children.map((child) => {
+                            const Icon = child.icon
+                            return (
+                              <button
+                                key={child.view}
+                                onClick={() => handleNav(child.view)}
+                                className={cn(
+                                  "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors",
+                                  view === child.view
+                                    ? "bg-primary/10 text-primary font-medium"
+                                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                                )}
+                              >
+                                <Icon className="h-3.5 w-3.5" />
+                                {child.label}
+                              </button>
+                            )
+                          })}
+                        </div>
                       )}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {item.label}
-                    </button>
+                    </div>
                   )
                 })}
-                {session && (
+
+                {/* Auth section */}
+                <div className="my-2 h-px bg-border" />
+                {session ? (
                   <>
-                    <div className="my-2 h-px bg-border" />
                     <button
                       onClick={() => handleNav("dashboard")}
-                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
                     >
-                      <LayoutDashboard className="h-4 w-4" />
-                      Dashboard
+                      <LayoutDashboard className="h-4 w-4" /> Dashboard
                     </button>
                     {session.role === "COUNSELLOR" && (
                       <button
                         onClick={() => handleNav("counsellor")}
-                        className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
                       >
-                        <Users className="h-4 w-4" />
-                        Counsellor Dashboard
+                        <Users className="h-4 w-4" /> Counsellor Dashboard
                       </button>
                     )}
                     {session.role === "ADMIN" && (
                       <>
                         <button
                           onClick={() => handleNav("admin")}
-                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+                          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
                         >
-                          <Shield className="h-4 w-4" />
-                          Admin Panel
+                          <Shield className="h-4 w-4" /> Admin Panel
                         </button>
                         <button
                           onClick={() => handleNav("usermgmt")}
-                          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-accent"
+                          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
                         >
-                          <UserCog className="h-4 w-4" />
-                          User & Permission Management
+                          <UserCog className="h-4 w-4" /> User Management
                         </button>
                       </>
                     )}
                     <button
                       onClick={handleLogout}
-                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-destructive hover:bg-destructive/10"
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10"
                     >
-                      <LogOut className="h-4 w-4" />
-                      Log out
+                      <LogOut className="h-4 w-4" /> Log out
                     </button>
                   </>
-                )}
-                {!session && (
-                  <div className="mt-4 flex flex-col gap-2">
+                ) : (
+                  <div className="mt-2 flex flex-col gap-2">
                     <Button onClick={() => { setAuthOpen(true, "login"); setMobileOpen(false) }}>
                       Log in
                     </Button>
