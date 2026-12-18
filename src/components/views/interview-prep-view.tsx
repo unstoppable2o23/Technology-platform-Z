@@ -23,6 +23,8 @@ import {
   MessageSquare, ChevronRight, Check, Lightbulb, Award, RefreshCw, Loader2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useIsGuest, useSignupPrompt, GUEST_PREVIEW_LIMIT } from "@/lib/guest-access"
+import { SignupPromptModal } from "@/components/signup-prompt-modal"
 
 type Question = {
   id: string
@@ -58,6 +60,10 @@ export function InterviewPrepView() {
   const [scores, setScores] = useState<Record<string, number>>({})
   const [completed, setCompleted] = useState(false)
 
+  // --- Guest access ---
+  const isGuest = useIsGuest()
+  const { isOpen: signupOpen, showPrompt, closePrompt, createAccount, login } = useSignupPrompt()
+
   const { data, isLoading } = useQuery<{ questions: Question[] }>({
     queryKey: ["interview-questions", category, difficulty],
     queryFn: async () => {
@@ -69,7 +75,9 @@ export function InterviewPrepView() {
     },
   })
 
-  const questions = data?.questions || []
+  // Guests see only GUEST_PREVIEW_LIMIT questions; logged-in users see all
+  const allQuestions = data?.questions || []
+  const questions = isGuest ? allQuestions.slice(0, GUEST_PREVIEW_LIMIT) : allQuestions
   const current = questions[currentIdx]
 
   const startNew = () => {
@@ -291,6 +299,37 @@ export function InterviewPrepView() {
           </Card>
         </div>
       ) : null}
+
+      {/* Guest signup prompt */}
+      {isGuest && questions.length > 0 && (
+        <Card className="mt-6 border-primary/30 bg-primary/5">
+          <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+              <MessageSquare className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-base">Unlock the Complete Question Bank</h3>
+              <p className="mt-1 text-sm text-muted-foreground max-w-md">
+                You&apos;re practicing with a sample of {GUEST_PREVIEW_LIMIT} questions. Create a free
+                account to access the full question bank, track your preparation progress, and save
+                your practice history.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={showPrompt}>
+                Create Free Account
+              </Button>
+              <Button variant="outline" onClick={showPrompt}>Log In</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      <SignupPromptModal
+        open={signupOpen}
+        onClose={closePrompt}
+        onCreateAccount={createAccount}
+        onLogin={login}
+      />
     </div>
   )
 }

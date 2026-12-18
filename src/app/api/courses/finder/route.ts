@@ -103,7 +103,19 @@ export async function POST(req: Request) {
       }
     })
 
-    const recommendations = recommendCourses(courses, answers, 10, config.courseFinder)
+    // Determine if the request is from a guest (no session)
+    // Guests get limited results (3) on the backend too, not just frontend
+    let isGuest = true
+    try {
+      const { getSessionUser } = await import("@/lib/session")
+      const user = await getSessionUser()
+      if (user) isGuest = false
+    } catch {
+      // No session = guest
+    }
+    const recommendationLimit = isGuest ? 3 : 10
+
+    const recommendations = recommendCourses(courses, answers, recommendationLimit, config.courseFinder)
 
     // Attach careers for each recommended course (COURSE → CAREERS direction)
     const careers = (await db.career.findMany({
@@ -135,11 +147,8 @@ export async function POST(req: Request) {
     }))
 
     // Generate career path recommendations (multidisciplinary engine).
-    // This is separate from course-linked careers — it produces personalized
-    // career paths with roadmaps, skill gaps, specializations and emerging
-    // opportunities based on the student's academic background, degree,
-    // skills, desired skills, career fields and career goals.
-    const careerPaths = recommendCareerPaths(
+    // Guests don't get career paths — only logged-in users.
+    const careerPaths = isGuest ? { paths: [], totalCareersConsidered: 0 } : recommendCareerPaths(
       {
         academicBackground: answers.academicBackground,
         degree: answers.degree,
@@ -157,7 +166,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       recommendations: recommendationsWithCareers,
-      careerPaths: careerPaths.paths,
+      careerPaths: isGuest ? [] : careerPaths.paths,
       totalCoursesScanned: courses.length,
       totalCareersConsidered: careers.length,
       totalEmergingCareers: careers.filter((c) => isEmergingCareer(c)).length,

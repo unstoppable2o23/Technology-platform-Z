@@ -153,6 +153,8 @@ import {
 
 import { useAppStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { useIsGuest, useSignupPrompt, GUEST_PREVIEW_LIMIT } from "@/lib/guest-access"
+import { SignupPromptModal } from "@/components/signup-prompt-modal"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -2675,6 +2677,10 @@ export function CareerPredictorView() {
   const [compareIds, setCompareIds] = useState<string[]>(() => readSessionSet(COMPARE_KEY))
   const [expandedRoadmapId, setExpandedRoadmapId] = useState<string | null>(null)
 
+  // --- Guest access ---
+  const isGuest = useIsGuest()
+  const { isOpen: signupOpen, showPrompt, closePrompt, createAccount, login } = useSignupPrompt()
+
   // Full Career Library — shared by Roadmaps, Compare, and Explore tabs
   const {
     data: allCareers = [],
@@ -2827,10 +2833,11 @@ export function CareerPredictorView() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-xl font-bold">
-                        Your Top {result.predictions.length} Career Matches
+                        Your Top {isGuest ? Math.min(GUEST_PREVIEW_LIMIT, result.predictions.length) : result.predictions.length} Career Matches
                       </h2>
                       <p className="text-sm text-muted-foreground">
                         Ranked by compatibility score · {dateGenerated}
+                        {isGuest && <span className="ml-1 text-primary">· Preview</span>}
                       </p>
                     </div>
                   </div>
@@ -2852,7 +2859,7 @@ export function CareerPredictorView() {
                   )}
                 </div>
 
-                {result.predictions.map((p, i) => (
+                {(isGuest ? result.predictions.slice(0, GUEST_PREVIEW_LIMIT) : result.predictions).map((p, i) => (
                   <PredictionCard
                     key={p.career.id}
                     prediction={p}
@@ -2863,6 +2870,37 @@ export function CareerPredictorView() {
                     onToggleCompare={() => toggleCompare(p.career.id)}
                   />
                 ))}
+
+                {/* Guest signup prompt */}
+                {isGuest && (
+                  <Card className="border-primary/30 bg-primary/5">
+                    <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10">
+                        <Sparkles className="h-5 w-5 text-primary" />
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-base">Your Career Journey Starts Here</h3>
+                        <p className="mt-1 text-sm text-muted-foreground max-w-md">
+                          You&apos;re seeing a preview of your career matches. Create a free EduCompass
+                          account to unlock your complete career assessment, detailed career matches,
+                          and personalized guidance.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Button onClick={showPrompt}>
+                          <Sparkles className="mr-1 h-4 w-4" /> Unlock Full Career Report
+                        </Button>
+                        <Button variant="outline" onClick={showPrompt}>Log In</Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                <SignupPromptModal
+                  open={signupOpen}
+                  onClose={closePrompt}
+                  onCreateAccount={createAccount}
+                  onLogin={login}
+                />
               </div>
             )}
           </div>
