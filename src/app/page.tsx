@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { useAppStore } from "@/lib/store"
+import { pathToView } from "@/lib/url-sync"
 import { SiteHeader } from "@/components/site-header"
 import { SiteFooter } from "@/components/site-footer"
 import { AuthDialog } from "@/components/auth-dialog"
@@ -38,21 +39,43 @@ export default function Home() {
   const onboardingOpen = useAppStore((s) => s.onboardingOpen)
   const setOnboardingOpen = useAppStore((s) => s.setOnboardingOpen)
   const setView = useAppStore((s) => s.setView)
+  const setViewFromUrl = useAppStore((s) => s.setViewFromUrl)
   const setCounsellorRef = useAppStore((s) => s.setCounsellorRef)
   const setAuthOpen = useAppStore((s) => s.setAuthOpen)
 
+  // ---- URL ↔ View sync -------------------------------------------------
+  // On mount: read the current URL path and set the view to match.
+  // This makes every URL directly accessible and refresh-safe.
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const path = window.location.pathname
+    const urlView = pathToView(path)
+    if (urlView && urlView !== useAppStore.getState().view) {
+      setViewFromUrl(urlView)
+    }
+  }, [setViewFromUrl])
+
+  // Listen for browser back/forward (popstate) and update the view.
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const handlePopState = (e: PopStateEvent) => {
+      const path = window.location.pathname
+      const urlView = pathToView(path)
+      if (urlView) {
+        setViewFromUrl(urlView, e.state?.params || {})
+      }
+    }
+    window.addEventListener("popstate", handlePopState)
+    return () => window.removeEventListener("popstate", handlePopState)
+  }, [setViewFromUrl])
+
   // ---- Counsellor referral deep-link handling ---------------------------
-  // The platform uses a single `/` route, so a counsellor's shareable URL is
-  // `/?ref=<urlId>`. On first mount we sniff for that query param, resolve the
-  // counsellor's public name, and surface a banner prompting the visitor to
-  // sign up (which will auto-link them to the counsellor).
   useEffect(() => {
     if (typeof window === "undefined") return
     const params = new URLSearchParams(window.location.search)
     const ref = params.get("ref")
     if (ref) {
       setCounsellorRef(ref, null)
-      // Resolve the counsellor's public name for the banner.
       fetch(`/api/counsellor/resolve?urlId=${encodeURIComponent(ref)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {

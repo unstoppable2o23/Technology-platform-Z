@@ -1,0 +1,88 @@
+{
+  "rewrites": [
+    {
+      "source": "/study-abroad",
+      "destination": "/"
+    },
+    {
+      "source": "/courses",
+      "destination": "/"
+    },
+    {
+      "source": "/universities",
+      "destination": "/"
+    },
+    {
+      "source": "/exams",
+      "destination": "/"
+    },
+    {
+      "source": "/scholarships",
+      "destination": "/"
+    },
+    {
+      "source": "/assessments",
+      "destination": "/"
+    },
+    {
+      "source": "/careers",
+      "destination": "/"
+    },
+    {
+      "source": "/career-match",
+      "destination": "/"
+    },
+    {
+      "source": "/dashboard",
+      "destination": "/"
+    },
+    {
+      "source": "/admin",
+      "destination": "/"
+    },
+    {
+      "source": "/mock-tests",
+      "destination": "/"
+    },
+    {
+      "source": "/join",
+      "destination": "/"
+    },
+    {
+      "source": "/counsellor",
+      "destination": "/"
+    },
+    {
+      "source": "/user-management",
+      "destination": "/"
+    },
+    {
+      "source": "/ai-course-finder",
+      "destination": "/"
+    },
+    {
+      "source": "/career-predictor",
+      "destination": "/"
+    },
+    {
+      "source": "/my-profile",
+      "destination": "/"
+    },
+    {
+      "source": "/interview-preparation",
+      "destination": "/"
+    },
+    {
+      "source": "/achievements",
+      "destination": "/"
+    },
+    {
+      "source": "/opportunities",
+      "destination": "/"
+    },
+    {
+      "source": "/learning-roadmap",
+      "destination": "/"
+    }
+  ]
+}
