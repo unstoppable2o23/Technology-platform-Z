@@ -8,6 +8,7 @@ import {
   Building2,
   FileText,
   Award,
+  ArrowUpRight,
   Brain,
   Compass,
   GraduationCap,
@@ -370,11 +371,11 @@ export function HomeView() {
   })
 
   const statsCards = [
-    { key: "countries", label: "Countries", icon: Globe2, value: stats?.countries, tint: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" },
-    { key: "courses", label: "Courses", icon: BookOpen, value: stats?.courses, tint: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
-    { key: "universities", label: "Universities", icon: Building2, value: stats?.universities, tint: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
-    { key: "exams", label: "Exams", icon: FileText, value: stats?.exams, tint: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
-    { key: "scholarships", label: "Scholarships", icon: Award, value: stats?.scholarships, tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" },
+    { key: "countries", label: "Countries", icon: Globe2, value: stats?.countries, view: "abroad" as ViewName, tint: "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" },
+    { key: "courses", label: "Courses", icon: BookOpen, value: stats?.courses, view: "courses" as ViewName, tint: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" },
+    { key: "universities", label: "Universities", icon: Building2, value: stats?.universities, view: "universities" as ViewName, tint: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
+    { key: "exams", label: "Exams", icon: FileText, value: stats?.exams, view: "exams" as ViewName, tint: "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300" },
+    { key: "scholarships", label: "Scholarships", icon: Award, value: stats?.scholarships, view: "scholarships" as ViewName, tint: "bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" },
   ]
 
   const popularDestinations = (countries ?? []).slice(0, 6)
@@ -497,11 +498,17 @@ export function HomeView() {
                   {statsCards.slice(0, 4).map((s) => {
                     const Icon = s.icon
                     return (
-                      <div
+                      <button
                         key={s.key}
-                        className="rounded-xl border bg-card/60 p-4 transition-colors hover:border-primary/30"
+                        type="button"
+                        onClick={() => setView(s.view)}
+                        aria-label={`Browse ${s.label}`}
+                        className="group/tile rounded-xl border bg-card/60 p-4 text-left transition-all hover:border-primary/40 hover:bg-primary/5 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                       >
-                        <Icon className="h-5 w-5 text-primary" />
+                        <div className="flex items-center justify-between">
+                          <Icon className="h-5 w-5 text-primary" />
+                          <ArrowUpRight className="h-4 w-4 text-muted-foreground/40 transition-all group-hover/tile:-translate-y-0.5 group-hover/tile:translate-x-0.5 group-hover/tile:text-primary" />
+                        </div>
                         <div className="mt-2 flex items-end gap-1">
                           {statsLoading ? (
                             <Skeleton className="h-7 w-12" />
@@ -514,7 +521,7 @@ export function HomeView() {
                         <p className="text-xs text-muted-foreground">
                           {s.label}
                         </p>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
@@ -533,43 +540,6 @@ export function HomeView() {
             </motion.div>
           </div>
         </div>
-      </section>
-
-      {/* ---------- Stats band ---------- */}
-      <section className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <motion.div
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true, margin: "-80px" }}
-          variants={container}
-          className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5"
-        >
-          {statsCards.map((s) => {
-            const Icon = s.icon
-            return (
-              <motion.div key={s.key} variants={fadeUp}>
-                <Card className="card-hover group relative h-full gap-3 overflow-hidden rounded-2xl p-4 sm:p-5">
-                  <div className={`absolute -right-6 -top-6 h-20 w-20 rounded-full ${s.tint} opacity-40 blur-xl transition-opacity group-hover:opacity-70`} />
-                  <div className="relative flex items-center gap-3">
-                    <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${s.tint}`}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    {statsLoading ? (
-                      <Skeleton className="h-8 w-12" />
-                    ) : (
-                      <span className="text-2xl font-bold tracking-tight sm:text-3xl">
-                        {s.value ?? 0}
-                      </span>
-                    )}
-                  </div>
-                  <p className="relative text-sm font-medium text-muted-foreground">
-                    {s.label}
-                  </p>
-                </Card>
-              </motion.div>
-            )
-          })}
-        </motion.div>
       </section>
 
       {/* ---------- Feature cards ---------- */}
