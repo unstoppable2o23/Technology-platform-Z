@@ -43,6 +43,7 @@ model CounsellorProfile {
 
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   students        StudentProfile[]
+  counsellingNotes CounsellingNote[]
 }
 
 // Per-user feature permissions. Counsellor and student permissions are
@@ -159,6 +160,8 @@ model StudentProfile {
   achievements        Achievement[]
   certifications      Certification[]
   projects            Project[]
+  counsellingNotes    CounsellingNote[]
+  shareConsent        ProfileShareConsent?
 }
 
 model Country {
@@ -582,6 +585,46 @@ model InterviewQuestion {
 
   @@index([category])
   @@index([questionType])
+}
+
+// Counselling session notes — recorded by the counsellor after each
+// meeting with an assigned student. Private to the counsellor; students
+// never see these. Doubles as the follow-up tracker via followUp fields.
+model CounsellingNote {
+  id               String    @id @default(cuid())
+  counsellorId     String    // CounsellorProfile.id (author)
+  studentProfileId String
+  title            String    // short meeting subject, e.g. "Course shortlist review"
+  meetingDate      DateTime  @default(now())
+  discussion       String?   // what was discussed (free text)
+  outcome          String?   // outcome / agreed action items
+  studentStatus    String?   // on-track | needs-attention | at-risk
+  followUpDate     DateTime? // when to follow up next (null = no follow-up)
+  followUpNote     String?   // what to do on the follow-up
+  followUpStatus   String    @default("none") // none | pending | done | cancelled
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  counsellor       CounsellorProfile @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  studentProfile   StudentProfile    @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@index([studentProfileId])
+  @@index([counsellorId, followUpStatus])
+}
+
+// Student's privacy preferences — controls what their linked counsellor
+// can see. Defaults to sharing everything ON (so counsellors can guide
+// effectively) but the student can turn any area off at any time.
+model ProfileShareConsent {
+  id                   String   @id @default(cuid())
+  studentProfileId     String   @unique
+  shareProfile         Boolean  @default(true)  // academic background, interests, goals
+  shareAssessments     Boolean  @default(true)  // career assessment submissions
+  shareRecommendations Boolean  @default(true)  // course & career recommendations
+  shareProgress        Boolean  @default(true)  // progress & activity data
+  updatedAt            DateTime @updatedAt
+
+  studentProfile       StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
 }
 
 // External resource directory — curated portals (no fake listings)

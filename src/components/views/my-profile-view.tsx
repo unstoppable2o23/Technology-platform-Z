@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 import {
   Select,
   SelectContent,
@@ -43,6 +44,8 @@ import {
   Briefcase,
   TrendingUp,
   Star,
+  ShieldCheck,
+  UserCheck,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ACADEMIC_BACKGROUNDS } from "@/lib/academic-backgrounds"
@@ -248,6 +251,9 @@ export function MyProfileView() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Counsellor sharing & privacy */}
+      <CounsellorSharingCard />
 
       {/* Academic Background */}
       <Card className="mb-6">
@@ -609,5 +615,147 @@ export function MyProfileView() {
         </div>
       )}
     </div>
+  )
+}
+
+// ---- Counsellor sharing & privacy ---------------------------------------
+
+type ConsentData = {
+  counsellor: {
+    name: string
+    email: string
+    organisation: string | null
+    specialisation: string | null
+  } | null
+  consent: {
+    shareProfile: boolean
+    shareAssessments: boolean
+    shareRecommendations: boolean
+    shareProgress: boolean
+    updatedAt: string | null
+  } | null
+}
+
+const CONSENT_AREA_INFO: {
+  key: "shareProfile" | "shareAssessments" | "shareRecommendations" | "shareProgress"
+  label: string
+  desc: string
+}[] = [
+  {
+    key: "shareProfile",
+    label: "Profile & academic background",
+    desc: "Your education, subjects, interests and goals",
+  },
+  {
+    key: "shareAssessments",
+    label: "Assessment submissions",
+    desc: "The answers you gave in Course Finder, Career Predictor and Career Match",
+  },
+  {
+    key: "shareRecommendations",
+    label: "Recommendations",
+    desc: "The courses and careers the tools matched for you",
+  },
+  {
+    key: "shareProgress",
+    label: "Progress & activity",
+    desc: "Your saved items and platform activity timeline",
+  },
+]
+
+function CounsellorSharingCard() {
+  const qc = useQueryClient()
+
+  const q = useQuery<ConsentData>({
+    queryKey: ["share-consent"],
+    queryFn: async () => {
+      const r = await fetch("/api/profile/share-consent")
+      if (!r.ok) throw new Error("Failed to load sharing settings")
+      return r.json()
+    },
+  })
+
+  const save = useMutation({
+    mutationFn: async (next: Record<string, boolean>) => {
+      const r = await fetch("/api/profile/share-consent", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      })
+      if (!r.ok) throw new Error("Failed to save")
+      return r.json()
+    },
+    onSuccess: () => {
+      toast.success("Sharing preferences updated")
+      qc.invalidateQueries({ queryKey: ["share-consent"] })
+    },
+    onError: () => toast.error("Could not save sharing preferences"),
+  })
+
+  if (q.isLoading) return null
+
+  // No linked counsellor — nothing to share, show a calm explanation
+  if (!q.data?.counsellor) {
+    return (
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ShieldCheck className="h-5 w-5 text-primary" /> Counsellor Sharing
+          </CardTitle>
+          <CardDescription>
+            You are not linked to a counsellor yet. When you join via a counsellor&apos;s
+            referral link, you control exactly what they can see.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    )
+  }
+
+  const consent = q.data.consent!
+  const c = q.data.counsellor
+  const toggle = (key: typeof consent.shareProfile) => {
+    save.mutate({ ...consent, [key]: !consent[key] })
+  }
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <ShieldCheck className="h-5 w-5 text-primary" /> Counsellor Sharing
+        </CardTitle>
+        <CardDescription>
+          <span className="inline-flex items-center gap-1.5">
+            <UserCheck className="h-3.5 w-3.5" />
+            Your counsellor: <span className="font-medium text-foreground">{c.name}</span>
+            {c.organisation ? ` · ${c.organisation}` : ""}
+          </span>
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Choose what {c.name} can see. Turning an area off hides it from your counsellor — it
+          never affects your own tools.
+        </p>
+        <div className="space-y-3">
+          {CONSENT_AREA_INFO.map((area) => (
+            <div
+              key={area.key}
+              className="flex items-center justify-between gap-4 rounded-lg border p-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{area.label}</p>
+                <p className="text-xs text-muted-foreground">{area.desc}</p>
+              </div>
+              <Switch
+                checked={consent[area.key]}
+                onCheckedChange={() => toggle(area.key)}
+                disabled={save.isPending}
+                aria-label={`Toggle sharing of ${area.label}`}
+              />
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   )
 }

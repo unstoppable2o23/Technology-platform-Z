@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor } from "@/lib/session"
 import { db } from "@/lib/db"
 import { getUserPermissions } from "@/lib/permissions"
+import { computeProfileCompletion, missingProfileSections } from "@/lib/counsellor"
 
 /**
  * Returns the list of students assigned to the authenticated counsellor.
@@ -10,7 +11,8 @@ import { getUserPermissions } from "@/lib/permissions"
  * client.
  *
  * Each row returns a summary (no sensitive parent contact details) plus
- * counts of purchases/attempts so the dashboard can render progress.
+ * completion %, notes count and pending follow-ups so the dashboard can
+ * render progress at a glance.
  */
 export async function GET() {
   try {
@@ -37,14 +39,19 @@ export async function GET() {
             _count: { select: { testPurchases: true, testAttempts: true } },
           },
         },
+        counsellingNotes: { select: { followUpStatus: true } },
       },
     })
 
     const permissions = await getUserPermissions(user.id, user.role as "COUNSELLOR")
 
-    return NextResponse.json({
-      permissions,
-      students: students.map((s) => ({
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+
+    const rows = students.map((s) => {
+      const completion = computeProfileCompletion(s as unknown as Record<string, unknown>)
+      const pendingFollowUps = s.counsellingNotes.filter((n) => n.followUpStatus === "pending").length
+      return {
         id: s.id,
         userId: s.user.id,
         name: s.user.name,
@@ -61,9 +68,26 @@ export async function GET() {
         studyDestination: s.studyDestination,
         budgetTotal: s.budgetTotal,
         careerObjective: s.careerObjective,
+        profileCompletion: completion,
+        missingSections: missingProfileSections(s as unknown as Record<string, unknown>).length,
+        notesCount: s.counsellingNotes.length,
+        pendingFollowUps,
         purchases: s.user._count.testPurchases,
         attempts: s.user._count.testAttempts,
-      })),
+      }
+    })
+
+    return NextResponse.json({
+      permissions,
+      students: rows,
+      stats: {
+        total: rows.length,
+        onboardingComplete: rows.filter((r) => r.onboardingComplete).length,
+        avgCompletion: rows.length
+          ? Math.round(rows.reduce((a, r) => a + r.profileCompletion, 0) / rows.length)
+          : 0,
+        pendingFollowUps: rows.reduce((a, r) => a + r.pendingFollowUps, 0),
+      },
     })
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Server error"

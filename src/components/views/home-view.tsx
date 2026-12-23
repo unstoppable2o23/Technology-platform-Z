@@ -26,6 +26,10 @@ import {
   FolderKanban,
   Target,
   Wrench,
+  FileDown,
+  CalendarClock,
+  UserCheck,
+  Lock,
 } from "lucide-react"
 import { useAppStore, type ViewName } from "@/lib/store"
 import { Button } from "@/components/ui/button"
@@ -40,6 +44,7 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { CountryFlag } from "@/components/country-flag"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 
 type Stats = {
   countries: number
@@ -193,14 +198,16 @@ const SERVICES: {
   title: string
   description: string
   features: string[]
-  view: ViewName
+  view: ViewName | null
+  available: boolean
 }[] = [
   {
-    icon: Compass,
+    icon: Sparkles,
     title: "AI Course Finder",
     description: "Multidisciplinary course discovery with personalized recommendations",
     features: ["Skill-based recommendations", "Learning interests", "Skills to develop", "Career-aligned courses"],
     view: "finder",
+    available: true,
   },
   {
     icon: Target,
@@ -208,13 +215,15 @@ const SERVICES: {
     description: "Discover careers that match your profile and interests",
     features: ["Career assessments", "Career exploration", "Compatibility scoring", "Skill gap identification"],
     view: "predictor",
+    available: true,
   },
   {
-    icon: Briefcase,
+    icon: Compass,
     title: "Career Match",
     description: "Find opportunities that match your education and skills",
     features: ["Career opportunities", "Qualification matching", "Industry exploration", "Career recommendations"],
     view: "recommendations",
+    available: true,
   },
   {
     icon: Globe2,
@@ -222,6 +231,7 @@ const SERVICES: {
     description: "Explore countries, universities and courses worldwide",
     features: ["Country discovery", "University exploration", "Course information", "Admission guidance"],
     view: "abroad",
+    available: true,
   },
   {
     icon: ClipboardCheck,
@@ -229,6 +239,7 @@ const SERVICES: {
     description: "Prepare for entrance and competitive examinations",
     features: ["Entrance examinations", "Competitive exams", "Exam eligibility", "Free mock tests"],
     view: "exams",
+    available: true,
   },
   {
     icon: Award,
@@ -236,6 +247,7 @@ const SERVICES: {
     description: "Discover funding opportunities and financial assistance",
     features: ["Scholarship discovery", "Eligibility information", "Financial assistance", "Application guidance"],
     view: "scholarships",
+    available: true,
   },
   {
     icon: MessageSquare,
@@ -243,6 +255,7 @@ const SERVICES: {
     description: "Practice with curated questions and self-evaluation rubrics",
     features: ["HR questions", "Technical questions", "Sample answers", "Practice sessions"],
     view: "interview-prep",
+    available: true,
   },
   {
     icon: FolderKanban,
@@ -250,6 +263,15 @@ const SERVICES: {
     description: "Showcase your accomplishments and verified credentials",
     features: ["Academic achievements", "Project showcase", "Certification tracking", "Verification status"],
     view: "achievements",
+    available: true,
+  },
+  {
+    icon: FileDown,
+    title: "My Portfolio",
+    description: "Auto-built portfolio from your profile, projects and certificates",
+    features: ["Unified profile summary", "Projects & achievements", "Print-ready PDF", "Privacy controlled"],
+    view: "portfolio",
+    available: true,
   },
   {
     icon: Route,
@@ -257,6 +279,7 @@ const SERVICES: {
     description: "Structured learning paths based on your career goals",
     features: ["Skill development", "Career-focused learning", "Recommended courses", "Progress tracking"],
     view: "roadmap",
+    available: true,
   },
   {
     icon: Briefcase,
@@ -264,6 +287,7 @@ const SERVICES: {
     description: "Curated directory of verified internship and job portals",
     features: ["Internship portals", "Job opportunities", "Skill development", "Career resources"],
     view: "opportunities",
+    available: true,
   },
   {
     icon: Brain,
@@ -271,6 +295,7 @@ const SERVICES: {
     description: "Scientific career, personality and aptitude tests",
     features: ["Interest assessments", "Personality tests", "Aptitude tests", "Career guidance"],
     view: "tests",
+    available: true,
   },
   {
     icon: Wrench,
@@ -278,34 +303,48 @@ const SERVICES: {
     description: "One unified profile that powers all EduCompass features",
     features: ["Academic background", "Skills & proficiency", "Career interests", "Preferences"],
     view: "my-profile",
+    available: true,
+  },
+  {
+    icon: CalendarClock,
+    title: "Counsellor Booking",
+    description: "Book one-on-one sessions with verified education counsellors",
+    features: ["Verified counsellors", "Session scheduling", "Guided planning", "Progress reviews"],
+    view: null,
+    available: false,
   },
 ]
 
 const HOW_IT_WORKS_STEPS: { icon: React.ElementType; title: string; description: string }[] = [
   {
-    icon: GraduationCap,
-    title: "Build Your Profile",
-    description: "Enter your academic background, skills, and interests once — use everywhere.",
-  },
-  {
     icon: Compass,
-    title: "Discover Courses & Opportunities",
-    description: "Get personalized course recommendations and explore study options worldwide.",
+    title: "Discover EduCompass",
+    description: "Explore courses, universities, countries, careers, exams and scholarships — no login needed.",
   },
   {
-    icon: Target,
-    title: "Explore Your Career Path",
-    description: "Find careers that match your profile with detailed roadmaps and skill gaps.",
+    icon: Wrench,
+    title: "Create Your Profile",
+    description: "One simple guided form collects your background, skills, interests and goals.",
   },
   {
-    icon: Trophy,
-    title: "Develop Skills & Achieve Goals",
-    description: "Follow your learning roadmap, track progress, and showcase achievements.",
+    icon: Sparkles,
+    title: "Discover Opportunities",
+    description: "Use AI Course Finder, Career Predictor and Career Match to find your fit.",
+  },
+  {
+    icon: BookOpen,
+    title: "Receive Guidance",
+    description: "Follow learning pathways, preparation material and verified resources.",
+  },
+  {
+    icon: TrendingUp,
+    title: "Track Your Progress",
+    description: "Revisit your dashboard anytime to see progress, saves and recommendations.",
   },
 ]
 
 export function HomeView() {
-  const { setView } = useAppStore()
+  const { setView, setAuthOpen } = useAppStore()
 
   const { data: stats, isLoading: statsLoading } = useQuery<Stats>({
     queryKey: ["stats"],
@@ -752,7 +791,7 @@ export function HomeView() {
               How it works
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-              Your journey, in <span className="gradient-text-rainbow">four steps</span>
+              How EduCompass works, in <span className="gradient-text-rainbow">four moves</span>
             </h2>
           </div>
 
@@ -816,43 +855,73 @@ export function HomeView() {
         </motion.div>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((svc, idx) => (
-            <motion.div
-              key={svc.title}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-40px" }}
-              transition={{ duration: 0.4, delay: Math.min(idx * 0.06, 0.3) }}
-            >
-              <Card className="group h-full transition-all hover:border-primary/30 hover:shadow-md">
-                <CardHeader className="pb-3">
-                  <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                    <svc.icon className="h-5 w-5" />
-                  </div>
-                  <CardTitle className="text-base">{svc.title}</CardTitle>
-                  <CardDescription className="text-xs">{svc.description}</CardDescription>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <ul className="space-y-1">
-                    {svc.features.map((f) => (
-                      <li key={f} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <CheckCircle2 className="h-3 w-3 shrink-0 text-primary/60" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="mt-3 -ml-2 text-primary hover:text-primary"
-                    onClick={() => setView(svc.view)}
-                  >
-                    Explore <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                  </Button>
-                </CardContent>
-              </Card>
-            </motion.div>
-          ))}
+          {SERVICES.map((svc, idx) => {
+            const Icon = svc.icon
+            return (
+              <motion.div
+                key={svc.title}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-40px" }}
+                transition={{ duration: 0.4, delay: Math.min(idx * 0.05, 0.3) }}
+              >
+                <Card
+                  className={cn(
+                    "group flex h-full flex-col transition-all hover:shadow-md",
+                    svc.available
+                      ? "hover:border-primary/30"
+                      : "border-dashed bg-muted/30",
+                  )}
+                >
+                  <CardHeader className="pb-3">
+                    <div className="mb-2 flex items-start justify-between">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      {svc.available ? (
+                        <Badge className="gap-1 border-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Available
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="gap-1">
+                          <CalendarClock className="h-3 w-3" />
+                          Coming Soon
+                        </Badge>
+                      )}
+                    </div>
+                    <CardTitle className="text-base">{svc.title}</CardTitle>
+                    <CardDescription className="text-xs">{svc.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-1 flex-col justify-between pt-0">
+                    <ul className="space-y-1">
+                      {svc.features.map((f) => (
+                        <li key={f} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <CheckCircle2 className="h-3 w-3 shrink-0 text-primary/60" />
+                          {f}
+                        </li>
+                      ))}
+                    </ul>
+                    {svc.available && svc.view ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-3 -ml-2 self-start text-primary hover:text-primary"
+                        onClick={() => setView(svc.view!)}
+                      >
+                        Explore <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                      </Button>
+                    ) : (
+                      <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Lock className="h-3 w-3" />
+                        In development — check back soon
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              </motion.div>
+            )
+          })}
         </div>
       </section>
 
@@ -866,15 +935,18 @@ export function HomeView() {
             transition={{ duration: 0.5 }}
             className="mb-10 text-center"
           >
-            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+              Student journey
+            </p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
               Your Journey with EduCompass
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-base text-muted-foreground">
-              Four simple steps to discover your path and achieve your goals.
+              Five simple steps — from discovery to progress tracking.
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
             {HOW_IT_WORKS_STEPS.map((step, idx) => (
               <motion.div
                 key={step.title}
@@ -899,6 +971,73 @@ export function HomeView() {
               </motion.div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ---------- For Counsellors ---------- */}
+      <section className="border-t bg-muted/30">
+        <div className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.4 }}
+          >
+            <Card className="overflow-hidden border-primary/20">
+              <CardContent className="flex flex-col gap-6 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex items-start gap-4">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                    <Users className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold sm:text-2xl">Are you a counsellor?</h2>
+                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                      Get your own referral link, guide your students from one dashboard, and see
+                      every student&apos;s journey at a glance — profiles, assessments,
+                      recommendations, notes and follow-ups. Students control what they share.
+                    </p>
+                    <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+                      <li className="flex items-center gap-1.5">
+                        <UserCheck className="h-3.5 w-3.5 text-primary" />
+                        Assigned-student privacy
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <ClipboardCheck className="h-3.5 w-3.5 text-primary" />
+                        Session notes & follow-ups
+                      </li>
+                      <li className="flex items-center gap-1.5">
+                        <Target className="h-3.5 w-3.5 text-primary" />
+                        Assessment & recommendation review
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row">
+                  <Button
+                    size="lg"
+                    className="h-11 px-6"
+                    onClick={() => setAuthOpen(true, "login")}
+                  >
+                    <UserCheck className="mr-2 h-4 w-4" />
+                    Counsellor Login
+                  </Button>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="h-11 px-6"
+                    onClick={() => setAuthOpen(true, "signup")}
+                  >
+                    New here? Sign up
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            <p className="mt-3 text-center text-xs text-muted-foreground">
+              Counsellor accounts are activated by the platform administrator. After activation,
+              sign in and open the Counsellor Dashboard from the profile menu to get your referral
+              URL.
+            </p>
+          </motion.div>
         </div>
       </section>
 

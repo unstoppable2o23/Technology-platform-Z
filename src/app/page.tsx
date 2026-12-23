@@ -30,6 +30,7 @@ import { InterviewPrepView } from "@/components/views/interview-prep-view"
 import { AchievementsView } from "@/components/views/achievements-view"
 import { OpportunitiesView } from "@/components/views/opportunities-view"
 import { LearningRoadmapView } from "@/components/views/learning-roadmap-view"
+import { PortfolioView } from "@/components/views/portfolio-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 
@@ -166,6 +167,8 @@ export default function Home() {
         return <OpportunitiesView />
       case "roadmap":
         return <LearningRoadmapView />
+      case "portfolio":
+        return <PortfolioView />
       default:
         return <HomeView />
     }

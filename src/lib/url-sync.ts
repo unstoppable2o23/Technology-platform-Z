@@ -27,6 +27,7 @@
  *   achievements   → /achievements
  *   opportunities  → /opportunities
  *   roadmap        → /learning-roadmap
+ *   portfolio      → /portfolio
  *   auth           → / (no separate URL — modal only)
  */
 
@@ -56,6 +57,7 @@ export const VIEW_TO_PATH: Record<string, string> = {
   achievements: "/achievements",
   opportunities: "/opportunities",
   roadmap: "/learning-roadmap",
+  portfolio: "/portfolio",
 }
 
 /** URL path → View mapping (reverse lookup) */

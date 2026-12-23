@@ -31,6 +31,9 @@ const nextConfig: NextConfig = {
       { source: "/achievements", destination: "/" },
       { source: "/opportunities", destination: "/" },
       { source: "/learning-roadmap", destination: "/" },
+      { source: "/portfolio", destination: "/" },
+      { source: "/counsellor", destination: "/" },
+      { source: "/admin", destination: "/" },
     ];
   },
 };

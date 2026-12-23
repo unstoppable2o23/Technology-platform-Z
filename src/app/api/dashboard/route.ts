@@ -15,18 +15,23 @@ export async function GET() {
   try {
     const user = await requireUser()
 
-    const [dbUser, savedItems, purchases, attempts] = await Promise.all([
-      db.user.findUnique({
-        where: { id: user.id },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-          phone: true,
-          profile: true,
+    const dbUser = await db.user.findUnique({
+      where: { id: user.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        phone: true,
+        profile: {
+          include: {
+            counsellor: { include: { user: { select: { name: true } } } },
+          },
         },
-      }),
+      },
+    })
+
+    const [savedItems, purchases, attempts, recentActivity, courseRecs, careerRecs] = await Promise.all([
       db.savedItem.findMany({
         where: { userId: user.id },
         orderBy: { createdAt: "desc" },
@@ -44,6 +49,27 @@ export async function GET() {
         include: { test: true },
         orderBy: { startedAt: "desc" },
       }),
+      dbUser?.profile
+        ? db.studentActivity.findMany({
+            where: { studentProfileId: dbUser.profile.id },
+            orderBy: { createdAt: "desc" },
+            take: 8,
+          })
+        : Promise.resolve([]),
+      dbUser?.profile
+        ? db.courseRecommendation.findMany({
+            where: { studentProfileId: dbUser.profile.id },
+            orderBy: { recommendationDate: "desc" },
+            take: 3,
+          })
+        : Promise.resolve([]),
+      dbUser?.profile
+        ? db.careerRecommendation.findMany({
+            where: { studentProfileId: dbUser.profile.id },
+            orderBy: { recommendationDate: "desc" },
+            take: 3,
+          })
+        : Promise.resolve([]),
     ])
 
     const profile = dbUser?.profile ?? null
@@ -111,6 +137,7 @@ export async function GET() {
             extracurriculars: profile.extracurriculars,
             careerObjective: profile.careerObjective,
             onboardingComplete: profile.onboardingComplete,
+            profileCompletion: profile.profileCompletion,
             createdAt: profile.createdAt,
             updatedAt: profile.updatedAt,
           }
@@ -118,6 +145,32 @@ export async function GET() {
       savedItems,
       purchases: parsedPurchases,
       attempts: parsedAttempts,
+      // ---- Guidance extras (next steps / continue where you left off) ----
+      counsellor: profile?.counsellor
+        ? {
+            name: profile.counsellor.user.name,
+            organisation: profile.counsellor.organisation,
+            specialisation: profile.counsellor.specialisation,
+          }
+        : null,
+      recentActivity: recentActivity.map((a) => ({
+        id: a.id,
+        activityType: a.activityType,
+        description: a.description,
+        createdAt: a.createdAt,
+      })),
+      latestCourseRecs: courseRecs.map((r) => ({
+        id: r.id,
+        courseTitle: r.courseTitle,
+        matchScore: r.matchScore,
+        recommendationDate: r.recommendationDate,
+      })),
+      latestCareerRecs: careerRecs.map((r) => ({
+        id: r.id,
+        careerName: r.careerName,
+        matchScore: r.matchScore,
+        recommendationDate: r.recommendationDate,
+      })),
     })
   } catch (e: any) {
     if (e?.message === "UNAUTHORIZED") {

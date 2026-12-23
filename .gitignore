@@ -65,3 +65,9 @@ usermgmt-counsellors.pngdb/custom.db
 
 # local embedded postgres
 .local-pg/
+
+# local tooling artifacts
+tool-results/
+upload/
+dev.log
+agent-ctx/

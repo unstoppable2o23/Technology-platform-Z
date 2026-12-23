@@ -25,6 +25,7 @@ export type ViewName =
   | "achievements"
   | "opportunities"
   | "roadmap"
+  | "portfolio"
 
 export type ViewParams = Record<string, any>
 

@@ -56,6 +56,7 @@ import {
   MessageSquare,
   Route,
   FolderKanban,
+  FileDown,
   ChevronRight,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -107,6 +108,7 @@ const NAV_GROUPS: NavGroup[] = [
       { view: "interview-prep", label: "Interview Preparation", icon: MessageSquare, desc: "Practice questions & self-evaluation" },
       { view: "roadmap", label: "Learning Roadmap", icon: Route, desc: "Structured learning paths" },
       { view: "achievements", label: "Achievements", icon: FolderKanban, desc: "Showcase your accomplishments" },
+      { view: "portfolio", label: "My Portfolio", icon: FileDown, desc: "Auto-built printable portfolio" },
     ],
   },
   {

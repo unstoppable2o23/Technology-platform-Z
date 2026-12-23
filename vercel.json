@@ -83,6 +83,10 @@
     {
       "source": "/learning-roadmap",
       "destination": "/"
+    },
+    {
+      "source": "/portfolio",
+      "destination": "/"
     }
   ]
 }

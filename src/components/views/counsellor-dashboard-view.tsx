@@ -28,6 +28,17 @@ import {
   Calendar,
   BadgeCheck,
   ExternalLink,
+  NotebookPen,
+  Plus,
+  BellRing,
+  CircleCheck,
+  CircleAlert,
+  CircleX,
+  RefreshCw,
+  Trash2,
+  Compass,
+  Sparkles,
+  Clock3,
 } from "lucide-react"
 
 import { useAppStore } from "@/lib/store"
@@ -35,6 +46,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -44,6 +57,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
 // ---- Types (mirror the API responses) -----------------------------------
@@ -77,6 +98,10 @@ type StudentSummary = {
   studyDestination: string | null
   budgetTotal: string | null
   careerObjective: string | null
+  profileCompletion: number
+  missingSections: number
+  notesCount: number
+  pendingFollowUps: number
   purchases: number
   attempts: number
 }
@@ -84,6 +109,23 @@ type StudentSummary = {
 type StudentsListResponse = {
   permissions: Record<string, boolean>
   students: StudentSummary[]
+  stats: {
+    total: number
+    onboardingComplete: number
+    avgCompletion: number
+    pendingFollowUps: number
+  }
+}
+
+type FollowUp = {
+  id: string
+  studentProfileId: string
+  studentName: string
+  studentEmail: string
+  noteTitle: string
+  followUpDate: string
+  followUpNote: string | null
+  overdue: boolean
 }
 
 type StudentDetail = {
@@ -95,9 +137,37 @@ type StudentDetail = {
   joinedAt: string
   counsellorPerms: Record<string, boolean>
   studentPerms: Record<string, boolean>
+  consent: Record<string, boolean> | null
   onboardingComplete: boolean
+  profileCompletion: number
+  missingSections: string[]
   profile?: Record<string, string | null>
   academic?: Record<string, string | null>
+  career?: {
+    assessments: Array<{
+      id: string
+      feature: string
+      assessmentVersion: string
+      completionStatus: string
+      createdAt: string
+    }>
+    courseRecs: Array<{
+      id: string
+      courseTitle: string
+      matchScore: number
+      recommendationReason: string | null
+      feature: string
+      recommendationDate: string
+    }>
+    careerRecs: Array<{
+      id: string
+      careerName: string
+      matchScore: number
+      matchExplanation: string | null
+      feature: string
+      recommendationDate: string
+    }>
+  }
   tests?: {
     attempts: Array<{
       id: string
@@ -124,6 +194,76 @@ type StudentDetail = {
     purchasesCount: number
     attemptsCount: number
     completedAssessments: number
+    recentActivity?: Array<{
+      id: string
+      activityType: string
+      description: string | null
+      createdAt: string
+    }>
+  }
+  notes?: CounsellingNoteT[]
+}
+
+type CounsellingNoteT = {
+  id: string
+  title: string
+  meetingDate: string
+  discussion: string | null
+  outcome: string | null
+  studentStatus: string | null
+  followUpDate: string | null
+  followUpNote: string | null
+  followUpStatus: string
+  createdAt: string
+}
+
+// ---- Small shared pieces -------------------------------------------------
+
+function CompletionRing({ value, size = 44 }: { value: number; size?: number }) {
+  const stroke = size >= 40 ? 4 : 3
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  const filled = (Math.min(100, Math.max(0, value)) / 100) * c
+  const color = value >= 80 ? "text-emerald-500" : value >= 50 ? "text-amber-500" : "text-rose-500"
+  return (
+    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} className="stroke-muted" fill="none" />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          strokeWidth={stroke}
+          className={cn(color, "transition-all duration-500")}
+          stroke="currentColor"
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={`${filled} ${c - filled}`}
+        />
+      </svg>
+      <span className="absolute text-[10px] font-bold">{Math.round(value)}%</span>
+    </div>
+  )
+}
+
+const STATUS_STYLES: Record<string, string> = {
+  "on-track": "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "needs-attention": "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  "at-risk": "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  "on-track": "On track",
+  "needs-attention": "Needs attention",
+  "at-risk": "At risk",
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "—"
+  try {
+    return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+  } catch {
+    return "—"
   }
 }
 
@@ -154,6 +294,35 @@ export function CounsellorDashboardView() {
       return r.json()
     },
     enabled: !!session && (session.role === "COUNSELLOR" || session.role === "ADMIN"),
+  })
+
+  const followupsQ = useQuery<{ followups: FollowUp[]; pendingCount: number; overdueCount: number }>({
+    queryKey: ["counsellor", "followups"],
+    queryFn: async () => {
+      const r = await fetch("/api/counsellor/followups")
+      if (!r.ok) throw new Error("Failed to load follow-ups")
+      return r.json()
+    },
+    enabled: !!session && (session.role === "COUNSELLOR" || session.role === "ADMIN"),
+  })
+
+  const resolveFollowUp = useMutation({
+    mutationFn: async (vars: { noteId: string; action: "done" | "cancel" }) => {
+      const r = await fetch(`/api/counsellor/notes/${vars.noteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ followUpAction: vars.action }),
+      })
+      if (!r.ok) throw new Error("Failed to update follow-up")
+      return r.json()
+    },
+    onSuccess: (_d, vars) => {
+      toast.success(vars.action === "done" ? "Follow-up marked as done" : "Follow-up cancelled")
+      qc.invalidateQueries({ queryKey: ["counsellor", "followups"] })
+      qc.invalidateQueries({ queryKey: ["counsellor", "students"] })
+      qc.invalidateQueries({ queryKey: ["counsellor", "student"] })
+    },
+    onError: () => toast.error("Could not update follow-up"),
   })
 
   const handleCopy = async () => {
@@ -193,6 +362,8 @@ export function CounsellorDashboardView() {
   const profile = profileQ.data
   const perms = profile.permissions || {}
   const students = studentsQ.data?.students ?? []
+  const stats = studentsQ.data?.stats
+  const followups = followupsQ.data?.followups ?? []
 
   // ---- Student detail view ----------------------------------------------
   if (selectedStudentId) {
@@ -229,8 +400,95 @@ export function CounsellorDashboardView() {
           </Badge>
         </div>
 
+        {/* Overview stats */}
+        {stats && perms.student_management && (
+          <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <MiniStat label="Assigned students" value={stats.total} icon={<Users className="h-4 w-4" />} />
+            <MiniStat
+              label="Onboarding complete"
+              value={`${stats.onboardingComplete}/${stats.total}`}
+              icon={<BadgeCheck className="h-4 w-4" />}
+            />
+            <MiniStat
+              label="Avg profile completion"
+              value={`${stats.avgCompletion}%`}
+              icon={<TrendingUp className="h-4 w-4" />}
+            />
+            <MiniStat
+              label="Pending follow-ups"
+              value={stats.pendingFollowUps}
+              icon={<BellRing className="h-4 w-4" />}
+              tone={stats.pendingFollowUps > 0 ? "warning" : "default"}
+            />
+          </div>
+        )}
+
+        {/* Follow-up agenda */}
+        {perms.student_management && followups.length > 0 && (
+          <Card className="mt-4 border-amber-500/30">
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <BellRing className="h-4 w-4 text-amber-500" />
+                Follow-up agenda
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Scheduled follow-ups across your students, overdue first.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {followups.map((f) => (
+                <div
+                  key={f.id}
+                  className={cn(
+                    "flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between",
+                    f.overdue ? "border-rose-500/40 bg-rose-500/5" : "bg-muted/30",
+                  )}
+                >
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      {f.studentName}
+                      {f.overdue && (
+                        <Badge className="border-0 bg-rose-500/15 text-rose-700 dark:text-rose-300">
+                          Overdue
+                        </Badge>
+                      )}
+                      <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+                        <Clock3 className="h-3 w-3" />
+                        {formatDate(f.followUpDate)}
+                      </span>
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {f.noteTitle}
+                      {f.followUpNote ? ` — ${f.followUpNote}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      onClick={() => setSelectedStudentId(f.studentProfileId)}
+                    >
+                      Open student
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-8 text-xs"
+                      disabled={resolveFollowUp.isPending}
+                      onClick={() => resolveFollowUp.mutate({ noteId: f.id, action: "done" })}
+                    >
+                      <CircleCheck className="mr-1 h-3.5 w-3.5" />
+                      Done
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
         {/* My Referral URL card */}
-        <Card className="mt-6 overflow-hidden border-primary/30">
+        <Card className="mt-4 overflow-hidden border-primary/30">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <Link2 className="h-4 w-4 text-primary" />
@@ -375,6 +633,37 @@ export function CounsellorDashboardView() {
   )
 }
 
+function MiniStat({
+  label,
+  value,
+  icon,
+  tone = "default",
+}: {
+  label: string
+  value: string | number
+  icon: React.ReactNode
+  tone?: "default" | "warning"
+}) {
+  return (
+    <Card className={cn("card-hover overflow-hidden py-4", tone === "warning" && "border-amber-500/40")}>
+      <CardContent className="flex items-center gap-3 px-4">
+        <div
+          className={cn(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+            tone === "warning" ? "bg-amber-500/15 text-amber-600" : "bg-primary/10 text-primary",
+          )}
+        >
+          {icon}
+        </div>
+        <div className="min-w-0">
+          <div className="text-xl font-bold leading-tight">{value}</div>
+          <div className="truncate text-xs text-muted-foreground">{label}</div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 // ---- Student summary card -----------------------------------------------
 
 function StudentCard({ student, onClick }: { student: StudentSummary; onClick: () => void }) {
@@ -396,16 +685,7 @@ function StudentCard({ student, onClick }: { student: StudentSummary; onClick: (
               <p className="truncate text-xs text-muted-foreground">{student.email}</p>
             </div>
           </div>
-          {student.onboardingComplete ? (
-            <Badge className="shrink-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-              <BadgeCheck className="mr-1 h-3 w-3" />
-              Complete
-            </Badge>
-          ) : (
-            <Badge variant="secondary" className="shrink-0">
-              Pending
-            </Badge>
-          )}
+          <CompletionRing value={student.profileCompletion} size={40} />
         </div>
 
         <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
@@ -421,10 +701,10 @@ function StudentCard({ student, onClick }: { student: StudentSummary; onClick: (
               <span className="truncate">{student.fieldOfInterest}</span>
             </p>
           )}
-          {student.preferredCountries && (
+          {student.careerObjective && (
             <p className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{student.preferredCountries}</span>
+              <Target className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{student.careerObjective}</span>
             </p>
           )}
         </div>
@@ -435,9 +715,15 @@ function StudentCard({ student, onClick }: { student: StudentSummary; onClick: (
             {student.attempts} report{student.attempts === 1 ? "" : "s"}
           </span>
           <span className="flex items-center gap-1 text-muted-foreground">
-            <Trophy className="h-3.5 w-3.5" />
-            {student.purchases} purchase{student.purchases === 1 ? "" : "s"}
+            <NotebookPen className="h-3.5 w-3.5" />
+            {student.notesCount} note{student.notesCount === 1 ? "" : "s"}
           </span>
+          {student.pendingFollowUps > 0 && (
+            <Badge className="border-0 bg-amber-500/15 text-amber-700 dark:text-amber-300">
+              <BellRing className="mr-1 h-3 w-3" />
+              {student.pendingFollowUps}
+            </Badge>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -459,7 +745,9 @@ function StudentCard({ student, onClick }: { student: StudentSummary; onClick: (
 // ---- Student detail view ------------------------------------------------
 
 function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () => void }) {
-  const [activeTab, setActiveTab] = useState<"profile" | "academic" | "tests" | "progress">("profile")
+  const [activeTab, setActiveTab] = useState<
+    "profile" | "academic" | "career" | "tests" | "progress" | "notes"
+  >("profile")
 
   const q = useQuery<StudentDetail>({
     queryKey: ["counsellor", "student", studentId],
@@ -504,21 +792,37 @@ function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () =>
   const s = q.data
   const cPerms = s.counsellorPerms || {}
   const sPerms = s.studentPerms || {}
+  const consent = s.consent || {}
 
-  // Determine which tabs are visible (counsellor feature AND student feature must both be on)
-  const showProfile = cPerms.student_profile_access && sPerms.student_profile
-  const showAcademic = cPerms.student_profile_access && sPerms.academic_information
-  const showTests = (cPerms.assessment_reports || cPerms.test_interpreter) && sPerms.assessment_reports
-  const showProgress = cPerms.student_progress_tracking && sPerms.progress_tracking
+  // Determine which tabs are visible (counsellor feature AND student feature AND consent)
+  const showProfile = cPerms.student_profile_access && sPerms.student_profile && consent.shareProfile !== false
+  const showAcademic = cPerms.student_profile_access && sPerms.academic_information && consent.shareProfile !== false
+  const showTests =
+    (cPerms.assessment_reports || cPerms.test_interpreter) &&
+    sPerms.assessment_reports &&
+    consent.shareAssessments !== false
+  const showCareer = !!s.career
+  const showProgress = cPerms.student_progress_tracking && sPerms.progress_tracking && consent.shareProgress !== false
+  const showNotes = !!s.notes
 
-  const tabs: { key: typeof activeTab; label: string; icon: React.ElementType; visible: boolean }[] = [
+  const tabs: { key: typeof activeTab; label: string; icon: React.ElementType; visible: boolean; badge?: number }[] = [
     { key: "profile", label: "Profile", icon: UserCircle2, visible: !!showProfile },
     { key: "academic", label: "Academic", icon: GraduationCap, visible: !!showAcademic },
+    { key: "career", label: "Career Journey", icon: Compass, visible: showCareer },
     { key: "tests", label: "Tests & Reports", icon: Brain, visible: !!showTests },
     { key: "progress", label: "Progress", icon: TrendingUp, visible: !!showProgress },
+    {
+      key: "notes",
+      label: "Notes",
+      icon: NotebookPen,
+      visible: showNotes,
+      badge: s.notes?.filter((n) => n.followUpStatus === "pending").length,
+    },
   ]
   const visibleTabs = tabs.filter((t) => t.visible)
-  const effectiveTab = visibleTabs.some((t) => t.key === activeTab) ? activeTab : (visibleTabs[0]?.key ?? "profile")
+  const effectiveTab = visibleTabs.some((t) => t.key === activeTab)
+    ? activeTab
+    : (visibleTabs[0]?.key ?? "profile")
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
@@ -556,13 +860,36 @@ function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () =>
                   </div>
                 </div>
               </div>
-              <Badge
-                variant={s.onboardingComplete ? "default" : "secondary"}
-                className={s.onboardingComplete ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : ""}
-              >
-                {s.onboardingComplete ? "Onboarding complete" : "Onboarding pending"}
-              </Badge>
+              <div className="flex items-center gap-4">
+                <div className="flex flex-col items-center">
+                  <CompletionRing value={s.profileCompletion} size={56} />
+                  <span className="mt-1 text-[10px] text-muted-foreground">Profile</span>
+                </div>
+                <Badge
+                  variant={s.onboardingComplete ? "default" : "secondary"}
+                  className={s.onboardingComplete ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" : ""}
+                >
+                  {s.onboardingComplete ? "Onboarding complete" : "Onboarding pending"}
+                </Badge>
+              </div>
             </div>
+            {s.missingSections.length > 0 && (
+              <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+                <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  <CircleAlert className="h-3.5 w-3.5" />
+                  Missing information ({s.missingSections.length})
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {s.missingSections.join(" · ")}
+                </p>
+              </div>
+            )}
+            {consent.shareProfile === false || consent.shareAssessments === false || consent.shareProgress === false ? (
+              <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Lock className="h-3 w-3" />
+                This student has restricted some sharing areas — limited data is shown.
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 
@@ -597,6 +924,16 @@ function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () =>
                   >
                     <Icon className="h-4 w-4" />
                     {t.label}
+                    {!!t.badge && (
+                      <span
+                        className={cn(
+                          "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold",
+                          active ? "bg-primary-foreground/25" : "bg-amber-500/20 text-amber-700 dark:text-amber-300",
+                        )}
+                      >
+                        {t.badge}
+                      </span>
+                    )}
                   </button>
                 )
               })}
@@ -610,6 +947,9 @@ function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () =>
               {effectiveTab === "academic" && showAcademic && s.academic && (
                 <AcademicTab academic={s.academic} />
               )}
+              {effectiveTab === "career" && showCareer && s.career && (
+                <CareerJourneyTab career={s.career} />
+              )}
               {effectiveTab === "tests" && showTests && s.tests && (
                 <TestsTab
                   tests={s.tests}
@@ -618,6 +958,9 @@ function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () =>
               )}
               {effectiveTab === "progress" && showProgress && s.progress && (
                 <ProgressTab progress={s.progress} />
+              )}
+              {effectiveTab === "notes" && showNotes && s.notes && (
+                <NotesTab studentId={s.id} notes={s.notes} />
               )}
             </div>
           </>
@@ -641,6 +984,29 @@ function FieldRow({ icon: Icon, label, value }: { icon: React.ElementType; label
   )
 }
 
+function parseJsonArray(value: string | null | undefined): string[] {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed.map(String) : []
+  } catch {
+    return []
+  }
+}
+
+function ChipList({ items }: { items: string[] }) {
+  if (items.length === 0) return <span className="text-sm text-muted-foreground">—</span>
+  return (
+    <div className="mt-1 flex flex-wrap gap-1.5">
+      {items.map((i) => (
+        <Badge key={i} variant="secondary" className="text-xs font-normal">
+          {i}
+        </Badge>
+      ))}
+    </div>
+  )
+}
+
 function ProfileTab({ profile }: { profile: Record<string, string | null> }) {
   return (
     <Card>
@@ -660,6 +1026,50 @@ function ProfileTab({ profile }: { profile: Record<string, string | null> }) {
         <FieldRow icon={MapPin} label="Study destination" value={profile.studyDestination} />
         <FieldRow icon={Trophy} label="Budget total" value={profile.budgetTotal} />
         <FieldRow icon={Target} label="Career objective" value={profile.careerObjective} />
+        <FieldRow icon={GraduationCap} label="Academic background" value={profile.academicBackground} />
+        <FieldRow icon={GraduationCap} label="Degree" value={profile.degree} />
+        <FieldRow icon={BookOpen} label="Specialization" value={profile.specialization} />
+        <div className="flex items-start gap-3 py-2">
+          <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Favourite subjects
+            </p>
+            <ChipList items={parseJsonArray(profile.favoriteSubjects)} />
+          </div>
+        </div>
+        <div className="flex items-start gap-3 py-2">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Skills</p>
+            <ChipList items={parseJsonArray(profile.skills)} />
+          </div>
+        </div>
+        <div className="flex items-start gap-3 py-2">
+          <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Skills to develop
+            </p>
+            <ChipList items={parseJsonArray(profile.desiredSkills)} />
+          </div>
+        </div>
+        <div className="flex items-start gap-3 py-2">
+          <Compass className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Interests</p>
+            <ChipList items={parseJsonArray(profile.interests)} />
+          </div>
+        </div>
+        <div className="flex items-start gap-3 py-2">
+          <Target className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Career fields
+            </p>
+            <ChipList items={parseJsonArray(profile.careerFields)} />
+          </div>
+        </div>
         <FieldRow icon={Phone} label="Student phone" value={profile.phone} />
         <FieldRow icon={Users} label="Parent name" value={profile.parentName} />
         <FieldRow icon={Phone} label="Parent phone" value={profile.parentPhone} />
@@ -687,6 +1097,151 @@ function AcademicTab({ academic }: { academic: Record<string, string | null> }) 
         <FieldRow icon={GraduationCap} label="Current qualification" value={academic.currentQualification} />
       </CardContent>
     </Card>
+  )
+}
+
+// ---- Career Journey tab ---------------------------------------------------
+
+function CareerJourneyTab({ career }: { career: NonNullable<StudentDetail["career"]> }) {
+  return (
+    <div className="space-y-4">
+      {/* Tool submissions */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Sparkles className="h-4 w-4 text-primary" />
+            Tool submissions
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Assessments the student has completed with AI Course Finder, Career Predictor and
+            Career Match.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {career.assessments.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              No tool submissions yet — encourage the student to try the AI Course Finder or
+              Career Predictor.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {career.assessments.map((a) => (
+                <div key={a.id} className="flex items-center justify-between rounded-lg border p-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{featureLabel(a.feature)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(a.createdAt).toLocaleString()} · v{a.assessmentVersion}
+                    </p>
+                  </div>
+                  <Badge
+                    className={
+                      a.completionStatus === "completed"
+                        ? "border-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : ""
+                    }
+                    variant={a.completionStatus === "completed" ? "default" : "secondary"}
+                  >
+                    {a.completionStatus}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Course recommendations */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <BookOpen className="h-4 w-4 text-primary" />
+            Recommended courses
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Top matches to discuss during your next session.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {career.courseRecs.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">No course recommendations yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {career.courseRecs.map((c) => (
+                <div key={c.id} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 truncate text-sm font-medium">{c.courseTitle}</p>
+                    <Badge className="shrink-0 bg-primary/10 text-primary">{c.matchScore}% match</Badge>
+                  </div>
+                  {c.recommendationReason && (
+                    <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{c.recommendationReason}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Career recommendations */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Compass className="h-4 w-4 text-primary" />
+            Recommended careers
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Career directions the tools matched to this student&apos;s profile.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {career.careerRecs.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">No career recommendations yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {career.careerRecs.map((c) => (
+                <div key={c.id} className="rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 truncate text-sm font-medium">{c.careerName}</p>
+                    <Badge className="shrink-0 bg-primary/10 text-primary">{c.matchScore}% match</Badge>
+                  </div>
+                  {c.matchExplanation && (
+                    <MatchReasons raw={c.matchExplanation} />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function featureLabel(feature: string): string {
+  switch (feature) {
+    case "course-finder":
+      return "AI Course Finder"
+    case "career-predictor":
+      return "Career Predictor"
+    case "career-match":
+      return "Career Match"
+    default:
+      return feature
+  }
+}
+
+function MatchReasons({ raw }: { raw: string | null }) {
+  const reasons = parseJsonArray(raw)
+  if (reasons.length === 0) return null
+  return (
+    <ul className="mt-1.5 space-y-0.5">
+      {reasons.slice(0, 3).map((r, i) => (
+        <li key={i} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+          <CircleCheck className="mt-0.5 h-3 w-3 shrink-0 text-emerald-500" />
+          {r}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -844,9 +1399,44 @@ function ProgressTab({ progress }: { progress: NonNullable<StudentDetail["progre
             </li>
           ))}
         </ol>
+
+        {progress.recentActivity && progress.recentActivity.length > 0 && (
+          <>
+            <Separator className="my-4" />
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Recent activity
+            </p>
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              {progress.recentActivity.map((a) => (
+                <div key={a.id} className="flex items-start justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium">{activityLabel(a.activityType)}</p>
+                    {a.description && (
+                      <p className="truncate text-[11px] text-muted-foreground">{a.description}</p>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-[10px] text-muted-foreground">
+                    {formatDate(a.createdAt)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   )
+}
+
+function activityLabel(type: string): string {
+  const map: Record<string, string> = {
+    "profile-update": "Updated profile",
+    "skill-added": "Added a skill",
+    "assessment-completed": "Completed an assessment",
+    "course-saved": "Saved a course",
+    "career-saved": "Saved a career",
+  }
+  return map[type] || type.replace(/-/g, " ")
 }
 
 function Stat({ label, value }: { label: string; value: number }) {
@@ -854,6 +1444,382 @@ function Stat({ label, value }: { label: string; value: number }) {
     <div className="rounded-lg border bg-muted/30 p-3 text-center">
       <p className="text-2xl font-bold text-primary">{value}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
+    </div>
+  )
+}
+
+// ---- Counselling notes tab -----------------------------------------------
+
+function NotesTab({ studentId, notes }: { studentId: string; notes: CounsellingNoteT[] }) {
+  const qc = useQueryClient()
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [title, setTitle] = useState("")
+  const [meetingDate, setMeetingDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [discussion, setDiscussion] = useState("")
+  const [outcome, setOutcome] = useState("")
+  const [studentStatus, setStudentStatus] = useState<string>("none")
+  const [followUpEnabled, setFollowUpEnabled] = useState(false)
+  const [followUpDate, setFollowUpDate] = useState("")
+  const [followUpNote, setFollowUpNote] = useState("")
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ["counsellor", "student", studentId] })
+    qc.invalidateQueries({ queryKey: ["counsellor", "students"] })
+    qc.invalidateQueries({ queryKey: ["counsellor", "followups"] })
+  }
+
+  const createNote = useMutation({
+    mutationFn: async () => {
+      const r = await fetch(`/api/counsellor/students/${studentId}/notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          meetingDate: meetingDate ? new Date(meetingDate).toISOString() : undefined,
+          discussion: discussion || undefined,
+          outcome: outcome || undefined,
+          studentStatus: studentStatus === "none" ? undefined : studentStatus,
+          followUpDate: followUpEnabled && followUpDate ? new Date(followUpDate).toISOString() : undefined,
+          followUpNote: followUpEnabled && followUpNote ? followUpNote : undefined,
+        }),
+      })
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}))
+        throw new Error(err.error || "Failed to save note")
+      }
+      return r.json()
+    },
+    onSuccess: () => {
+      toast.success("Counselling note saved")
+      setDialogOpen(false)
+      setTitle("")
+      setDiscussion("")
+      setOutcome("")
+      setStudentStatus("none")
+      setFollowUpEnabled(false)
+      setFollowUpDate("")
+      setFollowUpNote("")
+      invalidate()
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to save note"),
+  })
+
+  const updateNote = useMutation({
+    mutationFn: async (vars: { noteId: string; action: "done" | "cancel" | "reopen" }) => {
+      const r = await fetch(`/api/counsellor/notes/${vars.noteId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ followUpAction: vars.action }),
+      })
+      if (!r.ok) throw new Error("Failed to update")
+      return r.json()
+    },
+    onSuccess: (_d, vars) => {
+      const msg =
+        vars.action === "done"
+          ? "Follow-up marked as done"
+          : vars.action === "cancel"
+            ? "Follow-up cancelled"
+            : "Follow-up reopened"
+      toast.success(msg)
+      invalidate()
+    },
+    onError: () => toast.error("Could not update follow-up"),
+  })
+
+  const deleteNote = useMutation({
+    mutationFn: async (noteId: string) => {
+      const r = await fetch(`/api/counsellor/notes/${noteId}`, { method: "DELETE" })
+      if (!r.ok) throw new Error("Failed to delete")
+      return r.json()
+    },
+    onSuccess: () => {
+      toast.success("Note deleted")
+      invalidate()
+    },
+    onError: () => toast.error("Could not delete note"),
+  })
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <NotebookPen className="h-4 w-4 text-primary" />
+              Counselling notes
+            </CardTitle>
+            <CardDescription className="mt-1 text-xs">
+              Record meeting outcomes and track follow-ups. Notes are private to you — students
+              never see them.
+            </CardDescription>
+          </div>
+          <Button onClick={() => setDialogOpen(true)} className="shrink-0">
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add note
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {notes.length === 0 ? (
+            <div className="flex flex-col items-center py-8 text-center">
+              <NotebookPen className="h-8 w-8 text-muted-foreground" />
+              <p className="mt-2 text-sm text-muted-foreground">
+                No notes yet. Record your first counselling session to start tracking this
+                student&apos;s journey.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {notes.map((n) => {
+                const pending = n.followUpStatus === "pending"
+                const overdue =
+                  pending && n.followUpDate && new Date(n.followUpDate) < new Date(new Date().setHours(0, 0, 0, 0))
+                return (
+                  <div key={n.id} className="rounded-lg border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold">{n.title}</p>
+                      <div className="flex items-center gap-1.5">
+                        {n.studentStatus && (
+                          <Badge className={cn("border-0", STATUS_STYLES[n.studentStatus])}>
+                            {STATUS_LABELS[n.studentStatus]}
+                          </Badge>
+                        )}
+                        <span className="text-[11px] text-muted-foreground">
+                          {formatDate(n.meetingDate)}
+                        </span>
+                      </div>
+                    </div>
+                    {n.discussion && (
+                      <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-foreground/90">
+                        {n.discussion}
+                      </p>
+                    )}
+                    {n.outcome && (
+                      <div className="mt-2 rounded-md bg-muted/50 p-2.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Outcome / agreed actions
+                        </p>
+                        <p className="mt-1 whitespace-pre-line text-sm">{n.outcome}</p>
+                      </div>
+                    )}
+
+                    {/* Follow-up block */}
+                    {n.followUpStatus !== "none" && (
+                      <div
+                        className={cn(
+                          "mt-3 rounded-md border p-2.5",
+                          overdue
+                            ? "border-rose-500/40 bg-rose-500/5"
+                            : pending
+                              ? "border-amber-500/40 bg-amber-500/5"
+                              : "bg-muted/40",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 text-xs font-medium">
+                            {n.followUpStatus === "pending" ? (
+                              <>
+                                <BellRing className={cn("h-3.5 w-3.5", overdue ? "text-rose-500" : "text-amber-500")} />
+                                Follow-up: {formatDate(n.followUpDate)}
+                                {overdue && <span className="text-rose-600 dark:text-rose-300"> (overdue)</span>}
+                              </>
+                            ) : n.followUpStatus === "done" ? (
+                              <>
+                                <CircleCheck className="h-3.5 w-3.5 text-emerald-500" />
+                                Follow-up completed
+                              </>
+                            ) : (
+                              <>
+                                <CircleX className="h-3.5 w-3.5 text-muted-foreground" />
+                                Follow-up cancelled
+                              </>
+                            )}
+                          </p>
+                          <div className="flex gap-1.5">
+                            {n.followUpStatus === "pending" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={updateNote.isPending}
+                                  onClick={() => updateNote.mutate({ noteId: n.id, action: "done" })}
+                                >
+                                  <CircleCheck className="mr-1 h-3 w-3" />
+                                  Done
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-xs"
+                                  disabled={updateNote.isPending}
+                                  onClick={() => updateNote.mutate({ noteId: n.id, action: "cancel" })}
+                                >
+                                  Cancel
+                                </Button>
+                              </>
+                            )}
+                            {n.followUpStatus !== "pending" && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-xs"
+                                disabled={updateNote.isPending}
+                                onClick={() => updateNote.mutate({ noteId: n.id, action: "reopen" })}
+                              >
+                                <RefreshCw className="mr-1 h-3 w-3" />
+                                Reopen
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                        {n.followUpNote && n.followUpStatus === "pending" && (
+                          <p className="mt-1 text-xs text-muted-foreground">{n.followUpNote}</p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex justify-end">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                        disabled={deleteNote.isPending}
+                        onClick={() => {
+                          if (confirm("Delete this note permanently?")) {
+                            deleteNote.mutate(n.id)
+                          }
+                        }}
+                      >
+                        <Trash2 className="mr-1 h-3 w-3" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Add note dialog */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <NotebookPen className="h-4 w-4 text-primary" />
+              New counselling note
+            </DialogTitle>
+            <DialogDescription>
+              Record what was discussed and what was agreed. Optionally schedule a follow-up.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="note-title">Meeting subject *</Label>
+              <Input
+                id="note-title"
+                placeholder='e.g. "Course shortlist review"'
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="note-date">Meeting date</Label>
+                <Input
+                  id="note-date"
+                  type="date"
+                  value={meetingDate}
+                  onChange={(e) => setMeetingDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Student status</Label>
+                <Select value={studentStatus} onValueChange={setStudentStatus}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Set status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No status</SelectItem>
+                    <SelectItem value="on-track">On track</SelectItem>
+                    <SelectItem value="needs-attention">Needs attention</SelectItem>
+                    <SelectItem value="at-risk">At risk</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="note-discussion">What was discussed</Label>
+              <Textarea
+                id="note-discussion"
+                rows={3}
+                placeholder="Key points from the conversation…"
+                value={discussion}
+                onChange={(e) => setDiscussion(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="note-outcome">Outcome / agreed actions</Label>
+              <Textarea
+                id="note-outcome"
+                rows={2}
+                placeholder="What the student agreed to do next…"
+                value={outcome}
+                onChange={(e) => setOutcome(e.target.value)}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="rounded-lg border p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={followUpEnabled}
+                  onChange={(e) => setFollowUpEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-[--primary]"
+                />
+                Schedule a follow-up
+              </label>
+              {followUpEnabled && (
+                <div className="mt-3 space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fu-date">Follow-up date</Label>
+                    <Input
+                      id="fu-date"
+                      type="date"
+                      value={followUpDate}
+                      onChange={(e) => setFollowUpDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fu-note">What to follow up on</Label>
+                    <Input
+                      id="fu-note"
+                      placeholder="e.g. Check shortlist progress"
+                      value={followUpNote}
+                      onChange={(e) => setFollowUpNote(e.target.value)}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={() => createNote.mutate()} disabled={!title.trim() || createNote.isPending}>
+              {createNote.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save note
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
