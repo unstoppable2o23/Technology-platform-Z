@@ -577,8 +577,8 @@ export function DashboardView() {
         </TabsContent>
       </Tabs>
 
-      {/* How to use this dashboard — step-by-step walkthrough */}
-      <StudentDashboardDemo />
+      {/* How to use this dashboard — step-by-step walkthrough (students only) */}
+      {session?.role === "STUDENT" && <StudentDashboardDemo />}
     </div>
   )
 }

@@ -543,7 +543,7 @@ export function HomeView() {
       </section>
 
       {/* ---------- How it works ---------- */}
-      <section className="gradient-band">
+      <section className="border-y bg-muted/30">
         <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
           <div className="mb-10 text-center">
             <p className="text-sm font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-400">
@@ -745,15 +745,7 @@ export function HomeView() {
           viewport={{ once: true, margin: "-80px" }}
           transition={{ duration: 0.5 }}
         >
-          <Card className="relative overflow-hidden rounded-3xl border-violet-500/20 bg-gradient-to-br from-emerald-500/10 via-violet-500/8 to-amber-500/10 p-6 sm:p-10">
-            <div
-              className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-violet-500/20 blur-3xl"
-              aria-hidden
-            />
-            <div
-              className="pointer-events-none absolute -bottom-16 -left-16 h-64 w-64 rounded-full bg-emerald-500/15 blur-3xl"
-              aria-hidden
-            />
+          <Card className="relative overflow-hidden rounded-3xl p-6 sm:p-10">
             <div className="relative flex flex-col items-start gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-col gap-4">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow-md">
@@ -1000,10 +992,10 @@ export function HomeView() {
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.4 }}
           >
-            <Card className="overflow-hidden border-primary/20">
+            <Card className="overflow-hidden border-amber-300/70 bg-gradient-to-br from-amber-100 via-amber-50 to-orange-50 shadow-amber-100/50 dark:border-amber-500/25 dark:from-amber-500/15 dark:via-amber-500/8 dark:to-orange-500/10">
               <CardContent className="flex flex-col gap-6 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
                     <Users className="h-6 w-6" />
                   </div>
                   <div>
@@ -1015,15 +1007,15 @@ export function HomeView() {
                     </p>
                     <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
                       <li className="flex items-center gap-1.5">
-                        <UserCheck className="h-3.5 w-3.5 text-primary" />
+                        <UserCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                         Assigned-student privacy
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <ClipboardCheck className="h-3.5 w-3.5 text-primary" />
+                        <ClipboardCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                         Session notes & follow-ups
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Target className="h-3.5 w-3.5 text-primary" />
+                        <Target className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                         Assessment & recommendation review
                       </li>
                     </ul>

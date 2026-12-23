@@ -1,14 +1,15 @@
 "use client"
 
 /**
- * Dashboard Demonstrations
- * ========================
+ * Dashboard Tutorials
+ * ===================
  * Step-by-step walkthroughs rendered INSIDE the respective dashboards:
- *  - StudentDashboardDemo        → student dashboard (/dashboard)
- *  - CounsellorDashboardDemo     → counsellor dashboard (/counsellor)
+ *  - StudentDashboardDemo    → student dashboard (/dashboard)  — STUDENT role only
+ *  - CounsellorDashboardDemo → counsellor dashboard (/counsellor) — COUNSELLOR role only
  *
  * Every "Try it" button opens a real screen of the application — no fake
- * screenshots or mock dashboards are used.
+ * screenshots or mock dashboards are used. Guests and administrators never
+ * see these tutorials (role gating is applied by the parent views).
  */
 
 import { useState } from "react"
@@ -32,6 +33,7 @@ import {
   ArrowRight,
   ChevronDown,
   LayoutDashboard,
+  ListChecks,
 } from "lucide-react"
 
 import { useAppStore, type ViewName } from "@/lib/store"
@@ -63,10 +65,23 @@ const container = {
 // ---- Student steps (shown on the student dashboard) -----------------------
 const STUDENT_DEMO_STEPS: DemoStep[] = [
   {
+    icon: LayoutDashboard,
+    title: "Access your dashboard",
+    how: "You are here! Sign in and open Student Dashboard from the profile menu anytime — this is your home base for everything EduCompass.",
+    where: "Profile menu → Student Dashboard",
+  },
+  {
     icon: Wrench,
     title: "Complete your academic profile",
-    how: "Open My Profile and fill in your grade, school, marks, study plans, skills and interests. Every tool reads these answers — enter once, use everywhere.",
+    how: "Open My Profile and fill in your grade, school, marks and study plans. Every tool reads these answers — enter once, use everywhere.",
     where: "Profile menu → My Profile",
+    action: "my-profile",
+  },
+  {
+    icon: ListChecks,
+    title: "Manage your skills & interests",
+    how: "In My Profile, add the skills you already have — with proficiency levels — plus the subjects and careers that interest you most.",
+    where: "My Profile → Skills & interests",
     action: "my-profile",
   },
   {
@@ -78,34 +93,34 @@ const STUDENT_DEMO_STEPS: DemoStep[] = [
   },
   {
     icon: Target,
-    title: "Use Career Predictor",
+    title: "Explore Career Predictor",
     how: "Answer the guided questions and the predictor scores careers against your profile, with clear match reasons you can trust.",
     where: "AI Tools → Career Predictor",
     action: "predictor",
   },
   {
     icon: Compass,
-    title: "Explore Career Match",
+    title: "Use Career Match",
     how: "Career Match turns your profile into course and university recommendations ranked by how well they fit you.",
     where: "Career → Career Match",
     action: "recommendations",
   },
   {
     icon: Bookmark,
-    title: "Collect your recommendations",
-    how: "Results appear instantly in each tool. Save what you like — saved careers, courses and universities all collect in the Saved tab of this dashboard.",
-    where: "This dashboard → Saved tab",
+    title: "View your recommendations",
+    how: "Results appear instantly in each tool. Save what you like — saved careers, courses and universities all collect in the Saved Items tab of this dashboard.",
+    where: "This dashboard → Saved Items tab",
   },
   {
     icon: Route,
-    title: "Track skills & learning progress",
+    title: "Track your learning progress",
     how: "Open the Learning Roadmap for a step-by-step path to your goal career, and tick off skills as you build them.",
     where: "Resources → Learning Roadmap",
     action: "roadmap",
   },
   {
     icon: FolderKanban,
-    title: "Saved info & portfolio",
+    title: "Access & print your portfolio",
     how: "Everything you save stays in your account. Open My Portfolio to view and print a ready PDF of your profile, projects and certificates.",
     where: "Profile menu → My Portfolio",
     action: "portfolio",
@@ -115,15 +130,15 @@ const STUDENT_DEMO_STEPS: DemoStep[] = [
 // ---- Counsellor steps (shown on the counsellor dashboard) -----------------
 const COUNSELLOR_DEMO_STEPS: DemoStep[] = [
   {
-    icon: Link2,
-    title: "Share your referral link",
-    how: "Copy your referral URL from the dashboard header and share it with your students — anyone who signs up with it is automatically assigned to you.",
-    where: "Dashboard header → Copy referral URL",
+    icon: LayoutDashboard,
+    title: "Access the counsellor dashboard",
+    how: "You are here! Sign in with your activated counsellor account and open Counsellor Dashboard from the profile menu — everything lives on this one screen.",
+    where: "Profile menu → Counsellor Dashboard",
   },
   {
     icon: Users,
-    title: "View assigned students",
-    how: "Your assigned students appear here — everyone who signed up with your referral link — with profile completion and their latest activity at a glance.",
+    title: "View your assigned students",
+    how: "Your assigned students appear on the dashboard home — everyone who signed up with your referral link — with profile completion and latest activity at a glance.",
     where: "Dashboard home → Assigned students",
   },
   {
@@ -152,7 +167,7 @@ const COUNSELLOR_DEMO_STEPS: DemoStep[] = [
   },
   {
     icon: TrendingUp,
-    title: "Track student progress",
+    title: "Monitor student progress",
     how: "The Progress tab shows onboarding status, assessments completed and overall momentum for every student.",
     where: "Student → Progress tab",
   },
@@ -161,6 +176,12 @@ const COUNSELLOR_DEMO_STEPS: DemoStep[] = [
     title: "Manage follow-ups",
     how: "Set a follow-up date on any note. The Follow-up agenda on your dashboard home lists what is due — overdue first.",
     where: "Dashboard home → Follow-up agenda",
+  },
+  {
+    icon: Link2,
+    title: "Support students on their journey",
+    how: "Copy your referral URL from the dashboard header and share it — students who sign up with it are guided by you from day one, through education and career decisions.",
+    where: "Dashboard header → Copy referral URL",
   },
 ]
 
@@ -172,6 +193,7 @@ function DashboardDemo({
   steps,
   accent,
   showTryIt,
+  footnote,
 }: {
   label: string
   title: string
@@ -179,6 +201,7 @@ function DashboardDemo({
   steps: DemoStep[]
   accent: "emerald" | "violet"
   showTryIt: boolean
+  footnote?: string
 }) {
   const [open, setOpen] = useState(true)
   const setView = useAppStore((s) => s.setView)
@@ -220,48 +243,56 @@ function DashboardDemo({
       </button>
 
       {open && (
-        <motion.div
-          initial="hidden"
-          animate="show"
-          variants={container}
-          className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {steps.map((step, idx) => {
-            const Icon = step.icon
-            return (
-              <motion.div key={step.title} variants={fadeUp}>
-                <Card className="flex h-full flex-col rounded-2xl p-5">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${chip}`}
-                    >
-                      <Icon className="h-5 w-5" />
+        <>
+          <motion.div
+            initial="hidden"
+            animate="show"
+            variants={container}
+            className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {steps.map((step, idx) => {
+              const Icon = step.icon
+              return (
+                <motion.div key={step.title} variants={fadeUp}>
+                  <Card className="flex h-full flex-col rounded-2xl p-5">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${chip}`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                        Step {idx + 1}
+                      </span>
                     </div>
-                    <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                      Step {idx + 1}
-                    </span>
-                  </div>
-                  <CardTitle className="mt-3 text-base">{step.title}</CardTitle>
-                  <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">
-                    {step.how}
-                  </p>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground ring-1 ring-border">
-                      <MapPin className="h-3 w-3" />
-                      {step.where}
-                    </span>
-                    {showTryIt && step.action && (
-                      <Button size="sm" className={btnCls} onClick={() => setView(step.action!)}>
-                        Try it
-                        <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              </motion.div>
-            )
-          })}
-        </motion.div>
+                    <CardTitle className="mt-3 text-base">{step.title}</CardTitle>
+                    <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">
+                      {step.how}
+                    </p>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground ring-1 ring-border">
+                        <MapPin className="h-3 w-3" />
+                        {step.where}
+                      </span>
+                      {showTryIt && step.action && (
+                        <Button size="sm" className={btnCls} onClick={() => setView(step.action!)}>
+                          Try it
+                          <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </Card>
+                </motion.div>
+              )
+            })}
+          </motion.div>
+          {footnote && (
+            <p className="mt-4 flex items-start gap-1.5 text-xs text-muted-foreground">
+              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {footnote}
+            </p>
+          )}
+        </>
       )}
     </section>
   )
@@ -272,10 +303,11 @@ export function StudentDashboardDemo() {
     <DashboardDemo
       label="Student Dashboard"
       title="How to use your Student Dashboard"
-      subtitle="Seven simple steps — from completing your profile to your printable portfolio. Every “Try it” button opens the real screen, so you can follow along as you read."
+      subtitle="Nine simple steps — from opening your dashboard to your printable portfolio. Every “Try it” button opens the real screen, so you can follow along as you read."
       steps={STUDENT_DEMO_STEPS}
       accent="emerald"
       showTryIt
+      footnote="You can collapse this guide at any time and reopen it whenever you need it — using your dashboard never depends on completing the tutorial."
     />
   )
 }
@@ -285,10 +317,11 @@ export function CounsellorDashboardDemo() {
     <DashboardDemo
       label="Counsellor Dashboard"
       title="How to use your Counsellor Dashboard"
-      subtitle="Eight steps — from sharing your referral link to tracking every student's progress and follow-ups."
+      subtitle="Nine steps — from signing in to tracking every student's progress and follow-ups."
       steps={COUNSELLOR_DEMO_STEPS}
       accent="violet"
       showTryIt={false}
+      footnote="You are already on the real dashboard — each card above names the exact tab, section or button to use. Collapse this guide anytime and reopen it whenever you need it."
     />
   )
 }

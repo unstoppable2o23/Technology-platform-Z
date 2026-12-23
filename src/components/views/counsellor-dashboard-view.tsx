@@ -630,8 +630,8 @@ export function CounsellorDashboardView() {
           )}
         </div>
 
-        {/* How to use this dashboard — step-by-step walkthrough */}
-        <CounsellorDashboardDemo />
+        {/* How to use this dashboard — step-by-step walkthrough (counsellors only) */}
+        {session?.role === "COUNSELLOR" && <CounsellorDashboardDemo />}
       </motion.div>
     </div>
   )
