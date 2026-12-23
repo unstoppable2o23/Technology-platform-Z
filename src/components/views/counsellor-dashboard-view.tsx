@@ -50,6 +50,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
+import { CounsellorDashboardDemo } from "@/components/dashboard-demo"
 import {
   Select,
   SelectContent,
@@ -628,6 +629,9 @@ export function CounsellorDashboardView() {
             </div>
           )}
         </div>
+
+        {/* How to use this dashboard — step-by-step walkthrough */}
+        <CounsellorDashboardDemo />
       </motion.div>
     </div>
   )

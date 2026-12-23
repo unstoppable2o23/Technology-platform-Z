@@ -37,6 +37,7 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { StudentDashboardDemo } from "@/components/dashboard-demo"
 import { Label } from "@/components/ui/label"
 import {
   Select,
@@ -575,6 +576,9 @@ export function DashboardView() {
           <ProfileTab profile={data?.profile ?? null} isLoading={isLoading} />
         </TabsContent>
       </Tabs>
+
+      {/* How to use this dashboard — step-by-step walkthrough */}
+      <StudentDashboardDemo />
     </div>
   )
 }
