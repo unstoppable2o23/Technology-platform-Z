@@ -9,6 +9,9 @@ import {
   FileText,
   Award,
   ArrowUpRight,
+  LogIn,
+  LayoutDashboard,
+  Bookmark,
   Brain,
   Compass,
   GraduationCap,
@@ -344,6 +347,244 @@ const HOW_IT_WORKS_STEPS: { icon: React.ElementType; title: string; description:
   },
 ]
 
+// ---- Dashboard demonstrations (student / counsellor) ----
+type DemoStep = {
+  icon: React.ElementType
+  title: string
+  how: string
+  where: string
+  action?: ViewName | "login"
+}
+
+const STUDENT_DEMO_STEPS: DemoStep[] = [
+  {
+    icon: LogIn,
+    title: "Log in",
+    how: "Click Log in at the top right and enter your email and password. New here? Sign up takes under a minute.",
+    where: "Header → Log in / Sign up",
+    action: "login",
+  },
+  {
+    icon: LayoutDashboard,
+    title: "Open your dashboard",
+    how: "After logging in, choose Dashboard from the profile menu (top right). It is your personal home base — saves, progress and recommendations.",
+    where: "Profile menu → Dashboard",
+    action: "dashboard",
+  },
+  {
+    icon: Wrench,
+    title: "Complete your academic profile",
+    how: "Fill in your grade, school, marks, study plans, skills and interests. Every tool reads these answers — enter once, use everywhere.",
+    where: "Profile menu → My Profile",
+    action: "my-profile",
+  },
+  {
+    icon: Sparkles,
+    title: "Explore AI Course Finder",
+    how: "Pick your academic background, subjects and interests — the finder shortlists matching courses with eligibility checks and skill gaps.",
+    where: "AI Tools → AI Course Finder",
+    action: "finder",
+  },
+  {
+    icon: Target,
+    title: "Use Career Predictor",
+    how: "Answer the guided questions and the predictor scores careers against your profile, with clear match reasons you can trust.",
+    where: "AI Tools → Career Predictor",
+    action: "predictor",
+  },
+  {
+    icon: Compass,
+    title: "Explore Career Match",
+    how: "Career Match turns your profile into course and university recommendations ranked by how well they fit you.",
+    where: "Career → Career Match",
+    action: "recommendations",
+  },
+  {
+    icon: Bookmark,
+    title: "View your recommendations",
+    how: "Results appear instantly in each tool. Save what you like — saved careers, courses and universities all collect on your dashboard.",
+    where: "Dashboard → Saved items",
+    action: "dashboard",
+  },
+  {
+    icon: Route,
+    title: "Track skills & learning progress",
+    how: "Open the Learning Roadmap for a step-by-step path to your goal career, and tick off skills as you build them.",
+    where: "Resources → Learning Roadmap",
+    action: "roadmap",
+  },
+  {
+    icon: FolderKanban,
+    title: "Saved info & portfolio",
+    how: "Everything you save stays in your account. Open My Portfolio to view and print a ready PDF of your profile, projects and certificates.",
+    where: "Profile menu → My Portfolio",
+    action: "portfolio",
+  },
+]
+
+const COUNSELLOR_DEMO_STEPS: DemoStep[] = [
+  {
+    icon: LogIn,
+    title: "Log in as a counsellor",
+    how: "Counsellor accounts are activated by the platform admin. Sign in with the credentials from your activation email.",
+    where: "Header → Log in",
+    action: "login",
+  },
+  {
+    icon: LayoutDashboard,
+    title: "Open the counsellor dashboard",
+    how: "After signing in, choose Counsellor Dashboard from the profile menu. Your students, follow-ups and referral link load in one view.",
+    where: "Profile menu → Counsellor Dashboard",
+    action: "counsellor",
+  },
+  {
+    icon: Users,
+    title: "View assigned students",
+    how: "The dashboard opens with your assigned students — everyone who signed up with your referral link — plus their latest activity.",
+    where: "Dashboard home → Assigned students",
+    action: "counsellor",
+  },
+  {
+    icon: GraduationCap,
+    title: "Review academic profiles",
+    how: "Click any student and open the Academic tab to see grade, school, marks, study plans, budget and preferences.",
+    where: "Student → Academic tab",
+    action: "counsellor",
+  },
+  {
+    icon: Brain,
+    title: "Understand assessment results",
+    how: "The Tests & Reports tab shows each student's completed psychometric assessments, scores and career-fit signals.",
+    where: "Student → Tests & Reports tab",
+    action: "counsellor",
+  },
+  {
+    icon: Compass,
+    title: "Review recommendations",
+    how: "The Career Journey tab collects the courses, careers and universities the student is exploring, with their top matches.",
+    where: "Student → Career Journey tab",
+    action: "counsellor",
+  },
+  {
+    icon: MessageSquare,
+    title: "Record counselling notes",
+    how: "In the Notes tab, write session outcomes and next steps. Notes are private to you — students never see them.",
+    where: "Student → Notes tab",
+    action: "counsellor",
+  },
+  {
+    icon: TrendingUp,
+    title: "Track student progress",
+    how: "The Progress tab shows onboarding status, assessments completed and overall momentum for every student.",
+    where: "Student → Progress tab",
+    action: "counsellor",
+  },
+  {
+    icon: CalendarClock,
+    title: "Manage follow-ups",
+    how: "Set a follow-up date on any note. The Follow-up agenda on your dashboard home lists what is due — overdue first.",
+    where: "Dashboard home → Follow-up agenda",
+    action: "counsellor",
+  },
+]
+
+function DashboardDemoSection({
+  label,
+  title,
+  subtitle,
+  footnote,
+  steps,
+  accent,
+}: {
+  label: string
+  title: string
+  subtitle: string
+  footnote: string
+  steps: DemoStep[]
+  accent: "emerald" | "violet"
+}) {
+  const { setView, setAuthOpen } = useAppStore()
+
+  const chip =
+    accent === "emerald"
+      ? "bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+      : "bg-violet-500/10 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
+  const badgeCls =
+    accent === "emerald"
+      ? "border-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+      : "border-0 bg-violet-500/15 text-violet-700 dark:text-violet-300"
+  const btnCls =
+    accent === "emerald"
+      ? "h-10 border-0 bg-emerald-600 text-xs text-white shadow-sm hover:bg-emerald-700"
+      : "h-10 border-0 bg-violet-600 text-xs text-white shadow-sm hover:bg-violet-700"
+
+  const run = (step: DemoStep) => {
+    if (!step.action) return
+    if (step.action === "login") setAuthOpen(true, "login")
+    else setView(step.action)
+  }
+
+  return (
+    <section className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: "-80px" }}
+        transition={{ duration: 0.5 }}
+        className="mb-10 text-center"
+      >
+        <Badge className={badgeCls}>
+          {label}
+        </Badge>
+        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">{title}</h2>
+        <p className="mx-auto mt-3 max-w-2xl text-base text-muted-foreground">{subtitle}</p>
+      </motion.div>
+
+      <motion.div
+        initial="hidden"
+        whileInView="show"
+        viewport={{ once: true, margin: "-60px" }}
+        variants={container}
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {steps.map((step, idx) => {
+          const Icon = step.icon
+          return (
+            <motion.div key={step.title} variants={fadeUp}>
+              <Card className="card-hover flex h-full flex-col rounded-2xl p-5">
+                <div className="flex items-center gap-3">
+                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${chip}`}>
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                    Step {idx + 1}
+                  </span>
+                </div>
+                <CardTitle className="mt-3 text-base">{step.title}</CardTitle>
+                <p className="mt-1 flex-1 text-sm leading-relaxed text-muted-foreground">{step.how}</p>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                    <MapPin className="h-3 w-3" />
+                    {step.where}
+                  </span>
+                  {step.action && (
+                    <Button size="sm" className={btnCls} onClick={() => run(step)}>
+                      Try it
+                      <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            </motion.div>
+          )
+        })}
+      </motion.div>
+
+      <p className="mt-6 text-center text-xs text-muted-foreground">{footnote}</p>
+    </section>
+  )
+}
+
 export function HomeView() {
   const { setView, setAuthOpen } = useAppStore()
 
@@ -538,6 +779,59 @@ export function HomeView() {
                 </div>
               </Card>
             </motion.div>
+          </div>
+        </div>
+      </section>
+
+      {/* ---------- How it works ---------- */}
+      <section className="gradient-band">
+        <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="mb-10 text-center">
+            <p className="text-sm font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-400">
+              How it works
+            </p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+              How EduCompass works, in <span className="gradient-text-rainbow">four moves</span>
+            </h2>
+          </div>
+
+          <motion.div
+            initial="hidden"
+            whileInView="show"
+            viewport={{ once: true, margin: "-60px" }}
+            variants={container}
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            {STEPS.map((step, i) => {
+              const Icon = step.icon
+              return (
+                <motion.div key={step.title} variants={fadeUp}>
+                  <Card className="card-hover relative h-full gap-3 rounded-2xl p-5">
+                    <div className={`absolute right-4 top-4 text-5xl font-black ${step.ring} opacity-10`}>
+                      {i + 1}
+                    </div>
+                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${step.tint}`}>
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <CardTitle className="mt-2 text-lg">{step.title}</CardTitle>
+                    <CardDescription className="text-sm leading-relaxed">
+                      {step.desc}
+                    </CardDescription>
+                  </Card>
+                </motion.div>
+              )
+            })}
+          </motion.div>
+
+          <div className="mt-10 flex flex-col items-center gap-3 text-center">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              Ready when you are — start anywhere, finish ahead.
+            </div>
+            <Button size="lg" className="btn-gradient border-0 text-white shadow-md" onClick={() => setView("abroad")}>
+              <Globe2 className="h-4 w-4" />
+              Start exploring
+            </Button>
           </div>
         </div>
       </section>
@@ -753,59 +1047,6 @@ export function HomeView() {
         </motion.div>
       </section>
 
-      {/* ---------- How it works ---------- */}
-      <section className="gradient-band">
-        <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="mb-10 text-center">
-            <p className="text-sm font-semibold uppercase tracking-wide text-violet-600 dark:text-violet-400">
-              How it works
-            </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-              How EduCompass works, in <span className="gradient-text-rainbow">four moves</span>
-            </h2>
-          </div>
-
-          <motion.div
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: true, margin: "-60px" }}
-            variants={container}
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            {STEPS.map((step, i) => {
-              const Icon = step.icon
-              return (
-                <motion.div key={step.title} variants={fadeUp}>
-                  <Card className="card-hover relative h-full gap-3 rounded-2xl p-5">
-                    <div className={`absolute right-4 top-4 text-5xl font-black ${step.ring} opacity-10`}>
-                      {i + 1}
-                    </div>
-                    <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${step.tint}`}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <CardTitle className="mt-2 text-lg">{step.title}</CardTitle>
-                    <CardDescription className="text-sm leading-relaxed">
-                      {step.desc}
-                    </CardDescription>
-                  </Card>
-                </motion.div>
-              )
-            })}
-          </motion.div>
-
-          <div className="mt-10 flex flex-col items-center gap-3 text-center">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              Ready when you are — start anywhere, finish ahead.
-            </div>
-            <Button size="lg" className="btn-gradient border-0 text-white shadow-md" onClick={() => setView("abroad")}>
-              <Globe2 className="h-4 w-4" />
-              Start exploring
-            </Button>
-          </div>
-        </div>
-      </section>
-
       {/* ---------- All Services Showcase ---------- */}
       <section className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <motion.div
@@ -944,6 +1185,73 @@ export function HomeView() {
         </div>
       </section>
 
+      {/* ---------- Student Dashboard Demonstration ---------- */}
+      <DashboardDemoSection
+        label="Student Dashboard"
+        title="How to use your Student Dashboard"
+        subtitle="Nine simple steps — from logging in to your printable portfolio. Every “Try it” button opens the real screen, so you can follow along as you read."
+        footnote="No guesswork — each step shows exactly where to click. Guests can preview every tool before signing up."
+        steps={STUDENT_DEMO_STEPS}
+        accent="emerald"
+      />
+
+      {/* ---------- Counsellor Dashboard Demonstration ---------- */}
+      <DashboardDemoSection
+        label="Counsellor Dashboard"
+        title="How to use your Counsellor Dashboard"
+        subtitle="A separate walkthrough for counsellors — from signing in to tracking every student's progress and follow-ups."
+        footnote="Counsellor accounts are activated by the platform administrator. Students control what they share with you."
+        steps={COUNSELLOR_DEMO_STEPS}
+        accent="violet"
+      />
+
+      {/* ---------- Vibrant final CTA banner ---------- */}
+      <section className="mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-80px" }}
+          transition={{ duration: 0.5 }}
+          className="cta-gradient relative overflow-hidden rounded-3xl p-8 text-center text-white shadow-xl sm:p-14"
+        >
+          {/* Floating decorative shapes */}
+          <div className="float-slow pointer-events-none absolute -left-8 top-6 h-24 w-24 rounded-2xl bg-white/15 backdrop-blur-sm" aria-hidden />
+          <div className="float-slow-delay pointer-events-none absolute -right-6 bottom-8 h-20 w-20 rounded-full bg-white/15 backdrop-blur-sm" aria-hidden />
+          <div className="float-slow pointer-events-none absolute right-16 top-10 h-12 w-12 rounded-lg bg-white/10" aria-hidden />
+          <div className="relative flex flex-col items-center gap-4">
+            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
+              <GraduationCap className="h-8 w-8 text-white" />
+            </div>
+            <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
+              Your future starts with one step
+            </h2>
+            <p className="max-w-xl text-base text-white/90 sm:text-lg">
+              Join thousands of students exploring their path with EduCompass —
+              countries, courses, careers, scholarships & more, all in one place.
+            </p>
+            <div className="mt-2 flex flex-wrap justify-center gap-3">
+              <Button
+                size="lg"
+                className="border-0 bg-white px-6 text-emerald-700 shadow-md hover:bg-white/90"
+                onClick={() => setView("abroad")}
+              >
+                <Globe2 className="h-4 w-4" />
+                Start Exploring
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="border-white/50 bg-white/10 px-6 text-white backdrop-blur-sm hover:bg-white/20 hover:text-white"
+                onClick={() => setView("recommendations")}
+              >
+                <Compass className="h-4 w-4" />
+                Find Your Match
+              </Button>
+            </div>
+          </div>
+        </motion.div>
+      </section>
+
       {/* ---------- For Counsellors ---------- */}
       <section className="border-t bg-muted/30">
         <div className="mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
@@ -1009,53 +1317,6 @@ export function HomeView() {
             </p>
           </motion.div>
         </div>
-      </section>
-
-      {/* ---------- Vibrant final CTA banner ---------- */}
-      <section className="mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
-          transition={{ duration: 0.5 }}
-          className="cta-gradient relative overflow-hidden rounded-3xl p-8 text-center text-white shadow-xl sm:p-14"
-        >
-          {/* Floating decorative shapes */}
-          <div className="float-slow pointer-events-none absolute -left-8 top-6 h-24 w-24 rounded-2xl bg-white/15 backdrop-blur-sm" aria-hidden />
-          <div className="float-slow-delay pointer-events-none absolute -right-6 bottom-8 h-20 w-20 rounded-full bg-white/15 backdrop-blur-sm" aria-hidden />
-          <div className="float-slow pointer-events-none absolute right-16 top-10 h-12 w-12 rounded-lg bg-white/10" aria-hidden />
-          <div className="relative flex flex-col items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
-              <GraduationCap className="h-8 w-8 text-white" />
-            </div>
-            <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
-              Your future starts with one step
-            </h2>
-            <p className="max-w-xl text-base text-white/90 sm:text-lg">
-              Join thousands of students exploring their path with EduCompass —
-              countries, courses, careers, scholarships & more, all in one place.
-            </p>
-            <div className="mt-2 flex flex-wrap justify-center gap-3">
-              <Button
-                size="lg"
-                className="border-0 bg-white px-6 text-emerald-700 shadow-md hover:bg-white/90"
-                onClick={() => setView("abroad")}
-              >
-                <Globe2 className="h-4 w-4" />
-                Start Exploring
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="border-white/50 bg-white/10 px-6 text-white backdrop-blur-sm hover:bg-white/20 hover:text-white"
-                onClick={() => setView("recommendations")}
-              >
-                <Compass className="h-4 w-4" />
-                Find Your Match
-              </Button>
-            </div>
-          </div>
-        </motion.div>
       </section>
     </div>
   )
