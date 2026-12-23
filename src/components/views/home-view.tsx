@@ -595,6 +595,55 @@ export function HomeView() {
         </div>
       </section>
 
+      {/* ---------- Student journey ---------- */}
+      <section>
+        <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-80px" }}
+            transition={{ duration: 0.5 }}
+            className="mb-10 text-center"
+          >
+            <p className="text-sm font-semibold uppercase tracking-wide text-primary">
+              Student journey
+            </p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+              Your Journey with EduCompass
+            </h2>
+            <p className="mx-auto mt-3 max-w-xl text-base text-muted-foreground">
+              Five simple steps — from discovery to progress tracking.
+            </p>
+          </motion.div>
+
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
+            {HOW_IT_WORKS_STEPS.map((step, idx) => (
+              <motion.div
+                key={step.title}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-40px" }}
+                transition={{ duration: 0.4, delay: idx * 0.1 }}
+                className="relative text-center"
+              >
+                {/* Connector line (desktop) */}
+                {idx < HOW_IT_WORKS_STEPS.length - 1 && (
+                  <div className="absolute left-[60%] top-8 hidden h-0.5 w-[80%] bg-gradient-to-r from-primary/30 to-transparent lg:block" />
+                )}
+                <div className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+                  <step.icon className="h-7 w-7" />
+                  <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-background text-[10px] font-bold text-primary ring-2 ring-primary/20">
+                    {idx + 1}
+                  </span>
+                </div>
+                <h3 className="font-semibold">{step.title}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* ---------- Feature cards ---------- */}
       <section className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
         <div className="mb-10 text-center">
@@ -887,55 +936,6 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* ---------- How It Works ---------- */}
-      <section className="border-y bg-muted/30">
-        <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-80px" }}
-            transition={{ duration: 0.5 }}
-            className="mb-10 text-center"
-          >
-            <p className="text-sm font-semibold uppercase tracking-wide text-primary">
-              Student journey
-            </p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-              Your Journey with EduCompass
-            </h2>
-            <p className="mx-auto mt-3 max-w-xl text-base text-muted-foreground">
-              Five simple steps — from discovery to progress tracking.
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-5">
-            {HOW_IT_WORKS_STEPS.map((step, idx) => (
-              <motion.div
-                key={step.title}
-                initial={{ opacity: 0, y: 16 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-40px" }}
-                transition={{ duration: 0.4, delay: idx * 0.1 }}
-                className="relative text-center"
-              >
-                {/* Connector line (desktop) */}
-                {idx < HOW_IT_WORKS_STEPS.length - 1 && (
-                  <div className="absolute left-[60%] top-8 hidden h-0.5 w-[80%] bg-gradient-to-r from-primary/30 to-transparent lg:block" />
-                )}
-                <div className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-                  <step.icon className="h-7 w-7" />
-                  <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-background text-[10px] font-bold text-primary ring-2 ring-primary/20">
-                    {idx + 1}
-                  </span>
-                </div>
-                <h3 className="font-semibold">{step.title}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{step.description}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* ---------- Vibrant final CTA banner ---------- */}
       <section className="mx-auto w-full max-w-7xl px-4 pb-20 sm:px-6 lg:px-8">
         <motion.div
@@ -992,10 +992,10 @@ export function HomeView() {
             viewport={{ once: true, margin: "-60px" }}
             transition={{ duration: 0.4 }}
           >
-            <Card className="overflow-hidden border-amber-300/70 bg-gradient-to-br from-amber-100 via-amber-50 to-orange-50 shadow-amber-100/50 dark:border-amber-500/25 dark:from-amber-500/15 dark:via-amber-500/8 dark:to-orange-500/10">
+            <Card className="overflow-hidden shadow-sm">
               <CardContent className="flex flex-col gap-6 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex items-start gap-4">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                     <Users className="h-6 w-6" />
                   </div>
                   <div>
@@ -1007,15 +1007,15 @@ export function HomeView() {
                     </p>
                     <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
                       <li className="flex items-center gap-1.5">
-                        <UserCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                        <UserCheck className="h-3.5 w-3.5 text-primary" />
                         Assigned-student privacy
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <ClipboardCheck className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                        <ClipboardCheck className="h-3.5 w-3.5 text-primary" />
                         Session notes & follow-ups
                       </li>
                       <li className="flex items-center gap-1.5">
-                        <Target className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                        <Target className="h-3.5 w-3.5 text-primary" />
                         Assessment & recommendation review
                       </li>
                     </ul>
@@ -1049,6 +1049,12 @@ export function HomeView() {
           </motion.div>
         </div>
       </section>
+
+      {/* Yellow accent strip — the only yellow decorative element, kept at the very bottom of the homepage */}
+      <div
+        aria-hidden
+        className="h-2 w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400"
+      />
     </div>
   )
 }

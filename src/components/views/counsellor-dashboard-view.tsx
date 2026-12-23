@@ -274,6 +274,10 @@ export function CounsellorDashboardView() {
   const session = useAppStore((s) => s.session)
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  // Tab requested from the in-dashboard tutorial ("How to use your Counsellor Dashboard")
+  const [tutorialTab, setTutorialTab] = useState<
+    "profile" | "academic" | "career" | "tests" | "progress" | "notes" | null
+  >(null)
 
   const qc = useQueryClient()
 
@@ -366,12 +370,39 @@ export function CounsellorDashboardView() {
   const stats = studentsQ.data?.stats
   const followups = followupsQ.data?.followups ?? []
 
+  // Tutorial deep-link: open the real screen a walkthrough step refers to
+  const handleTutorialOpen = (
+    tab: "home" | "profile" | "academic" | "career" | "tests" | "progress" | "notes",
+  ) => {
+    if (tab === "home") {
+      setSelectedStudentId(null)
+      setTutorialTab(null)
+      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+    const first = students[0]
+    if (!first) {
+      toast.info(
+        "No assigned students yet — students who sign up with your referral link will appear here.",
+      )
+      return
+    }
+    setTutorialTab(tab)
+    setSelectedStudentId(first.id)
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+
   // ---- Student detail view ----------------------------------------------
   if (selectedStudentId) {
     return (
       <StudentDetail
+        key={`${selectedStudentId}:${tutorialTab ?? "default"}`}
         studentId={selectedStudentId}
-        onBack={() => setSelectedStudentId(null)}
+        initialTab={tutorialTab ?? undefined}
+        onBack={() => {
+          setSelectedStudentId(null)
+          setTutorialTab(null)
+        }}
       />
     )
   }
@@ -468,7 +499,10 @@ export function CounsellorDashboardView() {
                       size="sm"
                       variant="outline"
                       className="h-8 text-xs"
-                      onClick={() => setSelectedStudentId(f.studentProfileId)}
+                      onClick={() => {
+                        setSelectedStudentId(f.studentProfileId)
+                        setTutorialTab(null)
+                      }}
                     >
                       Open student
                     </Button>
@@ -623,7 +657,10 @@ export function CounsellorDashboardView() {
                 <StudentCard
                   key={s.id}
                   student={s}
-                  onClick={() => setSelectedStudentId(s.id)}
+                  onClick={() => {
+                    setSelectedStudentId(s.id)
+                    setTutorialTab(null)
+                  }}
                 />
               ))}
             </div>
@@ -631,7 +668,9 @@ export function CounsellorDashboardView() {
         </div>
 
         {/* How to use this dashboard — step-by-step walkthrough (counsellors only) */}
-        {session?.role === "COUNSELLOR" && <CounsellorDashboardDemo />}
+        {session?.role === "COUNSELLOR" && (
+          <CounsellorDashboardDemo onOpenTab={handleTutorialOpen} />
+        )}
       </motion.div>
     </div>
   )
@@ -748,10 +787,18 @@ function StudentCard({ student, onClick }: { student: StudentSummary; onClick: (
 
 // ---- Student detail view ------------------------------------------------
 
-function StudentDetail({ studentId, onBack }: { studentId: string; onBack: () => void }) {
+function StudentDetail({
+  studentId,
+  onBack,
+  initialTab,
+}: {
+  studentId: string
+  onBack: () => void
+  initialTab?: "profile" | "academic" | "career" | "tests" | "progress" | "notes"
+}) {
   const [activeTab, setActiveTab] = useState<
     "profile" | "academic" | "career" | "tests" | "progress" | "notes"
-  >("profile")
+  >(initialTab ?? "profile")
 
   const q = useQuery<StudentDetail>({
     queryKey: ["counsellor", "student", studentId],

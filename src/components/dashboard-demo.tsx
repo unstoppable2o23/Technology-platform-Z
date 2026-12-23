@@ -42,12 +42,23 @@ import { Card, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
+/** Tabs that a counsellor walkthrough step can open on the real dashboard. */
+export type CounsellorDemoTab =
+  | "home"
+  | "profile"
+  | "academic"
+  | "career"
+  | "tests"
+  | "progress"
+  | "notes"
+
 type DemoStep = {
   icon: React.ElementType
   title: string
   how: string
   where: string
   action?: ViewName
+  tab?: CounsellorDemoTab
 }
 
 const fadeUp = {
@@ -140,48 +151,56 @@ const COUNSELLOR_DEMO_STEPS: DemoStep[] = [
     title: "View your assigned students",
     how: "Your assigned students appear on the dashboard home — everyone who signed up with your referral link — with profile completion and latest activity at a glance.",
     where: "Dashboard home → Assigned students",
+    tab: "home",
   },
   {
     icon: GraduationCap,
     title: "Review academic profiles",
     how: "Click any student and open the Academic tab to see grade, school, marks, study plans, budget and preferences.",
     where: "Student → Academic tab",
+    tab: "academic",
   },
   {
     icon: Brain,
     title: "Understand assessment results",
     how: "The Tests & Reports tab shows each student's completed psychometric assessments, scores and career-fit signals.",
     where: "Student → Tests & Reports tab",
+    tab: "tests",
   },
   {
     icon: Compass,
     title: "Review recommendations",
     how: "The Career Journey tab collects the courses, careers and universities the student is exploring, with their top matches.",
     where: "Student → Career Journey tab",
+    tab: "career",
   },
   {
     icon: MessageSquare,
     title: "Record counselling notes",
     how: "In the Notes tab, write session outcomes and next steps. Notes are private to you — students never see them.",
     where: "Student → Notes tab",
+    tab: "notes",
   },
   {
     icon: TrendingUp,
     title: "Monitor student progress",
     how: "The Progress tab shows onboarding status, assessments completed and overall momentum for every student.",
     where: "Student → Progress tab",
+    tab: "progress",
   },
   {
     icon: CalendarClock,
     title: "Manage follow-ups",
     how: "Set a follow-up date on any note. The Follow-up agenda on your dashboard home lists what is due — overdue first.",
     where: "Dashboard home → Follow-up agenda",
+    tab: "home",
   },
   {
     icon: Link2,
     title: "Support students on their journey",
     how: "Copy your referral URL from the dashboard header and share it — students who sign up with it are guided by you from day one, through education and career decisions.",
     where: "Dashboard header → Copy referral URL",
+    tab: "home",
   },
 ]
 
@@ -193,6 +212,7 @@ function DashboardDemo({
   steps,
   accent,
   showTryIt,
+  onOpenTab,
   footnote,
 }: {
   label: string
@@ -201,6 +221,7 @@ function DashboardDemo({
   steps: DemoStep[]
   accent: "emerald" | "violet"
   showTryIt: boolean
+  onOpenTab?: (tab: CounsellorDemoTab) => void
   footnote?: string
 }) {
   const [open, setOpen] = useState(true)
@@ -280,6 +301,16 @@ function DashboardDemo({
                           <ArrowRight className="ml-1 h-3.5 w-3.5" />
                         </Button>
                       )}
+                      {!showTryIt && onOpenTab && step.tab && (
+                        <Button
+                          size="sm"
+                          className={btnCls}
+                          onClick={() => onOpenTab(step.tab!)}
+                        >
+                          Open
+                          <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                        </Button>
+                      )}
                     </div>
                   </Card>
                 </motion.div>
@@ -312,15 +343,20 @@ export function StudentDashboardDemo() {
   )
 }
 
-export function CounsellorDashboardDemo() {
+export function CounsellorDashboardDemo({
+  onOpenTab,
+}: {
+  onOpenTab?: (tab: CounsellorDemoTab) => void
+}) {
   return (
     <DashboardDemo
       label="Counsellor Dashboard"
       title="How to use your Counsellor Dashboard"
-      subtitle="Nine steps — from signing in to tracking every student's progress and follow-ups."
+      subtitle="Nine steps — from signing in to tracking every student's progress and follow-ups. Each “Open” button takes you straight to the real screen."
       steps={COUNSELLOR_DEMO_STEPS}
       accent="violet"
       showTryIt={false}
+      onOpenTab={onOpenTab}
       footnote="You are already on the real dashboard — each card above names the exact tab, section or button to use. Collapse this guide anytime and reopen it whenever you need it."
     />
   )
