@@ -33,6 +33,7 @@ import { LearningRoadmapView } from "@/components/views/learning-roadmap-view"
 import { PortfolioView } from "@/components/views/portfolio-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
+import { GuestTimer } from "@/components/guest-timer"
 
 export default function Home() {
   const view = useAppStore((s) => s.view)
@@ -192,6 +193,7 @@ export default function Home() {
       </main>
       <SiteFooter />
       <AuthDialog />
+      <GuestTimer />
       <DisclaimerDialog />
       <OnboardingDialog
         open={onboardingOpen}
@@ -213,6 +215,7 @@ function ReferralPrompt() {
   const counsellorRef = useAppStore((s) => s.counsellorRef)
   const counsellorRefName = useAppStore((s) => s.counsellorRefName)
   const session = useAppStore((s) => s.session)
+  const guestTimeExpired = useAppStore((s) => s.guestTimeExpired)
   const setAuthOpen = useAppStore((s) => s.setAuthOpen)
   const setView = useAppStore((s) => s.setView)
   const setOnboardingOpen = useAppStore((s) => s.setOnboardingOpen)
@@ -230,7 +233,7 @@ function ReferralPrompt() {
     return () => clearTimeout(t)
   }, [counsellorRef, session, setAuthOpen, setView, setOnboardingOpen])
 
-  if (!counsellorRef || session) return null
+  if (!counsellorRef || session || guestTimeExpired) return null
   return (
     <div className="fixed inset-x-0 bottom-0 z-[60] px-4 pb-4 sm:px-6 sm:pb-6">
       <div className="mx-auto max-w-2xl rounded-xl border border-primary/30 bg-primary/10 p-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-primary/15">

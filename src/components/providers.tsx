@@ -16,11 +16,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
       })
   )
   const setSession = useAppStore((s) => s.setSession)
+  const setSessionLoading = useAppStore((s) => s.setSessionLoading)
 
   useEffect(() => {
+    let cancelled = false
     fetch("/api/auth/session")
       .then((r) => r.json())
       .then((data) => {
+        if (cancelled) return
         if (data?.user) {
           setSession({
             id: data.user.id,
@@ -31,7 +34,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
         }
       })
       .catch(() => {})
-  }, [setSession])
+      .finally(() => {
+        if (!cancelled) setSessionLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [setSession, setSessionLoading])
 
   return (
     <SessionProvider>
