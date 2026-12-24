@@ -142,7 +142,12 @@ model StudentProfile {
   topInterests       String?  // JSON array (ranked top-5)
   careerFields       String?  // JSON array (Healthcare, Engineering, etc.)
   careerMotivations  String?  // JSON array
-  preferredMode      String?  // Full-time, Online, Part-time, any
+  preferredMode      String?  // Legacy single-select: Full-time, Online, Part-time, any
+  // Preferred Mode — split into three OPTIONAL multi-select groups.
+  // Null / empty = no preference; never defaults; never penalizes recommendations.
+  preferredEmploymentTypes  String?  // JSON array: Full-time, Part-time, Internship, Freelance, Contract, Self-employed, No preference
+  preferredWorkArrangements String?  // JSON array: Remote, Hybrid, On-site, Flexible, No preference
+  preferredLearningModes    String?  // JSON array: Online learning, Offline/Classroom, Hybrid learning, Self-paced, Live instructor-led, University degree, Professional certification, No preference
   preferredDuration  String?  // 1-2, 3-4, 2, any
   budgetPreference   String?  // under-5L, 5-10L, 10-20L, 20L+, any
 
@@ -190,6 +195,9 @@ model Country {
   prBenefits        String?  // JSON array of benefit strings
   inDemandOccupations String? // JSON: {count, occupations:[...]}
   prPathways        String?  // text describing PR routes
+  // English language guidance + official government education resources
+  englishRequirement String? // country-level English test requirement summary
+  officialPortals   String?  // JSON array of {name, url} — official government education portals
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -214,6 +222,7 @@ model Course {
   updatedAt       DateTime @updatedAt
 
   country         Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  universityCourses UniversityCourse[]
 }
 
 model University {
@@ -221,22 +230,58 @@ model University {
   name                String
   countryId           String?
   city                String?
+  stateProvince       String?  // state / province / region within country
   website             String?
+  admissionsUrl       String?  // official admissions page URL
   logoUrl             String?
   imageUrl            String?
   qsRanking           Int?
+  nationalRanking     Int?
   ranking             String?  // display ranking text
+  rankingOrg          String?  // QS | THE | NIRF | ARWU ... (only when verified)
+  rankingYear         Int?
   about               String
   establishedYear     Int?
   type                String?  // Public, Private
+  accreditation       String?  // UGC/AICTE/NAAC (India), regional accreditor, etc.
   tuitionFeeRange     String?
+  livingExpenseRange  String?
   admissionRequirements String?
+  englishRequirements String?  // verified English test requirements text
+  entranceExams       String?  // JSON array of accepted/required entrance exams
   popularCourses      String?  // JSON array
+  ugCourses           String?  // JSON array of UG programs
+  pgCourses           String?  // JSON array of PG programs
+  doctoralPrograms    String?  // JSON array of doctoral programs
+  specializations     String?  // JSON array
+  degreesOffered      String?  // JSON array of degree types (UG, PG, Doctoral, Diploma...)
+  scholarships        String?  // JSON array of {name, note}
+  applicationDeadlines String? // JSON array of {intake, deadline}
+  intakes             String?  // JSON array of intake months/seasons
+  internationalEligibility String? // notes on international student eligibility
   acceptanceRate      String?
+  sourceRefs          String?  // JSON array of {label, url} official sources
+  lastVerifiedDate    String?  // ISO date string of last verification
+  verificationStatus  String?  @default("unverified") // unverified | verified | outdated
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
   country             Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  universityCourses   UniversityCourse[]
+}
+
+// Many-to-many: one university offers many courses, one course is offered by
+// many universities. Populated automatically from university popularCourses
+// where a matching course exists in the same country; manageable by admins.
+model UniversityCourse {
+  id           String @id @default(cuid())
+  universityId String
+  courseId     String
+
+  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  course       Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([universityId, courseId])
 }
 
 model Exam {
