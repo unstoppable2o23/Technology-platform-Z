@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000 2>&1 | tee dev.log",
-    "build": "bun x tsx scripts/switch-provider.ts postgresql && prisma db push --accept-data-loss && bun x tsx scripts/seed-skill-catalog.ts && bun x tsx scripts/seed-practical-features.ts && next build",
+    "build": "node scripts/switch-provider.js postgresql && prisma db push --accept-data-loss && npx tsx scripts/seed-skill-catalog.ts && npx tsx scripts/seed-practical-features.ts && next build",
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
-    "postinstall": "prisma generate",
+    "postinstall": "node scripts/switch-provider.js auto && prisma generate",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -90,6 +90,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.1.1",
     "tailwindcss": "^4",
+    "tsx": "^4.19.2",
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
   },
