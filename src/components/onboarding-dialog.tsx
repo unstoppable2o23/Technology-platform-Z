@@ -18,6 +18,7 @@ import {
   Mail,
   School,
   Trophy,
+  Settings2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -49,10 +50,16 @@ const STEPS = [
   { id: 4, title: "Destination", icon: Globe2 },
   { id: 5, title: "Budget Planning", icon: Wallet },
   { id: 6, title: "Profile & Objectives", icon: Sparkles },
+  { id: 7, title: "Preferred Mode", icon: Settings2 },
 ]
 
 const EXAM_OPTIONS = ["SAT", "ACT", "JEE Main", "JEE Advanced", "NEET", "IELTS", "TOEFL", "PTE", "GRE", "GMAT", "CLAT", "UCAT", "MCAT", "GATE", "CAT"]
 const COUNTRY_OPTIONS = ["India", "United States", "United Kingdom", "Canada", "Australia", "Germany", "France", "Netherlands", "Ireland", "New Zealand", "Singapore", "UAE", "Japan", "South Korea", "Switzerland", "Italy", "Spain", "Sweden", "Malaysia", "Hong Kong"]
+
+// Preferred Mode options (step 8 — all optional multi-selects)
+const EMPLOYMENT_TYPE_OPTIONS = ["Full-time", "Part-time", "Internship", "Freelance", "Contract", "Self-employed", "No preference"]
+const WORK_ARRANGEMENT_OPTIONS = ["Remote", "Hybrid", "On-site", "Flexible", "No preference"]
+const LEARNING_MODE_OPTIONS = ["Online learning", "Offline/Classroom", "Hybrid learning", "Self-paced", "Live instructor-led", "University degree", "Professional certification", "No preference"]
 
 export function OnboardingDialog({
   open,
@@ -90,6 +97,9 @@ export function OnboardingDialog({
     fundingMechanism: "",
     extracurriculars: "",
     careerObjective: "",
+    preferredEmploymentTypes: [] as string[],
+    preferredWorkArrangements: [] as string[],
+    preferredLearningModes: [] as string[],
   })
 
   const update = (key: string, value: any) => {
@@ -117,6 +127,7 @@ export function OnboardingDialog({
       case 4: return data.studyDestination && data.targetCountries.length > 0
       case 5: return data.budgetTotal && data.fundingMechanism
       case 6: return true
+      case 7: return true // Preferred Mode — optional, always proceed
       default: return true
     }
   }
@@ -137,6 +148,18 @@ export function OnboardingDialog({
   const handleSubmit = async () => {
     setSubmitting(true)
     try {
+      // Preferred Mode selections (step 8, optional) — omit empty arrays so the
+      // DB columns stay NULL when the step is skipped
+      const preferredModePayload: Record<string, string> = {}
+      if (data.preferredEmploymentTypes.length > 0) {
+        preferredModePayload.preferredEmploymentTypes = JSON.stringify(data.preferredEmploymentTypes)
+      }
+      if (data.preferredWorkArrangements.length > 0) {
+        preferredModePayload.preferredWorkArrangements = JSON.stringify(data.preferredWorkArrangements)
+      }
+      if (data.preferredLearningModes.length > 0) {
+        preferredModePayload.preferredLearningModes = JSON.stringify(data.preferredLearningModes)
+      }
       const res = await fetch("/api/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -172,6 +195,7 @@ export function OnboardingDialog({
           extracurriculars: data.extracurriculars,
           careerObjective: data.careerObjective,
           onboardingComplete: true,
+          ...preferredModePayload,
         }),
       })
       if (!res.ok) throw new Error("Failed to save profile")
@@ -194,8 +218,13 @@ export function OnboardingDialog({
               <StepIcon className="h-6 w-6" />
             </div>
             <div className="flex-1">
-              <DialogTitle className="text-xl">
+              <DialogTitle className="flex flex-wrap items-center gap-2 text-xl">
                 {STEPS[step].title}
+                {step === 7 && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+                    Optional
+                  </span>
+                )}
               </DialogTitle>
               <DialogDescription>
                 Step {step + 1} of {STEPS.length} — Help us personalize your journey
@@ -540,6 +569,89 @@ export function OnboardingDialog({
                   <CheckCircle2 className="mx-auto h-8 w-8 text-primary" />
                   <p className="mt-2 text-sm font-medium">You're all set!</p>
                   <p className="text-xs text-muted-foreground">Click "Complete Profile" to unlock your personalized dashboard.</p>
+                </div>
+              </div>
+            )}
+
+            {/* ===== STEP 7: Preferred Mode (optional) ===== */}
+            {step === 7 && (
+              <div className="space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  Tell us how you prefer to work and learn. Skip anytime — nothing here is required.
+                </p>
+                <div className="space-y-2">
+                  <Label>Employment Type</Label>
+                  <p className="text-xs text-muted-foreground">Select all that apply</p>
+                  <div className="flex flex-wrap gap-2">
+                    {EMPLOYMENT_TYPE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => toggleArrayItem("preferredEmploymentTypes", opt)}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+                          data.preferredEmploymentTypes.includes(opt)
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border hover:border-primary/40"
+                        )}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Work Arrangement</Label>
+                  <p className="text-xs text-muted-foreground">Select all that apply</p>
+                  <div className="flex flex-wrap gap-2">
+                    {WORK_ARRANGEMENT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => toggleArrayItem("preferredWorkArrangements", opt)}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+                          data.preferredWorkArrangements.includes(opt)
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border hover:border-primary/40"
+                        )}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Learning Mode</Label>
+                  <p className="text-xs text-muted-foreground">Select all that apply</p>
+                  <div className="flex flex-wrap gap-2">
+                    {LEARNING_MODE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => toggleArrayItem("preferredLearningModes", opt)}
+                        className={cn(
+                          "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+                          data.preferredLearningModes.includes(opt)
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border hover:border-primary/40"
+                        )}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex justify-center pt-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleNext}
+                    disabled={submitting}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    Skip this step
+                  </Button>
                 </div>
               </div>
             )}

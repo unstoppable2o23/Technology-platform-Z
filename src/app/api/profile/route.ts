@@ -16,6 +16,19 @@ function safeParse<T = any>(value: string | null | undefined): T | null {
   }
 }
 
+// Preferred Mode selections (onboarding step 8) — stored as JSON-stringified
+// arrays in legacy String? columns on StudentProfile. Parsed for read paths.
+const PREFERRED_MODE_FIELDS = [
+  "preferredEmploymentTypes",
+  "preferredWorkArrangements",
+  "preferredLearningModes",
+] as const
+
+function parsePreferredModeValues(value: string | null | undefined): string[] {
+  const parsed = safeParse<unknown>(value)
+  return Array.isArray(parsed) ? parsed.map(String) : []
+}
+
 // GET /api/profile — unified student profile (or null)
 export async function GET() {
   try {
@@ -25,7 +38,30 @@ export async function GET() {
       return NextResponse.json({ profile: null })
     }
 
-    return NextResponse.json({ profile })
+    // Surface the three Preferred Mode columns (non-fatal — display only)
+    let preferredModePrefs: Record<string, string[]> | null = null
+    try {
+      const user = await requireUser()
+      const raw = await db.studentProfile.findUnique({
+        where: { userId: user.id },
+        select: {
+          preferredEmploymentTypes: true,
+          preferredWorkArrangements: true,
+          preferredLearningModes: true,
+        },
+      })
+      if (raw) {
+        preferredModePrefs = {
+          preferredEmploymentTypes: parsePreferredModeValues(raw.preferredEmploymentTypes),
+          preferredWorkArrangements: parsePreferredModeValues(raw.preferredWorkArrangements),
+          preferredLearningModes: parsePreferredModeValues(raw.preferredLearningModes),
+        }
+      }
+    } catch {
+      preferredModePrefs = null
+    }
+
+    return NextResponse.json({ profile: { ...profile, ...preferredModePrefs } })
   } catch (e: any) {
     if (e?.message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
@@ -85,6 +121,19 @@ export async function PUT(req: Request) {
     if (typeof body.examsPlanned === "string") legacyData.examsPlanned = body.examsPlanned
     if (typeof body.targetCountries === "string") legacyData.targetCountries = body.targetCountries
     if (typeof body.onboardingComplete === "boolean") legacyData.onboardingComplete = body.onboardingComplete
+
+    // Preferred Mode selections (onboarding step 8) — all optional. Accept a raw
+    // array (stringified here, like examsPlanned) or a pre-stringified string
+    // (passed through). Empty array / empty string / undefined are OMITTED so
+    // the DB columns are never defaulted — skipping leaves them untouched.
+    for (const f of PREFERRED_MODE_FIELDS) {
+      const v = body[f]
+      if (Array.isArray(v)) {
+        if (v.length > 0) legacyData[f] = JSON.stringify(v.map(String))
+      } else if (typeof v === "string" && v.trim() !== "") {
+        legacyData[f] = v
+      }
+    }
 
     // If legacy fields are present, update them directly on the model
     if (Object.keys(legacyData).length > 0) {

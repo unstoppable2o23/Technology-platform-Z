@@ -22,6 +22,30 @@ function parseArrayField(value: any): string {
   return "[]"
 }
 
+/**
+ * Normalize an object-shaped JSON field (e.g. whyCountry, inDemandOccupations).
+ * Accepts arrays/objects OR pre-stringified JSON strings -> JSON.stringify.
+ * undefined -> leave unchanged (returns undefined); null/"" -> null.
+ */
+function parseObjectField(value: any): string | null | undefined {
+  if (value === undefined) return undefined
+  if (value == null || value === "") return null
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    try {
+      return JSON.stringify(JSON.parse(trimmed))
+    } catch {
+      return JSON.stringify(trimmed)
+    }
+  }
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return null
+  }
+}
+
 export async function GET() {
   try {
     await requireAdmin()
@@ -76,6 +100,14 @@ export async function POST(req: Request) {
         intakeMonths: body.intakeMonths !== undefined ? parseArrayField(body.intakeMonths) : null,
         workWhileStudy: body.workWhileStudy ? String(body.workWhileStudy) : null,
         imageUrl: body.imageUrl ? String(body.imageUrl) : null,
+        // Immigration & PR guidance
+        whyCountry: parseObjectField(body.whyCountry) ?? null,
+        prBenefits: body.prBenefits !== undefined ? parseArrayField(body.prBenefits) : null,
+        inDemandOccupations: parseObjectField(body.inDemandOccupations) ?? null,
+        prPathways: body.prPathways ? String(body.prPathways) : null,
+        // English guidance + official portals
+        englishRequirement: body.englishRequirement ? String(body.englishRequirement) : null,
+        officialPortals: body.officialPortals !== undefined ? parseArrayField(body.officialPortals) : null,
       },
     })
     return NextResponse.json({ item: created }, { status: 201 })

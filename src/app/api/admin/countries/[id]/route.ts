@@ -22,6 +22,30 @@ function parseArrayField(value: any): string {
   return "[]"
 }
 
+/**
+ * Normalize an object-shaped JSON field (e.g. whyCountry, inDemandOccupations).
+ * Accepts arrays/objects OR pre-stringified JSON strings -> JSON.stringify.
+ * undefined -> leave unchanged (returns undefined); null/"" -> null.
+ */
+function parseObjectField(value: any): string | null | undefined {
+  if (value === undefined) return undefined
+  if (value == null || value === "") return null
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    try {
+      return JSON.stringify(JSON.parse(trimmed))
+    } catch {
+      return JSON.stringify(trimmed)
+    }
+  }
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return null
+  }
+}
+
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await requireAdmin()
@@ -66,6 +90,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         intakeMonths: body.intakeMonths !== undefined ? (body.intakeMonths ? parseArrayField(body.intakeMonths) : null) : undefined,
         workWhileStudy: body.workWhileStudy !== undefined ? (body.workWhileStudy ? String(body.workWhileStudy) : null) : undefined,
         imageUrl: body.imageUrl !== undefined ? (body.imageUrl ? String(body.imageUrl) : null) : undefined,
+        // Immigration & PR guidance
+        whyCountry: body.whyCountry !== undefined ? (parseObjectField(body.whyCountry) ?? null) : undefined,
+        prBenefits: body.prBenefits !== undefined ? (body.prBenefits ? parseArrayField(body.prBenefits) : null) : undefined,
+        inDemandOccupations: body.inDemandOccupations !== undefined ? (parseObjectField(body.inDemandOccupations) ?? null) : undefined,
+        prPathways: body.prPathways !== undefined ? (body.prPathways ? String(body.prPathways) : null) : undefined,
+        // English guidance + official portals
+        englishRequirement: body.englishRequirement !== undefined ? (body.englishRequirement ? String(body.englishRequirement) : null) : undefined,
+        officialPortals: body.officialPortals !== undefined ? (body.officialPortals ? parseArrayField(body.officialPortals) : null) : undefined,
       },
     })
     return NextResponse.json({ item: updated })

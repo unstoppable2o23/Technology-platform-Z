@@ -7,18 +7,39 @@ type RawUniversity = {
   name: string
   countryId: string | null
   city: string | null
+  stateProvince: string | null
   website: string | null
+  admissionsUrl: string | null
   logoUrl: string | null
   imageUrl: string | null
   qsRanking: number | null
+  nationalRanking: number | null
   ranking: string | null
+  rankingOrg: string | null
+  rankingYear: number | null
   about: string
   establishedYear: number | null
   type: string | null
+  accreditation: string | null
   tuitionFeeRange: string | null
+  livingExpenseRange: string | null
   admissionRequirements: string | null
+  englishRequirements: string | null
+  entranceExams: string | null
   popularCourses: string | null
+  ugCourses: string | null
+  pgCourses: string | null
+  doctoralPrograms: string | null
+  specializations: string | null
+  degreesOffered: string | null
+  scholarships: string | null
+  applicationDeadlines: string | null
+  intakes: string | null
+  internationalEligibility: string | null
   acceptanceRate: string | null
+  sourceRefs: string | null
+  lastVerifiedDate: string | null
+  verificationStatus: string | null
   createdAt: Date
   updatedAt: Date
 }
@@ -33,17 +54,37 @@ function safeParseArray(value: string | null | undefined): string[] {
   }
 }
 
+// JSON fields that may hold objects (scholarships {name,note},
+// applicationDeadlines {intake,deadline}, sourceRefs {label,url}).
+// Malformed values parse to [] so consumers never need try/catch.
+function safeParseJsonArray(value: string | null | undefined): unknown[] {
+  if (!value) return []
+  try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function parseJsonField(value: string | null | undefined): unknown[] {
+  return safeParseJsonArray(value)
+}
+
 // GET /api/universities
-// Query params: countryId, q (search name/city), course (search popularCourses),
-//   field (canonical field filter), degreeType (UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL),
-//   budget (under-10L / under-20L / under-40L / any), type (Public/Private),
-//   sort (ranking|name|year), limit (max 120, default 24), offset (default 0)
+// Query params: countryId, q (search name/city), city (city-only contains),
+//   course (search popularCourses), field (canonical field filter),
+//   degreeType (UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL — matches popularCourses
+//   AND degreesOffered), budget (under-10L / under-20L / under-40L / any),
+//   type (Public/Private), sort (ranking|name|year), limit (max 120, default 24),
+//   offset (default 0)
 // Returns: { items: University[], total: number, hasMore: boolean }
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const countryId = searchParams.get("countryId")?.trim()
     const q = searchParams.get("q")?.trim()
+    const city = searchParams.get("city")?.trim()
     const course = searchParams.get("course")?.trim()
     const field = searchParams.get("field")?.trim()
     const degreeType = searchParams.get("degreeType")?.trim()
@@ -62,11 +103,14 @@ export async function GET(req: Request) {
     const where: {
       countryId?: string
       type?: string
+      city?: { contains: string }
       OR?: Array<{ name?: { contains: string }; city?: { contains: string } }>
     } = {}
 
     if (countryId && countryId !== "all") where.countryId = countryId
     if (type && type !== "all") where.type = type
+    // Case-insensitive contains (SQLite LIKE is case-insensitive for ASCII)
+    if (city) where.city = { contains: city }
     if (q) {
       where.OR = [{ name: { contains: q } }, { city: { contains: q } }]
     }
@@ -118,7 +162,8 @@ export async function GET(req: Request) {
       })
     }
 
-    // Apply degree type filter (searches popularCourses for degree-level keywords)
+    // Apply degree type filter (searches popularCourses for degree-level
+    // keywords AND degreesOffered for the matching degree-type tokens)
     if (degreeType && degreeType !== "all") {
       const degreeKeywords: Record<string, string[]> = {
         UG: ["bachelor", "b.tech", "bba", "b.sc", "b.com", "b.a", "b.pharm", "undergraduate"],
@@ -137,7 +182,20 @@ export async function GET(req: Request) {
             arr = []
           }
           const allCourses = arr.join(" ").toLowerCase()
-          return keywords.some((kw) => allCourses.includes(kw))
+          const degrees = safeParseArray(u.degreesOffered)
+            .join(" ")
+            .toLowerCase()
+          // degreesOffered may also store the level tokens directly (UG/PG/…)
+          const levelTokens = safeParseArray(u.degreesOffered)
+            .map((d) => d.toLowerCase().replace(/[^a-z]/g, ""))
+          const text = `${allCourses} ${degrees}`
+          const matchesKeyword = keywords.some((kw) => text.includes(kw))
+          const matchesLevelToken =
+            levelTokens.includes(degreeType.toLowerCase()) ||
+            levelTokens.includes(
+              degreeType === "DOCTORAL" ? "phd" : degreeType.toLowerCase()
+            )
+          return matchesKeyword || matchesLevelToken
         })
       }
     }
@@ -170,11 +228,15 @@ export async function GET(req: Request) {
         return ay - by
       })
     } else {
-      // ranking (default): qsRanking asc, nulls last; tie-break by name
+      // ranking (default): qsRanking asc nulls-last, then nationalRanking
+      // asc nulls-last, tie-break by name
       sorted.sort((a, b) => {
         const ar = a.qsRanking ?? Number.MAX_SAFE_INTEGER
         const br = b.qsRanking ?? Number.MAX_SAFE_INTEGER
         if (ar !== br) return ar - br
+        const an = a.nationalRanking ?? Number.MAX_SAFE_INTEGER
+        const bn = b.nationalRanking ?? Number.MAX_SAFE_INTEGER
+        if (an !== bn) return an - bn
         return a.name.localeCompare(b.name)
       })
     }
@@ -196,18 +258,41 @@ export async function GET(req: Request) {
         name: u.name,
         countryId: u.countryId,
         city: u.city,
+        stateProvince: u.stateProvince,
         website: u.website,
+        admissionsUrl: u.admissionsUrl,
         logoUrl: u.logoUrl,
         imageUrl: u.imageUrl,
         qsRanking: u.qsRanking,
+        nationalRanking: u.nationalRanking,
         ranking: u.ranking,
+        rankingOrg: u.rankingOrg,
+        rankingYear: u.rankingYear,
         about: u.about,
         establishedYear: u.establishedYear,
         type: u.type,
+        accreditation: u.accreditation,
         tuitionFeeRange: u.tuitionFeeRange,
+        livingExpenseRange: u.livingExpenseRange,
         admissionRequirements: u.admissionRequirements,
-        acceptanceRate: u.acceptanceRate,
+        englishRequirements: u.englishRequirements,
+        entranceExams: parseJsonField(u.entranceExams),
         popularCourses: safeParseArray(u.popularCourses),
+        ugCourses: parseJsonField(u.ugCourses),
+        pgCourses: parseJsonField(u.pgCourses),
+        doctoralPrograms: parseJsonField(u.doctoralPrograms),
+        specializations: parseJsonField(u.specializations),
+        degreesOffered: parseJsonField(u.degreesOffered),
+        scholarships: parseJsonField(u.scholarships),
+        applicationDeadlines: parseJsonField(u.applicationDeadlines),
+        intakes: parseJsonField(u.intakes),
+        internationalEligibility: u.internationalEligibility,
+        acceptanceRate: u.acceptanceRate,
+        sourceRefs: parseJsonField(u.sourceRefs),
+        lastVerifiedDate: u.lastVerifiedDate,
+        verificationStatus: u.verificationStatus,
+        createdAt: u.createdAt,
+        updatedAt: u.updatedAt,
         country: u.country
           ? {
               id: u.country.id,

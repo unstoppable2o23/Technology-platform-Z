@@ -46,6 +46,7 @@ import {
   Star,
   ShieldCheck,
   UserCheck,
+  Settings2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ACADEMIC_BACKGROUNDS } from "@/lib/academic-backgrounds"
@@ -79,6 +80,11 @@ type UnifiedProfile = {
   preferredMode: string
   preferredDuration: string
   budgetPreference: string
+  // Preferred Mode selections (onboarding step 8) — optional: present only when
+  // the GET /api/profile response includes them
+  preferredEmploymentTypes?: string[]
+  preferredWorkArrangements?: string[]
+  preferredLearningModes?: string[]
   profileCompletion: number
   preferredLanguage: string | null
   city: string | null
@@ -595,6 +601,23 @@ export function MyProfileView() {
         </CardContent>
       </Card>
 
+      {/* Preferred Mode selections (read-only, from onboarding step 8) */}
+      {profile && typeof profile.preferredEmploymentTypes !== "undefined" && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Settings2 className="h-5 w-5 text-primary" /> Preferred Mode
+            </CardTitle>
+            <CardDescription>Your preferred work and learning modes from onboarding</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <PreferredModeGroup label="Employment Type" values={merged.preferredEmploymentTypes} />
+            <PreferredModeGroup label="Work Arrangement" values={merged.preferredWorkArrangements} />
+            <PreferredModeGroup label="Learning Mode" values={merged.preferredLearningModes} />
+          </CardContent>
+        </Card>
+      )}
+
       {/* Sticky save bar */}
       {hasChanges && (
         <div className="sticky bottom-4 z-10 mx-auto max-w-md">
@@ -614,6 +637,32 @@ export function MyProfileView() {
           </Card>
         </div>
       )}
+    </div>
+  )
+}
+
+// ---- Preferred Mode display (read-only) -----------------------------------
+
+function PreferredModeGroup({ label, values }: { label: string; values?: string[] }) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </label>
+      <div className="flex flex-wrap gap-1.5">
+        {values && values.length > 0 ? (
+          values.map((v) => (
+            <span
+              key={v}
+              className="inline-flex items-center rounded-full border border-border bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground"
+            >
+              {v}
+            </span>
+          ))
+        ) : (
+          <span className="text-xs text-muted-foreground">No preference set</span>
+        )}
+      </div>
     </div>
   )
 }

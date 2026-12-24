@@ -28,6 +28,14 @@ function toIntOrNull(v: any): number | null {
   return Number.isFinite(n) ? Math.trunc(n) : null
 }
 
+const VERIFICATION_STATUSES = ["unverified", "verified", "outdated"]
+
+function verificationStatusOrNull(v: any): string | null {
+  if (v == null || v === "") return null
+  const s = String(v).trim().toLowerCase()
+  return VERIFICATION_STATUSES.includes(s) ? s : null
+}
+
 export async function GET() {
   try {
     await requireAdmin()
@@ -61,20 +69,46 @@ export async function POST(req: Request) {
         name: String(body.name),
         countryId: body.countryId ? String(body.countryId) : null,
         city: body.city ? String(body.city) : null,
+        stateProvince: body.stateProvince ? String(body.stateProvince) : null,
         website: body.website ? String(body.website) : null,
+        admissionsUrl: body.admissionsUrl ? String(body.admissionsUrl) : null,
         logoUrl: body.logoUrl ? String(body.logoUrl) : null,
         imageUrl: body.imageUrl ? String(body.imageUrl) : null,
         qsRanking: toIntOrNull(body.qsRanking),
+        nationalRanking: toIntOrNull(body.nationalRanking),
         ranking: body.ranking ? String(body.ranking) : null,
+        rankingOrg: body.rankingOrg ? String(body.rankingOrg) : null,
+        rankingYear: toIntOrNull(body.rankingYear),
         about: String(body.about),
         establishedYear: toIntOrNull(body.establishedYear),
         type: body.type ? String(body.type) : null,
+        accreditation: body.accreditation ? String(body.accreditation) : null,
         tuitionFeeRange: body.tuitionFeeRange ? String(body.tuitionFeeRange) : null,
+        livingExpenseRange: body.livingExpenseRange ? String(body.livingExpenseRange) : null,
         admissionRequirements: body.admissionRequirements
           ? String(body.admissionRequirements)
           : null,
+        englishRequirements: body.englishRequirements
+          ? String(body.englishRequirements)
+          : null,
+        entranceExams: parseArrayField(body.entranceExams),
         popularCourses: parseArrayField(body.popularCourses),
+        ugCourses: parseArrayField(body.ugCourses),
+        pgCourses: parseArrayField(body.pgCourses),
+        doctoralPrograms: parseArrayField(body.doctoralPrograms),
+        specializations: parseArrayField(body.specializations),
+        degreesOffered: parseArrayField(body.degreesOffered),
+        scholarships: parseArrayField(body.scholarships),
+        applicationDeadlines: parseArrayField(body.applicationDeadlines),
+        intakes: parseArrayField(body.intakes),
+        internationalEligibility: body.internationalEligibility
+          ? String(body.internationalEligibility)
+          : null,
         acceptanceRate: body.acceptanceRate ? String(body.acceptanceRate) : null,
+        sourceRefs: parseArrayField(body.sourceRefs),
+        lastVerifiedDate: body.lastVerifiedDate ? String(body.lastVerifiedDate) : null,
+        verificationStatus:
+          verificationStatusOrNull(body.verificationStatus) ?? "unverified",
       },
       include: { country: true },
     })

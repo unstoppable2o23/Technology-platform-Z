@@ -26,6 +26,8 @@ type RawCountry = {
   prBenefits: string | null
   inDemandOccupations: string | null
   prPathways: string | null
+  englishRequirement: string | null
+  officialPortals: string | null
 }
 
 function safeParseArray(value: string | null | undefined): string[] {
@@ -45,6 +47,24 @@ function safeParse<T>(value: string | null | undefined, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+// officialPortals is a JSON array of {name, url} — official government
+// education portals. Non-array or malformed values parse to [].
+type OfficialPortal = { name: string; url: string }
+
+function safeParsePortals(value: string | null | undefined): OfficialPortal[] {
+  const parsed = safeParse<unknown>(value, null)
+  if (!Array.isArray(parsed)) return []
+  return parsed
+    .filter(
+      (p): p is OfficialPortal =>
+        !!p &&
+        typeof p === "object" &&
+        typeof (p as OfficialPortal).name === "string" &&
+        typeof (p as OfficialPortal).url === "string"
+    )
+    .map((p) => ({ name: p.name, url: p.url }))
 }
 
 function parseCountry(c: RawCountry) {
@@ -73,6 +93,8 @@ function parseCountry(c: RawCountry) {
     prBenefits: safeParseArray(c.prBenefits),
     inDemandOccupations: safeParse(c.inDemandOccupations, null as any),
     prPathways: c.prPathways,
+    englishRequirement: c.englishRequirement,
+    officialPortals: safeParsePortals(c.officialPortals),
   }
 }
 
@@ -124,6 +146,8 @@ export async function GET(req: Request) {
         prBenefits: true,
         inDemandOccupations: true,
         prPathways: true,
+        englishRequirement: true,
+        officialPortals: true,
       },
     })) as RawCountry[]
 
