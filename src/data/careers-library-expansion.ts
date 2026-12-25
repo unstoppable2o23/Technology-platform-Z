@@ -48,7 +48,7 @@ export type NewCareer = {
   cons: string[]
 }
 
-export default [
+const EXPANSION_CAREERS = [
   // ============================ AI & DATA SCIENCE ============================
   {
     name: "AI Research Scientist",
@@ -1482,3 +1482,6 @@ export default [
     cons: ["Models meet messy ground realities daily", "Peak-period replanning stress", "Coordination load across many teams"],
   },
 ]
+
+
+export default EXPANSION_CAREERS
