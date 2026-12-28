@@ -121,6 +121,29 @@ function partA() {
   assert(ugRec?.status === "pursuing", "UG is pursuing")
   assert(ugRec?.overallResult === "8.4", "CGPA stored as overallResult")
 
+  // Regression: UG student who skipped the Class 10 section must NOT get a
+  // phantom Class 10 record (empty {} is truthy — guard must check keys).
+  const ugNoTenth = buildAcademicRecords({
+    educationLevel: "undergraduate",
+    schoolName: "KJ Somaiya",
+    class10Year: "",
+    class10Percentage: "",
+    class10Board: "",
+    class10SubjectMarks: {},
+    collegeName: "KJ Somaiya College of Engineering",
+    degree: "B.Tech",
+    specialization: "Information Technology",
+    ugYear: "2nd Year",
+    cgpa: "8.1 CGPA",
+    gradYear: "2027",
+    ugCompleted: false,
+  })
+  assert(
+    ugNoTenth.length === 1 && ugNoTenth[0].level === "undergraduate",
+    "UG with no Class 10 data → only the UG record (no phantom)",
+    `got ${ugNoTenth.map((r) => r.level).join(", ")}`
+  )
+
   section("A5. buildAcademicRecords — Postgraduate keeps UG history")
   const pg = buildAcademicRecords({
     educationLevel: "postgraduate",

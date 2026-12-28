@@ -391,8 +391,13 @@ export function buildAcademicRecords(state: {
   highestPerformance?: string
 }): AcademicRecordInput[] {
   const records: AcademicRecordInput[] = []
-  const hasClass10 =
-    !!(state.class10Year || state.class10Percentage || state.class10SubjectMarks)
+  const class10Marks = state.class10SubjectMarks || {}
+  // NB: an empty {} is truthy — check Object.keys length, not the object itself.
+  const hasClass10 = !!(
+    state.class10Year ||
+    state.class10Percentage ||
+    Object.keys(class10Marks).length > 0
+  )
 
   // --- Class 10 record (everyone who has passed / given class 10) ---
   if (hasClass10 || state.educationLevel === "school-10") {
