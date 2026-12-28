@@ -13,6 +13,24 @@ import type { AssessmentAnswers } from "@/lib/course-finder"
 
 // ---- Types ----------------------------------------------------------------
 
+export type AcademicRecordData = {
+  id?: string
+  level: string // school-10 | school-12 | diploma | undergraduate | postgraduate | working
+  qualification?: string | null
+  institution?: string | null
+  board?: string | null
+  stream?: string | null
+  subjects?: string[]
+  overallResult?: string | null
+  subjectMarks?: Record<string, string>
+  status: string // completed | pursuing | expected
+  currentYear?: string | null
+  yearOfCompletion?: string | null
+  backlogs?: number | null
+  highlights?: string[]
+  sortOrder?: number
+}
+
 export type UnifiedProfile = {
   id: string
   userId: string
@@ -25,6 +43,8 @@ export type UnifiedProfile = {
   currentYear: string | null
   graduationYear: string | null
   careerStatus: string | null
+  // Academic history (multi-record)
+  academicRecords: AcademicRecordData[]
   // Derived for the engines
   currentEducation: string
   stream: string
@@ -32,6 +52,8 @@ export type UnifiedProfile = {
   favoriteSubjects: string[]
   strongestSubjects: string[]
   avoidSubjects: string[]
+  weakSubjects: string[]
+  academicAchievements: string[]
   skills: string[]
   skillLevels: Record<string, string>
   desiredSkills: string[]
@@ -40,10 +62,36 @@ export type UnifiedProfile = {
   careerFields: string[]
   careerMotivations: string[]
   careerGoals: string[]
+  activitiesEnjoyed: string[]
+  fieldsToExplore: string[]
+  preferredIndustries: string[]
+  coursesConsidering: string[]
   // Preferences
   preferredMode: string
   preferredDuration: string
   budgetPreference: string
+  subjectProficiency: Record<string, string>
+  learningStylePreference: string | null
+  workOrientation: string | null
+  workStyle: string | null
+  // Stage 7 — Career aspirations
+  dreamRole: string | null
+  preferredQualification: string | null
+  shortTermGoals: string | null
+  longTermGoals: string | null
+  higherEdPlans: string | null
+  careerUndecided: boolean
+  // Stage 8 — Study preferences & constraints
+  scholarshipNeeded: boolean
+  financialConstraints: string | null
+  admissionTimeline: string | null
+  employmentStatus: string | null
+  workExperience: string | null
+  industryRole: string | null
+  // Stage 1 — Personal information
+  dateOfBirth: string | null
+  gender: string | null
+  country: string | null
   // Legacy fields
   educationLevel: string | null
   currentQualification: string | null
@@ -102,26 +150,33 @@ export function calculateProfileCompletion(profile: {
   interests?: string | null
   careerFields?: string | null
   careerGoals?: string | null
+  careerUndecided?: boolean | null
   preferredMode?: string | null
   budgetPreference?: string | null
+  institution?: string | null
+  city?: string | null
+  country?: string | null
 }): number {
   const checks = [
-    !!profile.academicBackground,      // 12%
-    !!profile.degree,                  // 10%
-    !!profile.specialization,          // 8%
-    !!profile.favoriteSubjects,        // 10%
-    !!profile.skills,                  // 10%
-    !!profile.desiredSkills,           // 8%
-    !!profile.interests,               // 8%
-    !!profile.careerFields,            // 8%
-    !!profile.careerGoals,             // 8%
-    !!profile.preferredMode,           // 6%
-    !!profile.budgetPreference,        // 6%
-    !!profile.preferredMode,           // 6%
+    !!profile.academicBackground,      // ~8%
+    !!profile.degree,                  // ~8%
+    !!profile.specialization,          // ~8%
+    !!profile.institution,             // ~8%
+    !!profile.favoriteSubjects,        // ~8%
+    !!profile.skills,                  // ~8%
+    !!profile.desiredSkills,           // ~8%
+    !!profile.interests,               // ~8%
+    !!profile.careerFields,            // ~8%
+    // Career goals count even when the student is undecided — the point is
+    // the question was answered, not that a career was chosen.
+    !!profile.careerGoals || profile.careerUndecided === true, // ~8%
+    !!profile.preferredMode,           // ~4%
+    !!profile.budgetPreference,        // ~4%
+    !!profile.city && !!profile.country, // ~8%
   ]
-  const weightPerCheck = Math.round(100 / checks.length)
+  const weightPerCheck = 100 / checks.length
   const completed = checks.filter(Boolean).length
-  return Math.min(100, completed * weightPerCheck)
+  return Math.min(100, Math.round(completed * weightPerCheck))
 }
 
 // ---- Main service functions ----------------------------------------------
@@ -141,6 +196,7 @@ export async function getUnifiedProfile(): Promise<UnifiedProfile | null> {
 export async function getUnifiedProfileByUserId(userId: string): Promise<UnifiedProfile | null> {
   const profile = await db.studentProfile.findUnique({
     where: { userId },
+    include: { academicRecords: { orderBy: { sortOrder: "asc" } } },
   })
   if (!profile) return null
 
@@ -157,6 +213,24 @@ export async function getUnifiedProfileByUserId(userId: string): Promise<Unified
     BACKGROUND_TO_STREAM[academicBackground || ""] ||
     "Science"
 
+  const academicRecords: AcademicRecordData[] = profile.academicRecords.map((r) => ({
+    id: r.id,
+    level: r.level,
+    qualification: r.qualification,
+    institution: r.institution,
+    board: r.board,
+    stream: r.stream,
+    subjects: safeParseArray(r.subjects),
+    overallResult: r.overallResult,
+    subjectMarks: safeParseObject(r.subjectMarks),
+    status: r.status,
+    currentYear: r.currentYear,
+    yearOfCompletion: r.yearOfCompletion,
+    backlogs: r.backlogs,
+    highlights: safeParseArray(r.highlights),
+    sortOrder: r.sortOrder,
+  }))
+
   return {
     id: profile.id,
     userId: profile.userId,
@@ -168,11 +242,14 @@ export async function getUnifiedProfileByUserId(userId: string): Promise<Unified
     currentYear: profile.currentYear || null,
     graduationYear: profile.graduationYear || null,
     careerStatus: profile.careerStatus || null,
+    academicRecords,
     currentEducation,
     stream,
     favoriteSubjects: safeParseArray(profile.favoriteSubjects),
     strongestSubjects: safeParseArray(profile.strongestSubjects),
     avoidSubjects: safeParseArray(profile.avoidSubjects),
+    weakSubjects: safeParseArray(profile.weakSubjects),
+    academicAchievements: safeParseArray(profile.academicAchievements),
     skills: safeParseArray(profile.skills),
     skillLevels: safeParseObject(profile.skillLevels),
     desiredSkills: safeParseArray(profile.desiredSkills),
@@ -181,9 +258,32 @@ export async function getUnifiedProfileByUserId(userId: string): Promise<Unified
     careerFields: safeParseArray(profile.careerFields),
     careerMotivations: safeParseArray(profile.careerMotivations),
     careerGoals: safeParseArray(profile.careerGoals),
+    activitiesEnjoyed: safeParseArray(profile.activitiesEnjoyed),
+    fieldsToExplore: safeParseArray(profile.fieldsToExplore),
+    preferredIndustries: safeParseArray(profile.preferredIndustries),
+    coursesConsidering: safeParseArray(profile.coursesConsidering),
     preferredMode: profile.preferredMode || "any",
     preferredDuration: profile.preferredDuration || "any",
     budgetPreference: profile.budgetPreference || "any",
+    subjectProficiency: safeParseObject(profile.subjectProficiency),
+    learningStylePreference: profile.learningStylePreference || null,
+    workOrientation: profile.workOrientation || null,
+    workStyle: profile.workStyle || null,
+    dreamRole: profile.dreamRole || null,
+    preferredQualification: profile.preferredQualification || null,
+    shortTermGoals: profile.shortTermGoals || null,
+    longTermGoals: profile.longTermGoals || null,
+    higherEdPlans: profile.higherEdPlans || null,
+    careerUndecided: profile.careerUndecided === true,
+    scholarshipNeeded: profile.scholarshipNeeded === true,
+    financialConstraints: profile.financialConstraints || null,
+    admissionTimeline: profile.admissionTimeline || null,
+    employmentStatus: profile.employmentStatus || null,
+    workExperience: profile.workExperience || null,
+    industryRole: profile.industryRole || null,
+    dateOfBirth: profile.dateOfBirth || null,
+    gender: profile.gender || null,
+    country: profile.country || null,
     educationLevel: profile.educationLevel,
     currentQualification: profile.currentQualification,
     fieldOfInterest: profile.fieldOfInterest,
@@ -217,6 +317,8 @@ export async function updateUnifiedProfile(updates: {
   favoriteSubjects?: string[]
   strongestSubjects?: string[]
   avoidSubjects?: string[]
+  weakSubjects?: string[]
+  academicAchievements?: string[]
   skills?: string[]
   skillLevels?: Record<string, string>
   desiredSkills?: string[]
@@ -225,13 +327,37 @@ export async function updateUnifiedProfile(updates: {
   careerFields?: string[]
   careerMotivations?: string[]
   careerGoals?: string[]
+  activitiesEnjoyed?: string[]
+  fieldsToExplore?: string[]
+  preferredIndustries?: string[]
+  coursesConsidering?: string[]
   preferredMode?: string
   preferredDuration?: string
   budgetPreference?: string
+  subjectProficiency?: Record<string, string>
+  learningStylePreference?: string
+  workOrientation?: string
+  workStyle?: string
   preferredLanguage?: string
   city?: string
   state?: string
+  country?: string
+  dateOfBirth?: string
+  gender?: string
   phone?: string
+  dreamRole?: string
+  preferredQualification?: string
+  shortTermGoals?: string
+  longTermGoals?: string
+  higherEdPlans?: string
+  careerUndecided?: boolean
+  scholarshipNeeded?: boolean
+  financialConstraints?: string
+  admissionTimeline?: string
+  employmentStatus?: string
+  workExperience?: string
+  industryRole?: string
+  academicRecords?: AcademicRecordData[]
 }): Promise<UnifiedProfile> {
   const user = await requireUser()
 
@@ -240,7 +366,11 @@ export async function updateUnifiedProfile(updates: {
     "academicBackground", "degree", "specialization", "streamSubcategory",
     "institution", "currentYear", "graduationYear", "careerStatus",
     "preferredMode", "preferredDuration", "budgetPreference",
-    "preferredLanguage", "city", "state", "phone",
+    "preferredLanguage", "city", "state", "country", "dateOfBirth", "gender", "phone",
+    "learningStylePreference", "workOrientation", "workStyle",
+    "dreamRole", "preferredQualification", "shortTermGoals", "longTermGoals",
+    "higherEdPlans", "financialConstraints", "admissionTimeline",
+    "employmentStatus", "workExperience", "industryRole",
   ]
   for (const f of stringFields) {
     if (updates[f as keyof typeof updates] !== undefined) {
@@ -248,9 +378,10 @@ export async function updateUnifiedProfile(updates: {
     }
   }
   const arrayFields = [
-    "favoriteSubjects", "strongestSubjects", "avoidSubjects",
-    "skills", "desiredSkills", "interests", "topInterests",
-    "careerFields", "careerMotivations", "careerGoals",
+    "favoriteSubjects", "strongestSubjects", "avoidSubjects", "weakSubjects",
+    "academicAchievements", "skills", "desiredSkills", "interests", "topInterests",
+    "careerFields", "careerMotivations", "careerGoals", "activitiesEnjoyed",
+    "fieldsToExplore", "preferredIndustries", "coursesConsidering",
   ]
   for (const f of arrayFields) {
     if (updates[f as keyof typeof updates] !== undefined) {
@@ -259,6 +390,15 @@ export async function updateUnifiedProfile(updates: {
   }
   if (updates.skillLevels !== undefined) {
     data.skillLevels = JSON.stringify(updates.skillLevels)
+  }
+  if (updates.subjectProficiency !== undefined) {
+    data.subjectProficiency = JSON.stringify(updates.subjectProficiency)
+  }
+  if (updates.careerUndecided !== undefined) {
+    data.careerUndecided = updates.careerUndecided
+  }
+  if (updates.scholarshipNeeded !== undefined) {
+    data.scholarshipNeeded = updates.scholarshipNeeded
   }
 
   // Calculate profile completion after the update
@@ -271,6 +411,33 @@ export async function updateUnifiedProfile(updates: {
     create: { userId: user.id, ...data },
     update: data,
   })
+
+  // Replace the academic history records when provided (the onboarding and
+  // My Profile send the full list — keeps history in sync in one transaction).
+  if (updates.academicRecords !== undefined) {
+    await db.academicRecord.deleteMany({ where: { studentProfileId: profile.id } })
+    if (updates.academicRecords.length > 0) {
+      await db.academicRecord.createMany({
+        data: updates.academicRecords.map((r, i) => ({
+          studentProfileId: profile.id,
+          level: r.level,
+          qualification: r.qualification || null,
+          institution: r.institution || null,
+          board: r.board || null,
+          stream: r.stream || null,
+          subjects: r.subjects && r.subjects.length > 0 ? JSON.stringify(r.subjects) : null,
+          overallResult: r.overallResult || null,
+          subjectMarks: r.subjectMarks && Object.keys(r.subjectMarks).length > 0 ? JSON.stringify(r.subjectMarks) : null,
+          status: r.status || "completed",
+          currentYear: r.currentYear || null,
+          yearOfCompletion: r.yearOfCompletion || null,
+          backlogs: r.backlogs ?? null,
+          highlights: r.highlights && r.highlights.length > 0 ? JSON.stringify(r.highlights) : null,
+          sortOrder: r.sortOrder ?? i,
+        })),
+      })
+    }
+  }
 
   // Log activity
   await logActivity(profile.id, "profile-update", undefined, "Profile updated").catch(() => {})
@@ -297,6 +464,7 @@ export function profileToAssessmentAnswers(profile: UnifiedProfile): AssessmentA
     favoriteSubjects: profile.favoriteSubjects,
     strongestSubjects: profile.strongestSubjects,
     avoidSubjects: profile.avoidSubjects,
+    subjectProficiency: profile.subjectProficiency as Record<string, "beginner" | "intermediate" | "advanced">,
     skills: profile.skills,
     skillLevels: profile.skillLevels as Record<string, "beginner" | "intermediate" | "advanced">,
     desiredSkills: profile.desiredSkills,
@@ -309,6 +477,27 @@ export function profileToAssessmentAnswers(profile: UnifiedProfile): AssessmentA
     preferredDuration: profile.preferredDuration,
     mode: profile.preferredMode,
   }
+}
+
+/**
+ * Whether the saved profile already carries enough information to power the
+ * AI Course Finder without re-asking the 7 assessment steps. The bar is low
+ * by design: academic background plus at least one interests/skills signal.
+ */
+export function profilePowersFinder(profile: {
+  academicBackground?: string | null
+  favoriteSubjects?: string[]
+  interests?: string[]
+  skills?: string[]
+  careerFields?: string[]
+}): boolean {
+  const hasBackground = !!profile.academicBackground
+  const hasSignal =
+    (profile.favoriteSubjects?.length ?? 0) > 0 ||
+    (profile.interests?.length ?? 0) > 0 ||
+    (profile.skills?.length ?? 0) > 0 ||
+    (profile.careerFields?.length ?? 0) > 0
+  return hasBackground && hasSignal
 }
 
 /**

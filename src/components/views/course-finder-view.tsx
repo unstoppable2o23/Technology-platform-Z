@@ -106,6 +106,7 @@ import { cn } from "@/lib/utils"
 import type { AssessmentAnswers, ScoredCourse } from "@/lib/course-finder"
 import { SKILL_TAXONOMY, ALL_SKILLS, searchSkills, suggestDesiredSkills } from "@/lib/skill-taxonomy"
 import { ACADEMIC_BACKGROUNDS, BACKGROUND_TO_EDUCATION_LEVEL, BACKGROUND_TO_STREAM, inferStreamFromDegree } from "@/lib/academic-backgrounds"
+import { profilePowersFinder } from "@/lib/student-profile-service"
 import { CAREER_FIELDS, ALL_CAREER_FIELDS, getCareerGoalsForFields } from "@/lib/career-fields"
 import type { CareerPathRecommendation } from "@/lib/career-path-engine"
 import { useAutoAdvance } from "@/lib/use-auto-scroll"
@@ -1500,7 +1501,10 @@ export function CourseFinderView() {
   const [desiredSkillSearch, setDesiredSkillSearch] = useState("")
 
   // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
-  // Load the student's shared profile and offer to auto-fill the assessment.
+  // Load the student's shared profile. When it already carries enough
+  // information, recommendations are generated directly from it — the student
+  // never answers the same questions again. Partial profiles prefill the
+  // assessment so only missing bits are asked.
   const { data: profileData } = useQuery<{ profile: Record<string, unknown> | null }>({
     queryKey: ["profile"],
     queryFn: async () => {
@@ -1513,7 +1517,7 @@ export function CourseFinderView() {
   })
   const profileLoaded = !!(profileData?.profile && (profileData.profile as any).academicBackground)
 
-  const loadFromProfile = () => {
+  const loadFromProfile = (silent = false) => {
     const p = profileData?.profile as any
     if (!p) return
     setAnswers((a) => ({
@@ -1539,8 +1543,55 @@ export function CourseFinderView() {
       preferredDuration: p.preferredDuration || "any",
       mode: p.preferredMode || "any",
     }))
-    toast.success("Loaded from your profile — update anything and continue")
+    if (!silent) {
+      toast.success("Loaded from your profile — update anything and continue")
+    }
   }
+
+  // --- Auto profile mode ---------------------------------------------------
+  // Runs once when the profile query resolves:
+  //   rich profile  -> generate recommendations immediately (skip assessment)
+  //   partial profile -> silently prefill the assessment (ask only what's missing)
+  const profileAutoRanRef = useRef(false)
+  const [profileAutoMode, setProfileAutoMode] = useState(false)
+  const [profilePrefilled, setProfilePrefilled] = useState(false)
+  useEffect(() => {
+    const p = profileData?.profile as any
+    if (!p || profileAutoRanRef.current) return
+    profileAutoRanRef.current = true
+    if (profilePowersFinder(p)) {
+      const mapped: AssessmentAnswers = {
+        currentEducation: p.currentEducation || BACKGROUND_TO_EDUCATION_LEVEL[p.academicBackground] || "12th",
+        stream: (p.degree && inferStreamFromDegree(p.degree)) || p.stream || BACKGROUND_TO_STREAM[p.academicBackground] || "Science",
+        streamSubcategory: p.streamSubcategory || undefined,
+        academicBackground: p.academicBackground,
+        degree: p.degree || undefined,
+        specialization: p.specialization || undefined,
+        yearOfStudy: p.currentYear || undefined,
+        favoriteSubjects: p.favoriteSubjects || [],
+        strongestSubjects: p.strongestSubjects || [],
+        avoidSubjects: p.avoidSubjects || [],
+        subjectProficiency: p.subjectProficiency || undefined,
+        skills: p.skills || [],
+        skillLevels: p.skillLevels || undefined,
+        desiredSkills: p.desiredSkills || [],
+        interests: p.interests || [],
+        topInterests: p.topInterests || [],
+        careerFields: p.careerFields || [],
+        careerGoals: p.careerGoals || [],
+        careerMotivations: p.careerMotivations || [],
+        budget: p.budgetPreference || "any",
+        preferredDuration: p.preferredDuration || "any",
+        mode: p.preferredMode || "any",
+      }
+      setAnswers(mapped)
+      setProfileAutoMode(true)
+      finderMutation.mutate(mapped)
+    } else if (p.academicBackground || (p.favoriteSubjects && p.favoriteSubjects.length > 0)) {
+      loadFromProfile(true)
+      setProfilePrefilled(true)
+    }
+  }, [profileData])
 
   // --- Results / dialog / saved state ---
   const [viewingCourse, setViewingCourse] = useState<FinderCourse | null>(null)
@@ -1766,12 +1817,15 @@ export function CourseFinderView() {
 
   const handleEditAnswers = () => {
     finderMutation.reset()
+    setProfileAutoMode(false)
     setDirection(-1)
     setStep(0)
   }
 
   const handleStartOver = () => {
     finderMutation.reset()
+    setProfileAutoMode(false)
+    setProfilePrefilled(false)
     setAnswers({
       currentEducation: "",
       stream: "",
@@ -2856,7 +2910,30 @@ export function CourseFinderView() {
         {/* --- Tab 1: Assessment ---------------------------------------- */}
         <TabsContent value="assessment" className="mt-6">
           {showResults ? (
-            <AssessmentResults
+            <div className="space-y-4">
+              {profileAutoMode && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Compass className="h-4 w-4 text-primary" />
+                    <span>
+                      These recommendations were generated directly from your saved Student Profile — no
+                      repeated questions. Update your profile anytime from
+                      <button
+                        type="button"
+                        className="mx-1 font-medium text-primary underline-offset-2 hover:underline"
+                        onClick={() => (window.location.href = "/my-profile")}
+                      >
+                        My Profile
+                      </button>
+                      to refresh them.
+                    </span>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={handleEditAnswers}>
+                    Refine Answers
+                  </Button>
+                </div>
+              )}
+              <AssessmentResults
               data={finderMutation.data!}
               savedIds={savedIds}
               compareIds={compareIds}
@@ -2869,21 +2946,29 @@ export function CourseFinderView() {
               onPrint={handlePrint}
               generatedAt={generatedAt}
             />
+            </div>
           ) : finderMutation.isPending ? (
             <AssessmentLoading />
           ) : (
             <Card className="rounded-2xl">
               <CardHeader>
-                {/* Load from profile banner */}
-                {profileLoaded && step === 0 && (
+                {/* Load from profile banner — only when the profile wasn't
+                    already auto-applied above */}
+                {profileLoaded && step === 0 && !profileAutoMode && !profilePrefilled && (
                   <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Compass className="h-4 w-4 text-primary" />
                       <span>You have a saved profile. Load it to skip re-entering your information.</span>
                     </div>
-                    <Button size="sm" variant="outline" onClick={loadFromProfile}>
+                    <Button size="sm" variant="outline" onClick={() => loadFromProfile(false)}>
                       Load from Profile
                     </Button>
+                  </div>
+                )}
+                {profilePrefilled && step === 0 && !profileAutoMode && (
+                  <div className="mb-3 flex items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+                    <Compass className="h-4 w-4 text-primary" />
+                    <span>Pre-filled from your Student Profile — just complete what’s missing.</span>
                   </div>
                 )}
                 {/* Progress bar + step indicators */}

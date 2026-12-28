@@ -52,6 +52,11 @@ import { cn } from "@/lib/utils"
 import { ACADEMIC_BACKGROUNDS } from "@/lib/academic-backgrounds"
 import { CAREER_FIELDS } from "@/lib/career-fields"
 import { SKILL_TAXONOMY, ALL_SKILLS, searchSkills, suggestDesiredSkills } from "@/lib/skill-taxonomy"
+import {
+  SUBJECT_CATEGORIES,
+  WORK_ORIENTATION_OPTIONS,
+  WORK_STYLE_OPTIONS,
+} from "@/lib/unified-profile-config"
 
 type UnifiedProfile = {
   id: string
@@ -64,11 +69,31 @@ type UnifiedProfile = {
   currentYear: string | null
   graduationYear: string | null
   careerStatus: string | null
+  academicRecords?: {
+    id?: string
+    level: string
+    qualification?: string | null
+    institution?: string | null
+    board?: string | null
+    stream?: string | null
+    subjects?: string[]
+    overallResult?: string | null
+    subjectMarks?: Record<string, string>
+    status?: string
+    currentYear?: string | null
+    yearOfCompletion?: string | null
+    backlogs?: number | null
+    highlights?: string[]
+    sortOrder?: number
+  }[]
   currentEducation: string
   stream: string
   favoriteSubjects: string[]
   strongestSubjects: string[]
   avoidSubjects: string[]
+  weakSubjects?: string[]
+  academicAchievements?: string[]
+  learningStylePreference?: string | null
   skills: string[]
   skillLevels: Record<string, string>
   desiredSkills: string[]
@@ -77,9 +102,33 @@ type UnifiedProfile = {
   careerFields: string[]
   careerMotivations: string[]
   careerGoals: string[]
+  activitiesEnjoyed?: string[]
+  fieldsToExplore?: string[]
+  preferredIndustries?: string[]
+  coursesConsidering?: string[]
+  workOrientation?: string | null
+  workStyle?: string | null
   preferredMode: string
   preferredDuration: string
   budgetPreference: string
+  subjectProficiency?: Record<string, string>
+  // Stage 7 — Career aspirations
+  dreamRole?: string | null
+  preferredQualification?: string | null
+  shortTermGoals?: string | null
+  longTermGoals?: string | null
+  higherEdPlans?: string | null
+  careerUndecided?: boolean
+  // Stage 8 — Constraints
+  scholarshipNeeded?: boolean
+  admissionTimeline?: string | null
+  employmentStatus?: string | null
+  workExperience?: string | null
+  industryRole?: string | null
+  // Stage 1 — Personal
+  dateOfBirth?: string | null
+  gender?: string | null
+  country?: string | null
   // Preferred Mode selections (onboarding step 8) — optional: present only when
   // the GET /api/profile response includes them
   preferredEmploymentTypes?: string[]
@@ -261,6 +310,50 @@ export function MyProfileView() {
       {/* Counsellor sharing & privacy */}
       <CounsellorSharingCard />
 
+      {/* Personal Information */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ShieldCheck className="h-5 w-5 text-primary" /> Personal Information
+          </CardTitle>
+          <CardDescription>Basic details from your unified profile</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Date of Birth / Age</label>
+            <Input value={merged.dateOfBirth || ""} onChange={(e) => update("dateOfBirth", e.target.value)} placeholder="DD/MM/YYYY or 16 years" />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Gender</label>
+            <Select value={merged.gender || ""} onValueChange={(v) => update("gender", v)}>
+              <SelectTrigger className="w-full"><SelectValue placeholder="Select" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Female">Female</SelectItem>
+                <SelectItem value="Male">Male</SelectItem>
+                <SelectItem value="Non-binary">Non-binary</SelectItem>
+                <SelectItem value="Prefer not to say">Prefer not to say</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Country</label>
+            <Input value={merged.country || ""} onChange={(e) => update("country", e.target.value)} placeholder="e.g., India" />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">State / Province</label>
+            <Input value={merged.state || ""} onChange={(e) => update("state", e.target.value)} placeholder="e.g., Maharashtra" />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">City</label>
+            <Input value={merged.city || ""} onChange={(e) => update("city", e.target.value)} placeholder="e.g., Pune" />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Phone</label>
+            <Input value={merged.phone || ""} onChange={(e) => update("phone", e.target.value)} placeholder="+91 98765 43210" />
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Academic Background */}
       <Card className="mb-6">
         <CardHeader>
@@ -329,6 +422,147 @@ export function MyProfileView() {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Academic History (multi-record journey) */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <GraduationCap className="h-5 w-5 text-primary" /> Academic History
+          </CardTitle>
+          <CardDescription>
+            Your education journey from school through college — add a record when you move to the next stage
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {(merged.academicRecords || []).map((rec, i) => (
+            <div key={rec.id || i} className="rounded-lg border p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-primary">
+                  {levelLabel(rec.level)} · {rec.status || "completed"}
+                </span>
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() =>
+                    update("academicRecords", (merged.academicRecords || []).filter((_, idx) => idx !== i))
+                  }
+                  aria-label="Remove record"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  value={rec.qualification || ""}
+                  onChange={(e) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, qualification: e.target.value } : r
+                    ))
+                  }
+                  placeholder="Qualification (e.g., Class 10, B.Tech)"
+                />
+                <Input
+                  value={rec.institution || ""}
+                  onChange={(e) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, institution: e.target.value } : r
+                    ))
+                  }
+                  placeholder="Institution"
+                />
+                <Input
+                  value={rec.overallResult || ""}
+                  onChange={(e) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, overallResult: e.target.value } : r
+                    ))
+                  }
+                  placeholder="Result (e.g., 92%, 8.4 CGPA)"
+                />
+                <Input
+                  value={rec.yearOfCompletion || ""}
+                  onChange={(e) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, yearOfCompletion: e.target.value } : r
+                    ))
+                  }
+                  placeholder="Year (e.g., 2024 / Expected 2027)"
+                />
+              </div>
+              {rec.subjects && rec.subjects.length > 0 && (
+                <p className="mt-2 text-xs text-muted-foreground">Subjects: {rec.subjects.join(", ")}</p>
+              )}
+            </div>
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              update("academicRecords", [
+                ...(merged.academicRecords || []),
+                { level: "undergraduate", qualification: "", institution: "", overallResult: "", yearOfCompletion: "", status: "pursuing", subjects: [] },
+              ])
+            }
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" /> Add education stage
+          </Button>
+          {(!merged.academicRecords || merged.academicRecords.length === 0) && (
+            <p className="text-xs text-muted-foreground">
+              No history saved yet — records created here power smarter recommendations.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Academic Strengths */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Star className="h-5 w-5 text-primary" /> Academic Strengths
+          </CardTitle>
+          <CardDescription>Strong and weak subjects shape which courses suit you best</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <SubjectChipsRow
+            label={`Favourite Subjects (${merged.favoriteSubjects?.length || 0})`}
+            selected={merged.favoriteSubjects || []}
+            onToggle={(s) => update("favoriteSubjects", toggleInArray(merged.favoriteSubjects || [], s))}
+          />
+          <SubjectChipsRow
+            label={`Strongest Subjects (${merged.strongestSubjects?.length || 0})`}
+            selected={merged.strongestSubjects || []}
+            onToggle={(s) => update("strongestSubjects", toggleInArray(merged.strongestSubjects || [], s))}
+          />
+          <SubjectChipsRow
+            label={`Subjects Needing Improvement (${merged.weakSubjects?.length || 0})`}
+            selected={merged.weakSubjects || []}
+            onToggle={(s) => update("weakSubjects", toggleInArray(merged.weakSubjects || [], s))}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Learning Style Preference</label>
+              <Select value={merged.learningStylePreference || ""} onValueChange={(v) => update("learningStylePreference", v)}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Select preference" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="practical">Practical — labs, projects, hands-on</SelectItem>
+                  <SelectItem value="theoretical">Theoretical — concepts, analysis</SelectItem>
+                  <SelectItem value="balanced">Balanced mix</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Academic Achievements</label>
+              <Input
+                value={(merged.academicAchievements || []).join(", ")}
+                onChange={(e) =>
+                  update("academicAchievements", e.target.value.split(",").map((s) => s.trim()).filter(Boolean))
+                }
+                placeholder="Olympiads, competitions — separate with commas"
+              />
             </div>
           </div>
         </CardContent>
@@ -525,15 +759,15 @@ export function MyProfileView() {
         </CardContent>
       </Card>
 
-      {/* Career Goals */}
+      {/* Career Goals & Aspirations */}
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
-            <Target className="h-5 w-5 text-primary" /> Career Goals
+            <Target className="h-5 w-5 text-primary" /> Career Goals & Aspirations
           </CardTitle>
-          <CardDescription>What do you want to become?</CardDescription>
+          <CardDescription>What do you want to become? Not sure yet? That's fine too.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
             {merged.careerGoals?.map((g) => (
               <button
@@ -545,9 +779,41 @@ export function MyProfileView() {
                 {g} <X className="h-3 w-3" />
               </button>
             ))}
-            {(!merged.careerGoals || merged.careerGoals.length === 0) && (
+            {(!merged.careerGoals || merged.careerGoals.length === 0) && !merged.careerUndecided && (
               <span className="text-xs text-muted-foreground">No career goals set yet — add some from the Career Predictor or Course Finder.</span>
             )}
+            {merged.careerUndecided && (
+              <Badge variant="outline" className="border-primary/40 text-primary">
+                Still exploring — discovering suitable options
+              </Badge>
+            )}
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Dream Role</label>
+              <Input value={merged.dreamRole || ""} onChange={(e) => update("dreamRole", e.target.value)} placeholder="e.g., AI Researcher" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Preferred Qualification</label>
+              <Select value={merged.preferredQualification || ""} onValueChange={(v) => update("preferredQualification", v)}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Select level" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="UG">Undergraduate / Bachelor&apos;s</SelectItem>
+                  <SelectItem value="PG">Postgraduate / Master&apos;s</SelectItem>
+                  <SelectItem value="Diploma">Diploma / Certificate</SelectItem>
+                  <SelectItem value="Doctoral">PhD / Doctoral</SelectItem>
+                  <SelectItem value="Foundation">Foundation / Pathway</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Short-term Goals</label>
+              <Input value={merged.shortTermGoals || ""} onChange={(e) => update("shortTermGoals", e.target.value)} placeholder="e.g., Crack JEE Mains, score 90%+" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Long-term Ambitions</label>
+              <Input value={merged.longTermGoals || ""} onChange={(e) => update("longTermGoals", e.target.value)} placeholder="e.g., Lead an AI team, start my own company" />
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -637,6 +903,54 @@ export function MyProfileView() {
           </Card>
         </div>
       )}
+    </div>
+  )
+}
+
+// ---- Helpers ----------------------------------------------------------------
+
+function levelLabel(level: string): string {
+  switch (level) {
+    case "school-10": return "Class 10"
+    case "school-12": return "Class 12"
+    case "diploma": return "Diploma"
+    case "undergraduate": return "Undergraduate"
+    case "postgraduate": return "Postgraduate"
+    case "working": return "Graduate / Working"
+    default: return level
+  }
+}
+
+function SubjectChipsRow({
+  label,
+  selected,
+  onToggle,
+}: {
+  label: string
+  selected: string[]
+  onToggle: (subject: string) => void
+}) {
+  const allSubjects = SUBJECT_CATEGORIES.flatMap((c) => c.items)
+  return (
+    <div>
+      <div className="mb-1.5 text-sm font-semibold">{label}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {allSubjects.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => onToggle(s)}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
+              selected.includes(s)
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border hover:border-primary/40",
+            )}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

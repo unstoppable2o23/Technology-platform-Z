@@ -79,22 +79,29 @@ export async function PUT(req: Request) {
     // Map legacy fields for backward compatibility
     const updates: Record<string, any> = {}
 
-    // New unified fields
+    // New unified fields (Phase 1 + Phase 2 — Complete Student Profile)
     const stringFields = [
       "academicBackground", "degree", "specialization", "streamSubcategory",
       "institution", "currentYear", "graduationYear", "careerStatus",
       "preferredMode", "preferredDuration", "budgetPreference",
-      "preferredLanguage", "city", "state", "phone",
+      "preferredLanguage", "city", "state", "country", "dateOfBirth", "gender", "phone",
+      "learningStylePreference", "workOrientation", "workStyle",
+      "dreamRole", "preferredQualification", "shortTermGoals", "longTermGoals",
+      "higherEdPlans", "financialConstraints", "admissionTimeline",
+      "employmentStatus", "workExperience", "industryRole",
     ]
     for (const f of stringFields) {
-      if (body[f] !== undefined) updates[f] = body[f]
+      if (body[f] !== undefined && body[f] !== null && typeof body[f] === "string") updates[f] = body[f]
     }
+    if (typeof body.careerUndecided === "boolean") updates.careerUndecided = body.careerUndecided
+    if (typeof body.scholarshipNeeded === "boolean") updates.scholarshipNeeded = body.scholarshipNeeded
 
     // Array fields
     const arrayFields = [
-      "favoriteSubjects", "strongestSubjects", "avoidSubjects",
-      "skills", "desiredSkills", "interests", "topInterests",
-      "careerFields", "careerMotivations", "careerGoals",
+      "favoriteSubjects", "strongestSubjects", "avoidSubjects", "weakSubjects",
+      "academicAchievements", "skills", "desiredSkills", "interests", "topInterests",
+      "careerFields", "careerMotivations", "careerGoals", "activitiesEnjoyed",
+      "fieldsToExplore", "preferredIndustries", "coursesConsidering",
     ]
     for (const f of arrayFields) {
       if (Array.isArray(body[f])) updates[f] = body[f]
@@ -102,6 +109,30 @@ export async function PUT(req: Request) {
 
     if (body.skillLevels && typeof body.skillLevels === "object") {
       updates.skillLevels = body.skillLevels
+    }
+    if (body.subjectProficiency && typeof body.subjectProficiency === "object") {
+      updates.subjectProficiency = body.subjectProficiency
+    }
+    // Academic history records (full-list replace semantics)
+    if (Array.isArray(body.academicRecords)) {
+      updates.academicRecords = body.academicRecords
+        .filter((r: any) => r && typeof r.level === "string")
+        .map((r: any, i: number) => ({
+          level: String(r.level),
+          qualification: r.qualification ?? null,
+          institution: r.institution ?? null,
+          board: r.board ?? null,
+          stream: r.stream ?? null,
+          subjects: Array.isArray(r.subjects) ? r.subjects.map(String) : [],
+          overallResult: r.overallResult ?? null,
+          subjectMarks: (r.subjectMarks && typeof r.subjectMarks === "object") ? r.subjectMarks : {},
+          status: typeof r.status === "string" ? r.status : "completed",
+          currentYear: r.currentYear ?? null,
+          yearOfCompletion: r.yearOfCompletion ?? null,
+          backlogs: typeof r.backlogs === "number" ? r.backlogs : null,
+          highlights: Array.isArray(r.highlights) ? r.highlights.map(String) : [],
+          sortOrder: typeof r.sortOrder === "number" ? r.sortOrder : i,
+        }))
     }
 
     // Legacy fields (keep for backward compat with onboarding)

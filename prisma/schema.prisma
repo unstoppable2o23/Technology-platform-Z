@@ -151,10 +151,43 @@ model StudentProfile {
   preferredDuration  String?  // 1-2, 3-4, 2, any
   budgetPreference   String?  // under-5L, 5-10L, 10-20L, 20L+, any
 
+  // ---- Unified Student Profile & Academic Assessment (Phase 2) ----
+  // Stage 1 — Personal Information
+  dateOfBirth        String?  // ISO date or free-text age
+  gender              String?  // optional
+  country            String?
+  // Stage 4 — Academic Strengths
+  subjectProficiency String?  // JSON map subject -> beginner/intermediate/advanced
+  weakSubjects        String?  // JSON array (need improvement — distinct from avoidSubjects)
+  academicAchievements String? // JSON array (olympiads, competitions, exam achievements)
+  learningStylePreference String? // practical, theoretical, balanced
+  // Stage 6 — Interests & Personality
+  activitiesEnjoyed  String?  // JSON array
+  workOrientation    String?  // analytical, creative, technical, research, people-oriented
+  workStyle          String?  // independent, team, both
+  fieldsToExplore    String?  // JSON array of subjects/industries to explore
+  // Stage 7 — Career Aspirations
+  dreamRole          String?
+  preferredIndustries String? // JSON array
+  coursesConsidering String?  // JSON array
+  preferredQualification String? // UG, PG, Diploma, Doctoral, ...
+  shortTermGoals     String?
+  longTermGoals      String?
+  higherEdPlans      String?  // higher-education plan after current level
+  careerUndecided    Boolean? // true = "Not sure yet, help me discover"
+  // Stage 8 — Study Preferences & Constraints
+  scholarshipNeeded  Boolean?
+  financialConstraints String? // optional free text
+  admissionTimeline  String?  // preferred admission timeline
+  employmentStatus   String?  // for working professionals
+  workExperience     String?  // years / description
+  industryRole       String?  // current industry & role (working professionals)
+
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   counsellor         CounsellorProfile? @relation(fields: [counsellorId], references: [id], onDelete: SetNull)
 
   // Unified profile relations
+  academicRecords    AcademicRecord[]
   studentSkills       StudentSkill[]
   studentInterests    StudentInterest[]
   studentGoals        StudentGoal[]
@@ -167,6 +200,34 @@ model StudentProfile {
   projects            Project[]
   counsellingNotes    CounsellingNote[]
   shareConsent        ProfileShareConsent?
+}
+
+// Multi-record academic history — one row per completed / ongoing stage of the
+// student's education journey (Class 10, Class 12, Diploma, UG, PG, work).
+// The denormalized fields on StudentProfile (academicBackground, degree, ...)
+// always mirror the LATEST record so the recommendation engines keep working.
+model AcademicRecord {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  level             String   // school-10 | school-12 | diploma | undergraduate | postgraduate | working
+  qualification     String?  // "Class 10", "Class 12 — Science (PCM)", "B.Tech"
+  institution       String?  // school / college / university name
+  board             String?  // CBSE, ICSE, State Board, University, ...
+  stream            String?  // Science PCM, Commerce, Arts, ...
+  subjects          String?  // JSON array of subjects studied
+  overallResult     String?  // percentage / CGPA / grade text
+  subjectMarks      String?  // JSON map subject -> marks text
+  status            String   @default("completed") // completed | pursuing | expected
+  currentYear       String?  // "1st Year", "3rd Semester", "Final Year"
+  yearOfCompletion  String?  // "2024" or "Expected 2027"
+  backlogs          Int?
+  highlights        String?  // JSON array of project/internship/research notes
+  sortOrder         Int      @default(0) // 0 = earliest; higher = more recent
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  @@index([studentProfileId])
 }
 
 model Country {
