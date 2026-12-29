@@ -20,10 +20,11 @@
  */
 
 import * as React from "react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
+import { useStudentProfile } from "@/hooks/use-student-profile"
 import {
   Activity,
   Apple,
@@ -1905,9 +1906,11 @@ function ComparePicker({
 function PredictionForm({
   onPredicted,
   initialInput,
+  profileBanner,
 }: {
   onPredicted: (res: PredictResponse) => void
   initialInput?: PredictionInput
+  profileBanner?: string | null
 }) {
   const [education, setEducation] = useState<string>(initialInput?.currentEducation || "12th")
   const [stream, setStream] = useState<string>(initialInput?.stream || "Science")
@@ -1967,6 +1970,20 @@ function PredictionForm({
     setGoals([])
   }
 
+  // Auto-predict once when the unified profile supplied enough information
+  // (the student never re-answers what they already told us). Purely additive:
+  // only fires for logged-in students with a rich saved profile.
+  const autoRanRef = useRef(false)
+  useEffect(() => {
+    if (autoRanRef.current || !initialInput) return
+    autoRanRef.current = true
+    const richEnough =
+      initialInput.subjects.length > 0 || initialInput.interests.length > 0
+    if (richEnough && !mutation.isPending) {
+      mutation.mutate({ ...initialInput, limit: PREDICT_LIMIT })
+    }
+  }, [initialInput])
+
   return (
     <Card className="rounded-2xl">
       <CardHeader>
@@ -1974,11 +1991,20 @@ function PredictionForm({
           <Sparkles className="h-3.5 w-3.5" /> Tell us about yourself
         </div>
         <CardTitle className="text-2xl">Predict Your Future Career</CardTitle>
-        <CardDescription>
-          Fill in your profile below and our rule-based engine will match you
-          against the complete Career Library — 140+ established and emerging
-          paths, each linked to relevant courses.
-        </CardDescription>
+        {profileBanner ? (
+          <CardDescription>
+            <span className="font-medium text-primary">Prefilled from your profile</span>
+            {profileBanner ? ` — ${profileBanner}. ` : ""}
+            Everything below is loaded from your saved profile; adjust anything
+            and predict again.
+          </CardDescription>
+        ) : (
+          <CardDescription>
+            Fill in your profile below and our rule-based engine will match you
+            against the complete Career Library — 140+ established and emerging
+            paths, each linked to relevant courses.
+          </CardDescription>
+        )}
       </CardHeader>
 
       <CardContent className="space-y-6">
@@ -2677,6 +2703,14 @@ export function CareerPredictorView() {
   const [compareIds, setCompareIds] = useState<string[]>(() => readSessionSet(COMPARE_KEY))
   const [expandedRoadmapId, setExpandedRoadmapId] = useState<string | null>(null)
 
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // The saved student profile prefills the prediction form (education,
+  // stream, subjects, skills, interests, goals) and auto-runs the prediction
+  // when the profile carries enough information. Guests and profile-less
+  // users get the classic empty form — nothing is asked twice.
+  const { profile, signals } = useStudentProfile()
+  const profilePrefill = profile ? signals.predictorInput : null
+
   // --- Guest access ---
   const isGuest = useIsGuest()
   const { isOpen: signupOpen, showPrompt, closePrompt, createAccount, login } = useSignupPrompt()
@@ -2812,7 +2846,11 @@ export function CareerPredictorView() {
         {/* Tab 1 — Predict */}
         <TabsContent value="predict" className="space-y-8">
           <div className="no-print">
-            <PredictionForm onPredicted={handlePredicted} />
+            <PredictionForm
+              onPredicted={handlePredicted}
+              initialInput={profilePrefill ?? undefined}
+              profileBanner={profile ? signals.summary : null}
+            />
           </div>
 
           <div id="predict-results" className="no-print">

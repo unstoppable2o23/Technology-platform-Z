@@ -167,7 +167,13 @@ export async function PUT(req: Request) {
       if (typeof body[f] === "string") legacyData[f] = body[f]
     }
     if (typeof body.examsPlanned === "string") legacyData.examsPlanned = body.examsPlanned
+    else if (Array.isArray(body.examsPlanned) && body.examsPlanned.length > 0) {
+      legacyData.examsPlanned = JSON.stringify(body.examsPlanned.map(String))
+    }
     if (typeof body.targetCountries === "string") legacyData.targetCountries = body.targetCountries
+    else if (Array.isArray(body.targetCountries) && body.targetCountries.length > 0) {
+      legacyData.targetCountries = JSON.stringify(body.targetCountries.map(String))
+    }
     if (typeof body.onboardingComplete === "boolean") legacyData.onboardingComplete = body.onboardingComplete
 
     // Preferred Mode selections (onboarding step 8) — all optional. Accept a raw

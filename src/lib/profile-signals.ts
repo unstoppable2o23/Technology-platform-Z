@@ -90,7 +90,7 @@ export type ProfileSignals = {
 // Mappings (kept local & explicit so they are easy to audit and test)
 // ---------------------------------------------------------------------------
 
-/** academic background id -> scholarship level (DB: UG | PG | DOCTORAL). */
+/** academic background id -> scholarship level for a CURRENTLY-ENROLLED student (DB: UG | PG | DOCTORAL). */
 const BACKGROUND_TO_SCHOLARSHIP_LEVEL: Record<string, string> = {
   "10th": "UG",
   "12th-science": "UG",
@@ -103,6 +103,22 @@ const BACKGROUND_TO_SCHOLARSHIP_LEVEL: Record<string, string> = {
   phd: "DOCTORAL",
 }
 
+/** academic background id -> NEXT scholarship level (what a COMPLETED student applies for). */
+const BACKGROUND_TO_NEXT_SCHOLARSHIP_LEVEL: Record<string, string> = {
+  "10th": "UG",
+  "12th-science": "UG",
+  "12th-commerce": "UG",
+  "12th-arts": "UG",
+  diploma: "UG",
+  iti: "UG",
+  undergraduate: "PG",
+  postgraduate: "DOCTORAL",
+  phd: "DOCTORAL",
+  working: "PG",
+  "career-changer": "PG",
+  other: "UG",
+}
+
 /** internal education level -> human label. */
 const LEVEL_TO_LABEL: Record<string, string> = {
   "10th": "Class 10",
@@ -113,7 +129,7 @@ const LEVEL_TO_LABEL: Record<string, string> = {
 }
 
 /** internal education level -> university degree filter (DB enum). */
-const LEVEL_TO_DEGREE_TYPE: Record<string, string> = {
+const LEVEL_TO_DEGREE_TYPE: Record<string, string | null> = {
   "10th": "UG",
   "12th": "UG",
   UG: "PG", // current UG students browse PG options (their next step)
@@ -148,12 +164,13 @@ export const INTERVIEW_CATEGORIES = [
 /** career interest label (as stored in profile.careerFields / interests) -> interview category. */
 const FIELD_TO_INTERVIEW_CATEGORY: Array<[RegExp, string]> = [
   [/medicine|healthcare|doctor|nursing|dentist|pharm|hospitality|psychology|counsel/i, "Medical & Healthcare"],
+  [/humanities|social science|literature|history|philosoph/i, "Arts & Humanities"],
+  [/design|fashion|animation|film|music|photograph|architecture|media/i, "Design"],
   [/computer|ai|data|software|it|technology|coding|cyber|cloud/i, "Engineering"],
-  [/engineering|mechanical|civil|electrical|electronics|robot|aerospace|architecture/i, "Engineering"],
+  [/engineering|mechanical|civil|electrical|electronics|robot|aerospace/i, "Engineering"],
   [/finance|commerce|account|banking|economics|investment/i, "Commerce & Finance"],
   [/business|management|entrepreneur|marketing|startup/i, "Business & Management"],
   [/law|legal|advocate/i, "Law"],
-  [/design|art|fashion|animation|media|film|music|photograph/i, "Design"],
   [/education|teaching|academic|professor/i, "Education"],
   [/agricultur|farm|food tech|environment|sustainab|science|research|biolog|physics|chemistry/i, "Arts & Humanities"],
 ]
@@ -180,7 +197,7 @@ const LANGUAGE_EXAM_HINTS: Array<[RegExp, string]> = [
 // ---------------------------------------------------------------------------
 
 export function deriveProfileSignals(profile: ProfileLike | null | undefined): ProfileSignals {
-  if (!profile) return emptySignals()
+  if (!profile || !hasMeaningfulInfo(profile)) return emptySignals()
   const hasProfile = true
 
   const background = profile.academicBackground || null
@@ -188,10 +205,22 @@ export function deriveProfileSignals(profile: ProfileLike | null | undefined): P
     (background && BACKGROUND_TO_EDUCATION_LEVEL[background]) ||
     null
 
+  // A COMPLETED qualification moves the scholarship target to the next
+  // level (a finished B.Com applies for PG scholarships, not UG ones).
+  const isCompleted =
+    /completed|graduat/i.test(profile.currentYear || "") ||
+    /completed|graduate|working/i.test(profile.careerStatus || "")
+  const baseScholarshipLevel = background
+    ? isCompleted
+      ? BACKGROUND_TO_NEXT_SCHOLARSHIP_LEVEL[background]
+      : BACKGROUND_TO_SCHOLARSHIP_LEVEL[background]
+    : null
+
   // --- scholarship levels: current level + "All" -------------------------
   const scholarshipLevels = ["All"]
-  const sch = background ? BACKGROUND_TO_SCHOLARSHIP_LEVEL[background] : null
-  if (sch && !scholarshipLevels.includes(sch)) scholarshipLevels.push(sch)
+  if (baseScholarshipLevel && !scholarshipLevels.includes(baseScholarshipLevel)) {
+    scholarshipLevels.push(baseScholarshipLevel)
+  }
 
   // --- study-abroad plan ---------------------------------------------------
   const dest = (profile.studyDestination || "").toLowerCase()
@@ -321,6 +350,35 @@ function buildSummary(profile: ProfileLike): string | null {
   }
   if (parts.length === 0 && profile.institution) return profile.institution
   return parts.length > 0 ? parts.join(" · ") : null
+}
+
+/** A profile only counts when it carries at least one meaningful field. */
+function hasMeaningfulInfo(profile: ProfileLike): boolean {
+  return (
+    !!profile.academicBackground ||
+    !!profile.degree ||
+    !!profile.specialization ||
+    !!profile.institution ||
+    !!profile.currentYear ||
+    !!profile.careerStatus ||
+    !!profile.educationCountry ||
+    !!profile.stream ||
+    !!profile.dreamRole ||
+    (profile.favoriteSubjects?.length ?? 0) > 0 ||
+    (profile.strongestSubjects?.length ?? 0) > 0 ||
+    (profile.skills?.length ?? 0) > 0 ||
+    (profile.interests?.length ?? 0) > 0 ||
+    (profile.careerFields?.length ?? 0) > 0 ||
+    (profile.careerGoals?.length ?? 0) > 0 ||
+    (profile.examsPlanned?.length ?? 0) > 0 ||
+    (profile.targetCountries?.length ?? 0) > 0 ||
+    !!profile.studyDestination ||
+    !!profile.budgetPreference ||
+    !!profile.preferredMode ||
+    !!profile.preferredDuration ||
+    profile.scholarshipNeeded === true ||
+    profile.careerUndecided === true
+  )
 }
 
 export function emptySignals(): ProfileSignals {

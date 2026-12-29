@@ -6,7 +6,7 @@
  * with sample answers, and self-evaluate using a rubric.
  */
 
-import { useState, useMemo, useEffect, useRef } from "react"
+import { useState, useMemo } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { Sparkles } from "lucide-react"
@@ -64,27 +64,25 @@ export function InterviewPrepView() {
 
   // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
   // The saved student profile suggests the most relevant interview category
-  // (e.g. a B.Tech CSE student lands on Engineering questions). Manual
-  // selection always wins; guests / profile-less users see General HR as before.
+  // (e.g. a B.Tech CSE student lands on Engineering questions). Derived at
+  // render time — manual selection always wins (touched flag), and guests /
+  // profile-less users see General HR exactly as before.
   const { profile, signals } = useStudentProfile()
-  const profileAppliedRef = useRef(false)
-  useEffect(() => {
-    if (profileAppliedRef.current) return
-    if (!profile || !signals.interviewCategory) return
-    profileAppliedRef.current = true
-    if (CATEGORIES.includes(signals.interviewCategory)) {
-      setCategory(signals.interviewCategory)
-    }
-  }, [profile, signals.interviewCategory])
+  const [categoryTouched, setCategoryTouched] = useState(false)
+  const profileCategory =
+    signals.interviewCategory && CATEGORIES.includes(signals.interviewCategory)
+      ? signals.interviewCategory
+      : null
+  const activeCategory = !categoryTouched && profileCategory ? profileCategory : category
 
   // --- Guest access ---
   const isGuest = useIsGuest()
   const { isOpen: signupOpen, showPrompt, closePrompt, createAccount, login } = useSignupPrompt()
 
   const { data, isLoading } = useQuery<{ questions: Question[] }>({
-    queryKey: ["interview-questions", category, difficulty],
+    queryKey: ["interview-questions", activeCategory, difficulty],
     queryFn: async () => {
-      const params = new URLSearchParams({ category })
+      const params = new URLSearchParams({ category: activeCategory })
       if (difficulty !== "all") params.set("difficulty", difficulty)
       const r = await fetch(`/api/interview-questions?${params}`)
       if (!r.ok) throw new Error("Failed to load questions")
@@ -147,15 +145,15 @@ export function InterviewPrepView() {
       </header>
 
       {/* Category selector */}
-      {signals.interviewCategory && profile && (
+      {!categoryTouched && profileCategory && profile && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <div>
             <span className="font-medium">Personalised from your profile:</span>{" "}
             {signals.summary ? `${signals.summary} — ` : ""}
             we started you on{" "}
-            <span className="font-medium">{signals.interviewCategory}</span> questions.
-            {profile.dreamRole ? ` Best suited for your goal: ${profile.dreamRole}.` : ""}
+            <span className="font-medium">{profileCategory}</span> questions.
+            {profile?.dreamRole ? ` Best suited for your goal: ${profile.dreamRole}.` : ""}
           </div>
         </div>
       )}
@@ -163,7 +161,7 @@ export function InterviewPrepView() {
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Category</label>
-            <Select value={category} onValueChange={(v) => { setCategory(v); startNew() }}>
+            <Select value={activeCategory} onValueChange={(v) => { setCategory(v); setCategoryTouched(true); startNew() }}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}

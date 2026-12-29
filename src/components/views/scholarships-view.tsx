@@ -23,6 +23,8 @@ import {
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useStudentProfile } from "@/hooks/use-student-profile"
+import { scholarshipMatch } from "@/lib/profile-signals"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -205,6 +207,13 @@ export function ScholarshipsView() {
   const [type, setType] = useState<string>("All")
   const [selected, setSelected] = useState<Scholarship | null>(null)
 
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // Scholarships matching the student's level (UG/PG/DOCTORAL) and target
+  // countries float to the top with a badge, while no filters are active.
+  const { profile, signals } = useStudentProfile()
+  const personalizing =
+    !!profile && countryId === "All" && level === "All" && type === "All" && !q
+
   useEffect(() => {
     const t = setTimeout(() => setQ(qInput.trim()), 300)
     return () => clearTimeout(t)
@@ -250,14 +259,24 @@ export function ScholarshipsView() {
   }
 
   const sorted = useMemo(() => {
-    // Sort: soon deadlines first, then alphabetical.
+    // Sort: profile matches first ("match" > "level"), then soon deadlines,
+    // then alphabetical.
     return [...scholarships].sort((a, b) => {
+      const sigRank = (x: "match" | "level" | null) =>
+        x === "match" ? 0 : x === "level" ? 1 : 2
+      const aSig = personalizing
+        ? scholarshipMatch({ level: a.level, countryName: a.country?.name || null }, signals)
+        : null
+      const bSig = personalizing
+        ? scholarshipMatch({ level: b.level, countryName: b.country?.name || null }, signals)
+        : null
+      if (sigRank(aSig) !== sigRank(bSig)) return sigRank(aSig) - sigRank(bSig)
       const aSoon = isDeadlineSoon(a.deadline) ? 0 : 1
       const bSoon = isDeadlineSoon(b.deadline) ? 0 : 1
       if (aSoon !== bSoon) return aSoon - bSoon
       return a.name.localeCompare(b.name)
     })
-  }, [scholarships])
+  }, [scholarships, personalizing, signals])
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-14">
@@ -276,6 +295,22 @@ export function ScholarshipsView() {
           provider type, and apply before the deadline.
         </p>
       </header>
+
+      {/* Personalised banner */}
+      {personalizing && (
+        <div className="mb-6 flex items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <span className="font-medium">Personalised from your profile:</span>{" "}
+            scholarships for your level
+            {signals.educationLevelLabel ? ` (${signals.educationLevelLabel})` : ""}
+            {signals.studyCountryNames.length > 0
+              ? ` and target countries (${signals.studyCountryNames.join(", ")})`
+              : ""}
+            {profile?.scholarshipNeeded ? " — including scholarship-dependent options." : " are shown first."}
+          </div>
+        </div>
+      )}
 
       {/* Filter bar */}
       <Card className="mb-8 rounded-2xl">
@@ -408,6 +443,9 @@ export function ScholarshipsView() {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {sorted.map((s, idx) => {
             const soon = isDeadlineSoon(s.deadline)
+            const sig = personalizing
+              ? scholarshipMatch({ level: s.level, countryName: s.country?.name || null }, signals)
+              : null
             return (
               <motion.div
                 key={s.id}
@@ -434,11 +472,19 @@ export function ScholarshipsView() {
                         <TypeIcon type={s.type} className="size-3" />
                         {s.type ?? "Other"}
                       </Badge>
-                      {s.level && (
-                        <Badge variant="outline" className="rounded-full">
-                          {s.level === "DOCTORAL" ? "Doctoral" : s.level}
-                        </Badge>
-                      )}
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        {sig && (
+                          <Badge className="rounded-full font-medium">
+                            <Sparkles className="size-3" />
+                            {sig === "match" ? "Matches your profile" : "Your level"}
+                          </Badge>
+                        )}
+                        {s.level && (
+                          <Badge variant="outline" className="rounded-full">
+                            {s.level === "DOCTORAL" ? "Doctoral" : s.level}
+                          </Badge>
+                        )}
+                      </span>
                     </div>
 
                     <div>

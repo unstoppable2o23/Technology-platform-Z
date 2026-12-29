@@ -8,6 +8,8 @@
     "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
     "lint": "eslint .",
     "test:profile": "tsx scripts/test-unified-profile.ts",
+    "test:profile:intl": "tsx scripts/test-international-profile.ts",
+    "test:profile:integration": "tsx scripts/test-profile-integration.ts",
     "postinstall": "node scripts/switch-provider.js auto && prisma generate",
     "db:push": "prisma db push --accept-data-loss",
     "db:generate": "prisma generate",

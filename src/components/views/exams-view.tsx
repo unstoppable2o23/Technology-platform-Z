@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
@@ -22,6 +22,8 @@ import {
 } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useStudentProfile } from "@/hooks/use-student-profile"
+import { examMatch } from "@/lib/profile-signals"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -134,6 +136,15 @@ export function ExamsView() {
   const [category, setCategory] = useState<string>("All")
   const [selected, setSelected] = useState<Exam | null>(null)
 
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // Exams the student explicitly planned (onboarding) surface first with a
+  // "Your planned exam" badge; category-aligned exams follow. Applies only
+  // while no filter/search is active so it never fights the user's intent.
+  const { profile, signals } = useStudentProfile()
+  const hasExamSignals =
+    !!profile && (signals.examNames.length > 0 || signals.examCategories.length > 0)
+  const personalizing = hasExamSignals && category === "All" && !q
+
   // Debounce search input
   useEffect(() => {
     const t = setTimeout(() => setQ(qInput.trim()), 300)
@@ -159,6 +170,18 @@ export function ExamsView() {
   }, [isError])
 
   const exams = data ?? []
+  // Order planned exams first, then category-recommended, then the rest.
+  const orderedExams = useMemo(() => {
+    if (!personalizing) return exams
+    const rank = (e: Exam) => {
+      const m = examMatch(e, signals)
+      return m === "planned" ? 0 : m === "recommended" ? 1 : 2
+    }
+    return [...exams]
+      .map((e, i) => ({ e, i, r: rank(e) }))
+      .sort((a, b) => a.r - b.r || a.i - b.i)
+      .map((x) => x.e)
+  }, [exams, personalizing, signals])
   const resetFilters = () => {
     setQInput("")
     setCategory("All")
@@ -182,6 +205,19 @@ export function ExamsView() {
           important dates, and proven preparation strategies.
         </p>
       </header>
+
+      {/* Personalised banner */}
+      {personalizing && (
+        <div className="mb-6 flex items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <span className="font-medium">Personalised from your profile:</span>{" "}
+            {signals.examNames.length > 0
+              ? `your planned exams (${signals.examNames.join(", ")}) are shown first.`
+              : `exams matching your ${signals.educationLevelLabel || "background"} are highlighted first.`}
+          </div>
+        </div>
+      )}
 
       {/* Filter bar */}
       <Card className="mb-8 rounded-2xl">
@@ -281,7 +317,7 @@ export function ExamsView() {
         </Card>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {exams.map((exam, idx) => (
+          {orderedExams.map((exam, idx) => (
             <motion.div
               key={exam.id}
               initial={{ opacity: 0, y: 8 }}
@@ -306,14 +342,26 @@ export function ExamsView() {
                     <Badge variant="secondary" className="rounded-full">
                       {exam.category}
                     </Badge>
-                    {exam.avgDifficulty && (
-                      <Badge
-                        variant="outline"
-                        className={cn("rounded-full font-medium", difficultyClass(exam.avgDifficulty))}
-                      >
-                        <Target className="size-3" />
-                        {exam.avgDifficulty}
+                    {personalizing && examMatch(exam, signals) === "planned" ? (
+                      <Badge className="rounded-full font-medium">
+                        <Sparkles className="size-3" />
+                        Your planned exam
                       </Badge>
+                    ) : personalizing && examMatch(exam, signals) === "recommended" ? (
+                      <Badge variant="outline" className="rounded-full font-medium border-primary/40 text-primary">
+                        <Target className="size-3" />
+                        Recommended for you
+                      </Badge>
+                    ) : (
+                      exam.avgDifficulty && (
+                        <Badge
+                          variant="outline"
+                          className={cn("rounded-full font-medium", difficultyClass(exam.avgDifficulty))}
+                        >
+                          <Target className="size-3" />
+                          {exam.avgDifficulty}
+                        </Badge>
+                      )
                     )}
                   </div>
 

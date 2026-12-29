@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   useInfiniteQuery,
   useMutation,
@@ -41,6 +41,8 @@ import {
   type CountryOption,
 } from "@/components/country-combobox"
 import { CountryFlag } from "@/components/country-flag"
+import { useStudentProfile } from "@/hooks/use-student-profile"
+import { isPreferredCountryUniversity } from "@/lib/profile-signals"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import {
@@ -65,6 +67,7 @@ import {
   Award,
   Download,
   Wallet,
+  Sparkles,
 } from "lucide-react"
 
 type Country = {
@@ -187,10 +190,26 @@ export function UniversitiesView() {
   const [compareOpen, setCompareOpen] = useState(false)
   // Course-to-University finder enhancements
   const [courseSearch, setCourseSearch] = useState("") // search by course name
-  const [degreeType, setDegreeType] = useState("all") // UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL
-  const [budget, setBudget] = useState("any") // under-10L/under-20L/under-40L/any
+  const [rawDegreeType, setRawDegreeType] = useState("all") // UG/PG/DIPLOMA/DOCTORAL/PROFESSIONAL
+  const [rawBudget, setRawBudget] = useState("any") // under-10L/under-20L/under-40L/any
   const [institutionType, setInstitutionType] = useState("all") // Public/Private
   const [showPrintReport, setShowPrintReport] = useState(false)
+
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // The student's saved study plan pre-fills the degree-type and budget
+  // filters (derived at render time; manual selection always wins via the
+  // touched flags). Universities in the student's target countries get a
+  // badge and float to the top while no country filter is active.
+  const { profile, signals } = useStudentProfile()
+  const [degreeTouched, setDegreeTouched] = useState(false)
+  const [budgetTouched, setBudgetTouched] = useState(false)
+  const degreeType =
+    !degreeTouched && signals.universityDegreeType
+      ? signals.universityDegreeType
+      : rawDegreeType
+  const budget = !budgetTouched && signals.universityBudget
+    ? signals.universityBudget
+    : rawBudget
 
   // Debounce search input
   useEffect(() => {
@@ -274,7 +293,8 @@ export function UniversitiesView() {
       lastPage.hasMore ? allPages.length * PAGE_SIZE : undefined,
   })
 
-  // Flatten pages, de-duplicate by id (defensive)
+  // --- Universities in the student's preferred study countries float to
+  // the top while no country filter is active (see profile integration above).
   const universities = useMemo(() => {
     const seen = new Set<string>()
     const out: University[] = []
@@ -285,8 +305,16 @@ export function UniversitiesView() {
         out.push(u)
       }
     }
+    // Preferred-destination universities come first while unfiltered.
+    if (profile && countryId === "all" && signals.studyCountryNames.length > 0) {
+      out.sort((a, b) => {
+        const aPref = isPreferredCountryUniversity(a.country?.name, signals) ? 0 : 1
+        const bPref = isPreferredCountryUniversity(b.country?.name, signals) ? 0 : 1
+        return aPref - bPref
+      })
+    }
     return out
-  }, [data])
+  }, [data, profile, signals, countryId])
 
   const totalCount = data?.pages[0]?.total ?? 0
 
@@ -404,8 +432,10 @@ export function UniversitiesView() {
     setField("all")
     setSort("ranking")
     setCourseSearch("")
-    setDegreeType("all")
-    setBudget("any")
+    setRawDegreeType("all")
+    setRawBudget("any")
+    setDegreeTouched(true)
+    setBudgetTouched(true)
     setInstitutionType("all")
   }
 
@@ -541,7 +571,7 @@ export function UniversitiesView() {
               </Select>
 
               {/* Degree Type filter */}
-              <Select value={degreeType} onValueChange={setDegreeType}>
+              <Select value={degreeType} onValueChange={(v) => { setRawDegreeType(v); setDegreeTouched(true) }}>
                 <SelectTrigger
                   className="w-full lg:w-[150px]"
                   aria-label="Degree type"
@@ -559,7 +589,7 @@ export function UniversitiesView() {
               </Select>
 
               {/* Budget filter */}
-              <Select value={budget} onValueChange={setBudget}>
+              <Select value={budget} onValueChange={(v) => { setRawBudget(v); setBudgetTouched(true) }}>
                 <SelectTrigger
                   className="w-full lg:w-[150px]"
                   aria-label="Budget"
@@ -820,7 +850,15 @@ export function UniversitiesView() {
                         ) : (
                           <span />
                         )}
-                        <div onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-2">
+                          {profile &&
+                            isPreferredCountryUniversity(uni.country?.name, signals) && (
+                              <Badge className="rounded-full bg-primary/15 font-medium text-primary">
+                                <Sparkles className="h-3 w-3" />
+                                Preferred destination
+                              </Badge>
+                            )}
+                          <div onClick={(e) => e.stopPropagation()}>
                           <label className="flex cursor-pointer items-center gap-1 rounded-md bg-background/80 px-1.5 py-1 text-[10px] font-medium text-muted-foreground backdrop-blur hover:text-foreground">
                             <Checkbox
                               checked={isChecked}
@@ -829,6 +867,7 @@ export function UniversitiesView() {
                             />
                             Compare
                           </label>
+                          </div>
                         </div>
                       </div>
                       {/* Logo + name row */}

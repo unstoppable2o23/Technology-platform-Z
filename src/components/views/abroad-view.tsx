@@ -1,8 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { motion } from "framer-motion"
+import { useStudentProfile } from "@/hooks/use-student-profile"
 import {
   Globe2,
   MapPin,
@@ -28,6 +29,8 @@ import {
   ShieldCheck,
   Search,
   Compass,
+  Sparkles,
+  Star,
 } from "lucide-react"
 import { useAppStore } from "@/lib/store"
 import { Button } from "@/components/ui/button"
@@ -107,6 +110,20 @@ export function AbroadView() {
   const [activeTab, setActiveTab] = useState("overview")
   const [searchQ, setSearchQ] = useState("")
 
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // Countries the student listed as study destinations in their profile get
+  // a "Preferred destination" badge and float to the top of the list.
+  const { profile, signals } = useStudentProfile()
+  const preferredNames = useMemo(
+    () => signals.studyCountryNames.map((n) => n.toLowerCase()),
+    [signals.studyCountryNames]
+  )
+  const isPreferred = (name: string) =>
+    !!profile &&
+    preferredNames.some(
+      (t) => t.includes(name.toLowerCase()) || name.toLowerCase().includes(t)
+    )
+
   if (paramsCode && paramsCode !== lastParamsCode) {
     setLastParamsCode(paramsCode)
     setSelectedCode(paramsCode)
@@ -148,6 +165,23 @@ export function AbroadView() {
       (c.capital ?? "").toLowerCase().includes(q)
     )
   })
+  // Preferred destinations from the student profile come first.
+  const orderedCountries = useMemo(() => {
+    if (!profile || preferredNames.length === 0) return filteredCountries
+    return [...filteredCountries].sort((a, b) => {
+      const aPref = preferredNames.some(
+        (t) => t.includes(a.name.toLowerCase()) || a.name.toLowerCase().includes(t)
+      )
+        ? 0
+        : 1
+      const bPref = preferredNames.some(
+        (t) => t.includes(b.name.toLowerCase()) || b.name.toLowerCase().includes(t)
+      )
+        ? 0
+        : 1
+      return aPref - bPref
+    })
+  }, [filteredCountries, profile, preferredNames])
 
   return (
     <div className="flex flex-col">
@@ -217,8 +251,9 @@ export function AbroadView() {
                 </div>
               ) : (
                 <div className="grid max-h-[70vh] gap-2 overflow-y-auto scroll-thin pr-1">
-                  {filteredCountries.map((c) => {
+                  {orderedCountries.map((c) => {
                     const isActive = c.code === selectedCode
+                    const preferred = isPreferred(c.name)
                     return (
                       <button
                         key={c.id}
@@ -227,7 +262,8 @@ export function AbroadView() {
                           "card-hover flex items-center gap-3 rounded-xl border bg-card p-2.5 text-left transition-all",
                           isActive
                             ? "ring-2 ring-primary border-primary/40 bg-primary/5"
-                            : "hover:border-primary/30"
+                            : "hover:border-primary/30",
+                          preferred && !isActive && "border-primary/40 bg-primary/5"
                         )}
                       >
                         <CountryFlag code={c.code} name={c.name} size="lg" className="rounded-md shadow-sm" />
@@ -236,12 +272,21 @@ export function AbroadView() {
                             {c.name}
                           </p>
                           <p className="truncate text-xs text-muted-foreground">
-                            {c.region ?? "—"}
+                            {preferred ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-primary">
+                                <Sparkles className="h-3 w-3" />
+                                Your preferred destination
+                              </span>
+                            ) : (
+                              c.region ?? "—"
+                            )}
                           </p>
                         </div>
-                        {isActive && (
+                        {isActive ? (
                           <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                        )}
+                        ) : preferred ? (
+                          <Star className="h-4 w-4 shrink-0 text-primary" />
+                        ) : null}
                       </button>
                     )
                   })}
