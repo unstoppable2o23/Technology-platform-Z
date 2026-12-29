@@ -111,6 +111,12 @@ export type UnifiedProfile = {
   employmentStatus: string | null
   workExperience: string | null
   industryRole: string | null
+  // Study-abroad plan (used by Exams / Universities / Scholarships / Abroad tools)
+  examsPlanned: string[]
+  studyDestination: string | null
+  targetCountries: string[]
+  universityTier: string | null
+  intakeTerm: string | null
   // Stage 1 — Personal information
   dateOfBirth: string | null
   gender: string | null
@@ -319,6 +325,11 @@ export async function getUnifiedProfileByUserId(userId: string): Promise<Unified
     employmentStatus: profile.employmentStatus || null,
     workExperience: profile.workExperience || null,
     industryRole: profile.industryRole || null,
+    examsPlanned: safeParseArray(profile.examsPlanned),
+    studyDestination: profile.studyDestination || null,
+    targetCountries: safeParseArray(profile.targetCountries),
+    universityTier: profile.universityTier || null,
+    intakeTerm: profile.intakeTerm || null,
     dateOfBirth: profile.dateOfBirth || null,
     gender: profile.gender || null,
     country: profile.country || null,

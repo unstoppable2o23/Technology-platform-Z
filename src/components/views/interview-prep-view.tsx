@@ -6,9 +6,11 @@
  * with sample answers, and self-evaluate using a rubric.
  */
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect, useRef } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { Sparkles } from "lucide-react"
+import { useStudentProfile } from "@/hooks/use-student-profile"
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from "@/components/ui/card"
@@ -59,6 +61,21 @@ export function InterviewPrepView() {
   const [showSample, setShowSample] = useState(false)
   const [scores, setScores] = useState<Record<string, number>>({})
   const [completed, setCompleted] = useState(false)
+
+  // --- Unified profile integration (ENTER ONCE, USE EVERYWHERE) ---
+  // The saved student profile suggests the most relevant interview category
+  // (e.g. a B.Tech CSE student lands on Engineering questions). Manual
+  // selection always wins; guests / profile-less users see General HR as before.
+  const { profile, signals } = useStudentProfile()
+  const profileAppliedRef = useRef(false)
+  useEffect(() => {
+    if (profileAppliedRef.current) return
+    if (!profile || !signals.interviewCategory) return
+    profileAppliedRef.current = true
+    if (CATEGORIES.includes(signals.interviewCategory)) {
+      setCategory(signals.interviewCategory)
+    }
+  }, [profile, signals.interviewCategory])
 
   // --- Guest access ---
   const isGuest = useIsGuest()
@@ -130,6 +147,18 @@ export function InterviewPrepView() {
       </header>
 
       {/* Category selector */}
+      {signals.interviewCategory && profile && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <div>
+            <span className="font-medium">Personalised from your profile:</span>{" "}
+            {signals.summary ? `${signals.summary} — ` : ""}
+            we started you on{" "}
+            <span className="font-medium">{signals.interviewCategory}</span> questions.
+            {profile.dreamRole ? ` Best suited for your goal: ${profile.dreamRole}.` : ""}
+          </div>
+        </div>
+      )}
       <Card className="mb-6">
         <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
           <div className="flex-1">
