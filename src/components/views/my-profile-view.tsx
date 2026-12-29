@@ -57,6 +57,14 @@ import {
   WORK_ORIENTATION_OPTIONS,
   WORK_STYLE_OPTIONS,
 } from "@/lib/unified-profile-config"
+import {
+  COUNTRY_PICKER_OPTIONS,
+  GRADING_SYSTEMS,
+  GRADING_LABEL,
+  VERIFICATION_LABEL,
+  DOC_TYPES,
+  flagFromCode,
+} from "@/lib/education-systems"
 
 type UnifiedProfile = {
   id: string
@@ -69,6 +77,9 @@ type UnifiedProfile = {
   currentYear: string | null
   graduationYear: string | null
   careerStatus: string | null
+  educationCountry?: string | null
+  previousEducationCountry?: string | null
+  educationSystem?: string | null
   academicRecords?: {
     id?: string
     level: string
@@ -85,6 +96,18 @@ type UnifiedProfile = {
     backlogs?: number | null
     highlights?: string[]
     sortOrder?: number
+    // International fields
+    country?: string | null
+    city?: string | null
+    stateProvince?: string | null
+    gradingScale?: string | null
+    maxScore?: string | null
+    minPassScore?: string | null
+    equivalentScore?: string | null
+    equivalentMethod?: string | null
+    standardizedStage?: string | null
+    classificationNote?: string | null
+    verificationStatus?: string | null
   }[]
   currentEducation: string
   stream: string
@@ -427,33 +450,48 @@ export function MyProfileView() {
         </CardContent>
       </Card>
 
-      {/* Academic History (multi-record journey) */}
+      {/* Academic History (multi-record international journey) */}
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <GraduationCap className="h-5 w-5 text-primary" /> Academic History
           </CardTitle>
           <CardDescription>
-            Your education journey from school through college — add a record when you move to the next stage
+            Your education journey — every qualification keeps its own country, board and original grading system. Add a record when you move to the next stage.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {(merged.academicRecords || []).map((rec, i) => (
             <div key={rec.id || i} className="rounded-lg border p-3">
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-primary">
                   {levelLabel(rec.level)} · {rec.status || "completed"}
                 </span>
-                <button
-                  type="button"
-                  className="text-muted-foreground hover:text-destructive"
-                  onClick={() =>
-                    update("academicRecords", (merged.academicRecords || []).filter((_, idx) => idx !== i))
-                  }
-                  aria-label="Remove record"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {rec.verificationStatus && rec.verificationStatus !== "self-reported" && (
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-[10px]",
+                        rec.verificationStatus === "verified" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+                        rec.verificationStatus === "verification-failed" && "border-red-500/40 bg-red-500/10 text-red-600",
+                        rec.verificationStatus === "under-review" && "border-violet-500/40 bg-violet-500/10 text-violet-600"
+                      )}
+                    >
+                      {VERIFICATION_LABEL[rec.verificationStatus] || rec.verificationStatus}
+                    </Badge>
+                  )}
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() =>
+                      update("academicRecords", (merged.academicRecords || []).filter((_, idx) => idx !== i))
+                    }
+                    aria-label="Remove record"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
@@ -463,7 +501,7 @@ export function MyProfileView() {
                       idx === i ? { ...r, qualification: e.target.value } : r
                     ))
                   }
-                  placeholder="Qualification (e.g., Class 10, B.Tech)"
+                  placeholder="Qualification (e.g., Class 10, A-levels, B.Tech)"
                 />
                 <Input
                   value={rec.institution || ""}
@@ -475,14 +513,59 @@ export function MyProfileView() {
                   placeholder="Institution"
                 />
                 <Input
+                  value={rec.board || ""}
+                  onChange={(e) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, board: e.target.value } : r
+                    ))
+                  }
+                  placeholder="Board / awarding body (e.g., CBSE, AQA, Edexcel)"
+                />
+                <Select
+                  value={rec.country || ""}
+                  onValueChange={(v) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, country: v } : r
+                    ))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Country of this qualification" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-56 scroll-thin">
+                    {COUNTRY_PICKER_OPTIONS.map((c) => (
+                      <SelectItem key={`rec-${i}-${c.code}`} value={c.code}>
+                        {c.flagEmoji} {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
                   value={rec.overallResult || ""}
                   onChange={(e) =>
                     update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
                       idx === i ? { ...r, overallResult: e.target.value } : r
                     ))
                   }
-                  placeholder="Result (e.g., 92%, 8.4 CGPA)"
+                  placeholder="Original result (e.g., 92%, 8.4 CGPA, A*A*B)"
                 />
+                <Select
+                  value={rec.gradingScale || ""}
+                  onValueChange={(v) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, gradingScale: v } : r
+                    ))
+                  }
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Grading system (original)" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-56 scroll-thin">
+                    {GRADING_SYSTEMS.map((g) => (
+                      <SelectItem key={`rec-${i}-${g.id}`} value={g.id}>{g.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input
                   value={rec.yearOfCompletion || ""}
                   onChange={(e) =>
@@ -492,7 +575,27 @@ export function MyProfileView() {
                   }
                   placeholder="Year (e.g., 2024 / Expected 2027)"
                 />
+                <Input
+                  value={rec.city || ""}
+                  onChange={(e) =>
+                    update("academicRecords", (merged.academicRecords || []).map((r, idx) =>
+                      idx === i ? { ...r, city: e.target.value } : r
+                    ))
+                  }
+                  placeholder="City (optional)"
+                />
               </div>
+              {rec.gradingScale && GRADING_LABEL[rec.gradingScale] && (
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  Grading system: {GRADING_LABEL[rec.gradingScale]} — original grades are preserved and never converted.
+                </p>
+              )}
+              {rec.equivalentScore && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Equivalent (recorded separately): {rec.equivalentScore}
+                  {rec.equivalentMethod ? ` — ${rec.equivalentMethod}` : ""}
+                </p>
+              )}
               {rec.subjects && rec.subjects.length > 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">Subjects: {rec.subjects.join(", ")}</p>
               )}
@@ -504,7 +607,16 @@ export function MyProfileView() {
             onClick={() =>
               update("academicRecords", [
                 ...(merged.academicRecords || []),
-                { level: "undergraduate", qualification: "", institution: "", overallResult: "", yearOfCompletion: "", status: "pursuing", subjects: [] },
+                {
+                  level: "undergraduate",
+                  qualification: "",
+                  institution: "",
+                  overallResult: "",
+                  yearOfCompletion: "",
+                  status: "pursuing",
+                  subjects: [],
+                  country: merged.educationCountry || "",
+                },
               ])
             }
           >
@@ -517,6 +629,9 @@ export function MyProfileView() {
           )}
         </CardContent>
       </Card>
+
+      {/* Academic Documents (optional verification) */}
+      <AcademicDocumentsCard profileId={merged.id} />
 
       {/* Academic Strengths */}
       <Card className="mb-6">
@@ -1039,7 +1154,7 @@ function CounsellorSharingCard() {
   })
 
   const save = useMutation({
-    mutationFn: async (next: Record<string, boolean>) => {
+    mutationFn: async (next: Partial<Record<"shareProfile" | "shareAssessments" | "shareRecommendations" | "shareProgress", boolean>>) => {
       const r = await fetch("/api/profile/share-consent", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1076,8 +1191,8 @@ function CounsellorSharingCard() {
 
   const consent = q.data.consent!
   const c = q.data.counsellor
-  const toggle = (key: typeof consent.shareProfile) => {
-    save.mutate({ ...consent, [key]: !consent[key] })
+  const toggle = (key: "shareProfile" | "shareAssessments" | "shareRecommendations" | "shareProgress") => {
+    save.mutate({ [key]: !consent[key] })
   }
 
   return (
@@ -1118,6 +1233,178 @@ function CounsellorSharingCard() {
             </div>
           ))}
         </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Academic Documents card — OPTIONAL document submission & verification.
+ * Students upload certificates / transcripts; counsellors review them.
+ * Self-reported profile data is never automatically verified.
+ */
+type AcademicDoc = {
+  id: string
+  docType: string
+  fileName: string
+  mimeType: string
+  sizeKb: number
+  verificationStatus: string
+  uploadNote: string | null
+  reviewNote: string | null
+  academicRecordId: string | null
+  reviewedAt: string | null
+  createdAt: string
+}
+
+function AcademicDocumentsCard({ profileId }: { profileId: string }) {
+  const qc = useQueryClient()
+  const [docType, setDocType] = useState<string>("Mark sheet")
+  const [uploadNote, setUploadNote] = useState("")
+  const [file, setFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
+
+  const q = useQuery<{ documents: AcademicDoc[] }>({
+    queryKey: ["academic-documents", profileId],
+    queryFn: async () => {
+      const r = await fetch("/api/profile/documents")
+      if (!r.ok) throw new Error("Failed to load documents")
+      return r.json()
+    },
+  })
+
+  const upload = async () => {
+    if (!file) {
+      toast.error("Choose a document first (PDF, PNG, JPG or WEBP — max 3 MB)")
+      return
+    }
+    setUploading(true)
+    try {
+      const form = new FormData()
+      form.append("file", file)
+      form.append("docType", docType)
+      if (uploadNote.trim()) form.append("uploadNote", uploadNote.trim())
+      const r = await fetch("/api/profile/documents", { method: "POST", body: form })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || "Upload failed")
+      toast.success("Document submitted for verification")
+      setFile(null)
+      setUploadNote("")
+      qc.invalidateQueries({ queryKey: ["academic-documents", profileId] })
+    } catch (e: any) {
+      toast.error(e?.message || "Upload failed")
+    }
+    setUploading(false)
+  }
+
+  const remove = async (id: string) => {
+    try {
+      const r = await fetch(`/api/profile/documents?id=${id}`, { method: "DELETE" })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error || "Could not remove")
+      toast.success("Document removed")
+      qc.invalidateQueries({ queryKey: ["academic-documents", profileId] })
+    } catch (e: any) {
+      toast.error(e?.message || "Could not remove")
+    }
+  }
+
+  const docs = q.data?.documents || []
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <ShieldCheck className="h-5 w-5 text-primary" /> Academic Documents
+          <Badge variant="outline" className="ml-1 text-[10px] font-normal">Optional</Badge>
+        </CardTitle>
+        <CardDescription>
+          Upload certificates, mark sheets or transcripts so your counsellor can verify your
+          qualifications. Your self-reported profile works without them.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Document type</label>
+            <Select value={docType} onValueChange={setDocType}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DOC_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Document file (max 3 MB)</label>
+            <Input
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.webp"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Input
+              placeholder="Optional note — e.g., Class 12 CBSE marksheet 2024"
+              value={uploadNote}
+              onChange={(e) => setUploadNote(e.target.value)}
+            />
+          </div>
+        </div>
+        <Button size="sm" onClick={upload} disabled={uploading || !file}>
+          {uploading ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Plus className="mr-1 h-3.5 w-3.5" />}
+          {uploading ? "Uploading..." : "Submit document"}
+        </Button>
+
+        {docs.length > 0 && (
+          <div className="space-y-2">
+            {docs.map((d) => (
+              <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{d.fileName}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {d.docType} · {d.sizeKb} KB · {new Date(d.createdAt).toLocaleDateString()}
+                    {d.uploadNote ? ` · ${d.uploadNote}` : ""}
+                  </p>
+                  {d.reviewNote && (
+                    <p className="mt-1 text-xs text-muted-foreground">Reviewer note: {d.reviewNote}</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "text-[10px]",
+                      d.verificationStatus === "verified" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+                      d.verificationStatus === "verification-failed" && "border-red-500/40 bg-red-500/10 text-red-600",
+                      d.verificationStatus === "under-review" && "border-violet-500/40 bg-violet-500/10 text-violet-600",
+                      d.verificationStatus === "documents-submitted" && "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+                      d.verificationStatus === "additional-info-required" && "border-orange-500/40 bg-orange-500/10 text-orange-600"
+                    )}
+                  >
+                    {VERIFICATION_LABEL[d.verificationStatus] || d.verificationStatus}
+                  </Badge>
+                  {d.verificationStatus !== "under-review" && d.verificationStatus !== "verified" && (
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() => remove(d.id)}
+                      aria-label="Remove document"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {docs.length === 0 && !q.isLoading && (
+          <p className="text-xs text-muted-foreground">
+            No documents submitted yet — verification is entirely optional.
+          </p>
+        )}
       </CardContent>
     </Card>
   )

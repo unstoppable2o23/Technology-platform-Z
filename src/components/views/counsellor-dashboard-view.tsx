@@ -39,9 +39,16 @@ import {
   Compass,
   Sparkles,
   Clock3,
+  ShieldCheck,
 } from "lucide-react"
 
 import { useAppStore } from "@/lib/store"
+import {
+  STAGE_LABELS,
+  GRADING_LABEL,
+  VERIFICATION_LABEL,
+  type StandardizedStage,
+} from "@/lib/education-systems"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -99,6 +106,22 @@ type StudentSummary = {
   studyDestination: string | null
   budgetTotal: string | null
   careerObjective: string | null
+  // International academic summary (filterable / searchable)
+  educationCountry?: string | null
+  previousEducationCountry?: string | null
+  countryOfResidence?: string | null
+  educationSystem?: string | null
+  academicRecords?: {
+    id: string
+    level: string
+    qualification: string | null
+    institution: string | null
+    country: string | null
+    standardizedStage: string | null
+    verificationStatus: string
+    status: string
+  }[]
+  verificationCounts?: Record<string, number>
   profileCompletion: number
   missingSections: number
   notesCount: number
@@ -129,6 +152,48 @@ type FollowUp = {
   overdue: boolean
 }
 
+/** One academic-qualification record in the student's international history. */
+type AcademicRecordRow = {
+  id: string
+  level: string
+  qualification: string | null
+  institution: string | null
+  board: string | null
+  stream: string | null
+  subjects: string | null
+  overallResult: string | null
+  subjectMarks: string | null
+  status: string
+  currentYear: string | null
+  yearOfCompletion: string | null
+  country: string | null
+  city: string | null
+  stateProvince: string | null
+  gradingScale: string | null
+  maxScore: string | null
+  minPassScore: string | null
+  equivalentScore: string | null
+  equivalentMethod: string | null
+  equivalentConfidence: string | null
+  standardizedStage: string | null
+  classificationNote: string | null
+  isCustomQualification: boolean | null
+  verificationStatus: string
+}
+
+type AcademicInfo = {
+  gpaOrScores: string | null
+  testScores: string | null
+  educationBoard: string | null
+  currentQualification: string | null
+  educationCountry?: string | null
+  previousEducationCountry?: string | null
+  countryOfResidence?: string | null
+  educationSystem?: string | null
+  records?: AcademicRecordRow[]
+  documentsSummary?: { verificationStatus: string; count: number }[]
+}
+
 type StudentDetail = {
   id: string
   userId: string
@@ -143,7 +208,7 @@ type StudentDetail = {
   profileCompletion: number
   missingSections: string[]
   profile?: Record<string, string | null>
-  academic?: Record<string, string | null>
+  academic?: AcademicInfo
   career?: {
     assessments: Array<{
       id: string
@@ -274,6 +339,9 @@ export function CounsellorDashboardView() {
   const session = useAppStore((s) => s.session)
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [studentSearch, setStudentSearch] = useState("")
+  const [countryFilter, setCountryFilter] = useState("all")
+  const [verificationFilter, setVerificationFilter] = useState("all")
   // Tab requested from the in-dashboard tutorial ("How to use your Counsellor Dashboard")
   const [tutorialTab, setTutorialTab] = useState<
     "profile" | "academic" | "career" | "tests" | "progress" | "notes" | null
@@ -369,6 +437,49 @@ export function CounsellorDashboardView() {
   const students = studentsQ.data?.students ?? []
   const stats = studentsQ.data?.stats
   const followups = followupsQ.data?.followups ?? []
+
+  // ---- Student list filters (country / search / verification) ------------
+  // Plain computations (no hooks) so the early returns above stay safe.
+  const studentCountries = Array.from(
+    new Set(
+      students.flatMap((s) => [
+        ...(s.educationCountry ? [s.educationCountry] : []),
+        ...((s.academicRecords || []).map((r) => r.country).filter(Boolean) as string[]),
+      ])
+    )
+  ).sort()
+
+  const filteredStudents = (() => {
+    const q = studentSearch.trim().toLowerCase()
+    return students.filter((s) => {
+      if (countryFilter !== "all") {
+        const inEducation = s.educationCountry === countryFilter
+        const inRecords = (s.academicRecords || []).some((r) => r.country === countryFilter)
+        if (!inEducation && !inRecords) return false
+      }
+      if (q) {
+        const haystack = [
+          s.name,
+          s.email,
+          s.currentQualification,
+          ...(s.academicRecords || []).flatMap((r) => [r.qualification || "", r.institution || ""]),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+        if (!haystack.includes(q)) return false
+      }
+      if (verificationFilter !== "all") {
+        const counts = s.verificationCounts || {}
+        const records = s.academicRecords || []
+        if (verificationFilter === "verified" && !counts.verified) return false
+        if (verificationFilter === "self-reported" && records.some((r) => r.verificationStatus !== "self-reported")) return false
+        if (verificationFilter === "pending" && !(counts["documents-submitted"] || counts["under-review"] || counts["additional-info-required"])) return false
+        if (verificationFilter === "documents" && Object.keys(counts).length === 0) return false
+      }
+      return true
+    })
+  })()
 
   // Tutorial deep-link: open the real screen a walkthrough step refers to
   const handleTutorialOpen = (
@@ -623,12 +734,42 @@ export function CounsellorDashboardView() {
 
         {/* Students list */}
         <div className="mt-6">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Assigned students</h2>
             <span className="text-xs text-muted-foreground">
-              {students.length} total
+              {filteredStudents.length} of {students.length}
             </span>
           </div>
+
+          {students.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <Input
+                className="max-w-xs"
+                placeholder="Search name, qualification, institution…"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+              />
+              <Select value={countryFilter} onValueChange={setCountryFilter}>
+                <SelectTrigger className="w-[170px]"><SelectValue placeholder="All countries" /></SelectTrigger>
+                <SelectContent className="max-h-64">
+                  <SelectItem value="all">All countries</SelectItem>
+                  {studentCountries.map((c) => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={verificationFilter} onValueChange={setVerificationFilter}>
+                <SelectTrigger className="w-[180px]"><SelectValue placeholder="All verification" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any verification status</SelectItem>
+                  <SelectItem value="verified">Has verified records</SelectItem>
+                  <SelectItem value="pending">Submitted / under review</SelectItem>
+                  <SelectItem value="self-reported">Self-reported only</SelectItem>
+                  <SelectItem value="documents">Documents uploaded</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {!perms.student_management ? (
             <Card>
@@ -651,9 +792,16 @@ export function CounsellorDashboardView() {
                 </p>
               </CardContent>
             </Card>
+          ) : filteredStudents.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+                <p className="text-sm font-medium">No students match these filters</p>
+                <p className="mt-1 text-xs text-muted-foreground">Try clearing the search or filters.</p>
+              </CardContent>
+            </Card>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {students.map((s) => (
+              {filteredStudents.map((s) => (
                 <StudentCard
                   key={s.id}
                   student={s}
@@ -996,7 +1144,7 @@ function StudentDetail({
                 <ProfileTab profile={s.profile} />
               )}
               {effectiveTab === "academic" && showAcademic && s.academic && (
-                <AcademicTab academic={s.academic} />
+                <AcademicTab academic={s.academic} studentId={s.id} />
               )}
               {effectiveTab === "career" && showCareer && s.career && (
                 <CareerJourneyTab career={s.career} />
@@ -1132,20 +1280,309 @@ function ProfileTab({ profile }: { profile: Record<string, string | null> }) {
   )
 }
 
-function AcademicTab({ academic }: { academic: Record<string, string | null> }) {
+type ReviewableDoc = {
+  id: string
+  academicRecordId: string | null
+  docType: string
+  fileName: string
+  mimeType: string
+  sizeKb: number
+  data: string
+  verificationStatus: string
+  uploadNote: string | null
+  reviewNote: string | null
+  reviewedAt: string | null
+  createdAt: string
+}
+
+function AcademicTab({ academic, studentId }: { academic: AcademicInfo; studentId: string }) {
+  const records = academic.records || []
+  const parseSubjects = (s: string | null): string[] => {
+    if (!s) return []
+    try {
+      const v = JSON.parse(s)
+      return Array.isArray(v) ? v.map(String) : []
+    } catch {
+      return []
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Standardized academic profile summary */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <GraduationCap className="h-4 w-4 text-primary" />
+            Standardized Academic Profile
+          </CardTitle>
+          <CardDescription>
+            Original country-specific qualifications are preserved and shown alongside a
+            standardized education stage (UNESCO ISCED-informed reading aid — not an official
+            equivalency statement).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Personal information snapshot */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FieldRow icon={BookOpen} label="Country of current education" value={academic.educationCountry || null} />
+            <FieldRow icon={BookOpen} label="Previous education country" value={academic.previousEducationCountry || null} />
+            <FieldRow icon={BookOpen} label="Country of residence" value={academic.countryOfResidence || null} />
+            <FieldRow icon={GraduationCap} label="Education system / board" value={academic.educationSystem || academic.educationBoard || null} />
+          </div>
+
+          {/* Academic history timeline */}
+          {records.length > 0 ? (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">Complete Academic History ({records.length})</p>
+              <div className="space-y-2">
+                {records.map((r) => {
+                  const subjects = parseSubjects(r.subjects)
+                  return (
+                    <details key={r.id} className="group rounded-lg border">
+                      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 p-3">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                          <span>{r.qualification || "Qualification"}</span>
+                          {r.country && (
+                            <Badge variant="secondary" className="text-[10px]">{r.country}</Badge>
+                          )}
+                          <Badge variant="outline" className="text-[10px]">
+                            {STAGE_LABELS[(r.standardizedStage || "other") as StandardizedStage] || r.standardizedStage || "Stage"}
+                          </Badge>
+                          {r.verificationStatus === "verified" ? (
+                            <Badge className="bg-emerald-500/15 text-[10px] text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-400">
+                              Verified
+                            </Badge>
+                          ) : r.verificationStatus !== "self-reported" ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              {VERIFICATION_LABEL[r.verificationStatus] || r.verificationStatus}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                              Self-reported
+                            </Badge>
+                          )}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {r.overallResult || "—"} {r.yearOfCompletion ? `· ${r.yearOfCompletion}` : ""}
+                        </span>
+                      </summary>
+                      <div className="space-y-2 border-t p-3 text-xs">
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <p><span className="text-muted-foreground">Institution:</span> {r.institution || "—"}</p>
+                          <p><span className="text-muted-foreground">Board / awarding body:</span> {r.board || "—"}</p>
+                          <p><span className="text-muted-foreground">Status:</span> {r.status}{r.currentYear ? ` (${r.currentYear})` : ""}</p>
+                          <p>
+                            <span className="text-muted-foreground">Original result:</span>{" "}
+                            {r.overallResult || "—"}
+                            {r.gradingScale ? (
+                              <span className="text-muted-foreground">
+                                {" "}({GRADING_LABEL[r.gradingScale] || r.gradingScale})
+                              </span>
+                            ) : null}
+                          </p>
+                          <p><span className="text-muted-foreground">City / region:</span> {[r.city, r.stateProvince].filter(Boolean).join(", ") || "—"}</p>
+                          <p>
+                            <span className="text-muted-foreground">Standardized stage:</span>{" "}
+                            {STAGE_LABELS[(r.standardizedStage || "other") as StandardizedStage] || "—"}
+                          </p>
+                        </div>
+                        {r.equivalentScore && (
+                          <p className="rounded bg-muted/50 p-2">
+                            <span className="text-muted-foreground">Equivalent (recorded separately):</span>{" "}
+                            {r.equivalentScore}
+                            {r.equivalentMethod ? ` — ${r.equivalentMethod}` : ""}
+                            <span className="text-muted-foreground">
+                              {" "}· {r.equivalentConfidence === "verified" ? "verified" : "estimated — not an official equivalency"}
+                            </span>
+                          </p>
+                        )}
+                        {r.classificationNote && (
+                          <p className="rounded border border-amber-500/30 bg-amber-500/10 p-2 text-amber-700 dark:text-amber-400">
+                            {r.classificationNote}
+                          </p>
+                        )}
+                        {subjects.length > 0 && (
+                          <p><span className="text-muted-foreground">Subjects:</span> {subjects.join(", ")}</p>
+                        )}
+                      </div>
+                    </details>
+                  )
+                })}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No academic history records yet — the student has not completed the academic
+              history section of onboarding.
+            </p>
+          )}
+
+          <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+            <FieldRow icon={Trophy} label="Latest GPA / scores" value={academic.gpaOrScores} />
+            <FieldRow icon={FileText} label="Test scores" value={academic.testScores} />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Document verification */}
+      <DocumentsReviewCard studentId={studentId} summary={academic.documentsSummary || []} />
+    </div>
+  )
+}
+
+/** Counsellor / super-admin review of a student's uploaded academic documents. */
+function DocumentsReviewCard({
+  studentId,
+  summary,
+}: {
+  studentId: string
+  summary: { verificationStatus: string; count: number }[]
+}) {
+  const qc = useQueryClient()
+  const [notes, setNotes] = useState<Record<string, string>>({})
+
+  const q = useQuery<{ documents: ReviewableDoc[] }>({
+    queryKey: ["counsellor-student-documents", studentId],
+    queryFn: async () => {
+      const r = await fetch(`/api/counsellor/students/${studentId}/documents`)
+      if (!r.ok) throw new Error("Failed to load documents")
+      return r.json()
+    },
+  })
+
+  const review = useMutation({
+    mutationFn: async (p: { documentId: string; verificationStatus: string; reviewNote?: string }) => {
+      const r = await fetch(`/api/counsellor/students/${studentId}/documents`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(p),
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        throw new Error(d.error || "Review failed")
+      }
+      return r.json()
+    },
+    onSuccess: () => {
+      toast.success("Verification decision saved")
+      qc.invalidateQueries({ queryKey: ["counsellor-student-documents", studentId] })
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  const docs = q.data?.documents || []
+  const summaryText =
+    summary.length > 0
+      ? summary.map((s) => `${s.count} ${VERIFICATION_LABEL[s.verificationStatus] || s.verificationStatus}`).join(" · ")
+      : "No documents submitted"
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <GraduationCap className="h-4 w-4 text-primary" />
-          Academic information
+          <ShieldCheck className="h-4 w-4 text-primary" />
+          Document Verification
         </CardTitle>
+        <CardDescription>
+          Review uploaded certificates, transcripts and mark sheets. Student-entered data is
+          always kept separate from verified information — nothing is auto-verified.
+        </CardDescription>
       </CardHeader>
-      <CardContent className="divide-y">
-        <FieldRow icon={Trophy} label="GPA / Scores" value={academic.gpaOrScores} />
-        <FieldRow icon={FileText} label="Test scores" value={academic.testScores} />
-        <FieldRow icon={BookOpen} label="Education board" value={academic.educationBoard} />
-        <FieldRow icon={GraduationCap} label="Current qualification" value={academic.currentQualification} />
+      <CardContent className="space-y-3">
+        <p className="text-xs text-muted-foreground">{summaryText}</p>
+        {q.isLoading && <p className="text-xs text-muted-foreground">Loading documents…</p>}
+        {q.isError && <p className="text-xs text-destructive">Could not load documents.</p>}
+        {docs.length === 0 && !q.isLoading && (
+          <p className="text-xs text-muted-foreground">
+            No documents uploaded. The student&apos;s profile remains self-reported.
+          </p>
+        )}
+        {docs.map((d) => (
+          <div key={d.id} className="space-y-2 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{d.fileName}</p>
+                <p className="text-xs text-muted-foreground">
+                  {d.docType} · {d.sizeKb} KB · {new Date(d.createdAt).toLocaleDateString()}
+                  {d.uploadNote ? ` · ${d.uploadNote}` : ""}
+                </p>
+              </div>
+              <Badge
+                variant="outline"
+                className={
+                  d.verificationStatus === "verified"
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                    : d.verificationStatus === "verification-failed"
+                      ? "border-red-500/40 bg-red-500/10 text-red-600"
+                      : d.verificationStatus === "under-review"
+                        ? "border-violet-500/40 bg-violet-500/10 text-violet-600"
+                        : ""
+                }
+              >
+                {VERIFICATION_LABEL[d.verificationStatus] || d.verificationStatus}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={d.data}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs text-primary hover:underline"
+              >
+                View document
+              </a>
+              <Input
+                className="h-8 max-w-xs text-xs"
+                placeholder="Reviewer note (optional)"
+                value={notes[d.id] || ""}
+                onChange={(e) => setNotes((prev) => ({ ...prev, [d.id]: e.target.value }))}
+              />
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ documentId: d.id, verificationStatus: "under-review", reviewNote: notes[d.id] })}
+                >
+                  Under review
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 bg-emerald-600 text-xs hover:bg-emerald-700"
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ documentId: d.id, verificationStatus: "verified", reviewNote: notes[d.id] })}
+                >
+                  Verify
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 border-orange-500/40 text-xs text-orange-600"
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ documentId: d.id, verificationStatus: "additional-info-required", reviewNote: notes[d.id] })}
+                >
+                  Need more info
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 border-red-500/40 text-xs text-red-600"
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ documentId: d.id, verificationStatus: "verification-failed", reviewNote: notes[d.id] })}
+                >
+                  Fail
+                </Button>
+              </div>
+              {d.reviewNote && <p className="w-full text-xs text-muted-foreground">Last note: {d.reviewNote}</p>}
+            </div>
+          </div>
+        ))}
       </CardContent>
     </Card>
   )

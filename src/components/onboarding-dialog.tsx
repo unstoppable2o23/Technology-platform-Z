@@ -39,9 +39,20 @@ import {
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { useAppStore } from "@/lib/store"
+import { CountryCombobox } from "@/components/country-combobox"
 import {
-  EDUCATION_LEVEL_OPTIONS,
-  SUBJECT_CATEGORIES,
+  COUNTRY_PICKER_OPTIONS,
+  GRADING_SYSTEMS,
+  levelOptionsForCountry,
+  boardOptionsForCountry,
+  previousQualChain,
+  subjectCatalogFor,
+  countryNameFromCode,
+  countryCodeFromName,
+  OTHER_QUAL_OPTION,
+  type QualSlot,
+} from "@/lib/education-systems"
+import {
   SKILL_CATEGORIES,
   PROFICIENCY_LEVELS,
   FIELD_OF_INTEREST_OPTIONS,
@@ -66,13 +77,15 @@ import {
   budgetPreferenceToLegacy,
   buildAcademicRecords,
   type EducationLevel,
+  type PrevQualForm,
 } from "@/lib/unified-profile-config"
+import { resolveInternationalBackground } from "@/lib/education-systems"
 
 const STEPS = [
-  { id: 0, title: "Personal Information", icon: ShieldCheck, why: "So we can personalize guidance and reach you with the right opportunities." },
-  { id: 1, title: "School Education", icon: School, why: "Your school foundation helps us understand where you are in your journey." },
-  { id: 2, title: "Higher Education", icon: GraduationCap, why: "We only ask questions relevant to your education level." },
-  { id: 3, title: "Academic Strengths", icon: Trophy, why: "Strong and weak subjects shape which courses suit you best." },
+  { id: 0, title: "Personal Information", icon: ShieldCheck, why: "Where you study shapes everything — we adapt the whole form to your country." },
+  { id: 1, title: "Your Education", icon: School, why: "Your country's own terminology and education level — the form adapts to it." },
+  { id: 2, title: "Academic History", icon: GraduationCap, why: "Your previous qualifications and current studies, in your country's terms." },
+  { id: 3, title: "Subjects & Strengths", icon: Trophy, why: "Subjects you actually study, plus strengths that shape recommendations." },
   { id: 4, title: "Skills & Abilities", icon: Sparkles, why: "Your current skills help us avoid recommending things you already know." },
   { id: 5, title: "Interests & Personality", icon: Heart, why: "Interests keep your recommendations aligned with what you enjoy." },
   { id: 6, title: "Career Aspirations", icon: Target, why: "Goals let us chart a realistic path — even if you're still deciding." },
@@ -95,6 +108,9 @@ const INITIAL_DATA: FormData = {
   dateOfBirth: "",
   gender: "",
   country: "",
+  educationCountry: "",
+  previousEducationCountry: "",
+  preferredLanguage: "",
   state: "",
   city: "",
   parentName: "",
@@ -102,18 +118,24 @@ const INITIAL_DATA: FormData = {
   parentPhone: "",
   parentEmail: "",
   parentInvolved: "",
-  // Stage 2 — School Education
+  // Stage 2 — Your Education
   educationLevel: "" as EducationLevel | "",
+  educationStatus: "",
   schoolName: "",
   educationBoard: "",
   schoolCity: "",
   currentSubjects: [] as string[],
+  intendedStream11: "",
+  // Stage 3 — Academic History (international, country-adaptive)
+  prevQuals: [] as PrevQualForm[],
+  currentGradingScale: "",
+  currentCity: "",
+  currentStateProvince: "",
   class10Year: "",
   class10Percentage: "",
   class10Board: "",
   class10SubjectMarks: {} as Record<string, string>,
-  intendedStream11: "",
-  // Stage 3 — Higher Education (adaptive)
+  // Stage 3 — current education (adaptive)
   stream12: "",
   marks11Overall: "",
   marks12Overall: "",
@@ -150,6 +172,9 @@ const INITIAL_DATA: FormData = {
   pgPerformance: "",
   researchProjects: "",
   workExperienceYears: "",
+  doctoralDegree: "",
+  doctoralInstitution: "",
+  doctoralCompleted: "pursuing",
   highestQualification: "",
   highestInstitution: "",
   highestGradYear: "",
@@ -157,12 +182,13 @@ const INITIAL_DATA: FormData = {
   employmentStatus: "",
   workExperience: "",
   industryRole: "",
-  // Stage 4 — Academic Strengths
+  // Stage 4 — Subjects & Strengths
   favoriteSubjects: [] as string[],
   strongestSubjects: [] as string[],
   weakSubjects: [] as string[],
   academicAchievements: "",
   learningStylePreference: "",
+  customSubjectInput: "",
   // Stage 5 — Skills & Abilities
   skills: [] as string[],
   skillLevels: {} as Record<string, string>,
@@ -217,6 +243,66 @@ const CAREER_MOTIVATION_OPTIONS = [
   "Still exploring",
 ]
 
+/** Free-form qualification slots a graduate / working professional can add. */
+const FREE_SLOT_DEFS: Record<string, QualSlot> = {
+  "free-secondary": {
+    key: "free-secondary",
+    sectionLabel: "School / Secondary qualification",
+    hint: "Any secondary-school qualification, from any country.",
+    stage: "lower-secondary",
+    quals: ["Class 10 (CBSE)", "Class 10 (ICSE)", "Secondary School Certificate (SSC)", "GCSE", "High School Diploma", "O Levels", "Realschulabschluss / Mittlere Reife", "Year 10 Certificate", OTHER_QUAL_OPTION],
+    defaultGrading: "percentage",
+  },
+  "free-upper": {
+    key: "free-upper",
+    sectionLabel: "Upper secondary / university-entry qualification",
+    hint: "Class 12, A-levels, High School Diploma, Abitur and equivalents.",
+    stage: "upper-secondary",
+    quals: ["Class 12 (CBSE)", "Higher Secondary Certificate (HSC)", "A-levels", "BTEC Level 3", "IB Diploma", "High School Diploma", "Abitur", "Year 12 Certificate (HSC/VCE/QCE/WACE/SACE/TCE)", "Ontario Secondary School Diploma (OSSD)", OTHER_QUAL_OPTION],
+    defaultGrading: "percentage",
+  },
+  "free-diploma": {
+    key: "free-diploma",
+    sectionLabel: "Diploma / Vocational qualification",
+    hint: "Polytechnic, BTEC, CEGEP, VET/TAFE, Ausbildung and equivalents.",
+    stage: "diploma",
+    quals: ["Diploma", "BTEC", "Associate Degree", "Ausbildung", "VET / TAFE Certificate", OTHER_QUAL_OPTION],
+    defaultGrading: "percentage",
+  },
+  "free-ug": {
+    key: "free-ug",
+    sectionLabel: "Bachelor's degree",
+    hint: "Your undergraduate qualification.",
+    stage: "undergraduate",
+    quals: ["B.Tech", "B.E.", "B.Sc", "B.Com", "B.A.", "BBA", "BCA", "MBBS", "LLB", "BA (UK/US)", "BSc (UK/US)", "BEng", OTHER_QUAL_OPTION],
+    defaultGrading: "cgpa10",
+  },
+  "free-pg": {
+    key: "free-pg",
+    sectionLabel: "Master's degree",
+    hint: "Your postgraduate qualification.",
+    stage: "postgraduate",
+    quals: ["M.Tech", "M.Sc", "M.A.", "MBA", "M.Com", "MSc (UK/US)", "MA (UK/US)", "MBA (International)", OTHER_QUAL_OPTION],
+    defaultGrading: "cgpa10",
+  },
+  "free-phd": {
+    key: "free-phd",
+    sectionLabel: "Doctorate",
+    hint: "PhD or other doctoral qualification.",
+    stage: "doctoral",
+    quals: ["PhD", "Other doctorate", OTHER_QUAL_OPTION],
+    defaultGrading: "custom",
+  },
+  "free-other": {
+    key: "free-other",
+    sectionLabel: "Professional / other qualification",
+    hint: "Professional certifications and other qualifications.",
+    stage: "professional",
+    quals: ["Professional qualification", "Chartered certification", OTHER_QUAL_OPTION],
+    defaultGrading: "custom",
+  },
+}
+
 function draftKey(userId?: string) {
   return `educompass-onboarding-draft${userId ? `-${userId}` : ""}`
 }
@@ -257,6 +343,9 @@ export function OnboardingDialog({
               dateOfBirth: p.dateOfBirth || "",
               gender: p.gender || "",
               country: p.country || "",
+              educationCountry: p.educationCountry || countryCodeFromName(p.country || "") || "",
+              previousEducationCountry: p.previousEducationCountry || "",
+              preferredLanguage: p.preferredLanguage || "",
               state: p.state || "",
               city: p.city || "",
               parentName: p.parentName ?? base.parentName,
@@ -333,34 +422,135 @@ export function OnboardingDialog({
   const isSchoolStudent =
     data.educationLevel === "school-9" || data.educationLevel === "school-10" || data.educationLevel === "school-11-12"
 
+  // ---- International adaptivity (country FIRST) ---------------------------
+  // The education country drives level terminology, boards, qualification
+  // chains, grading systems and subject catalogues.
+  const eduCountry = data.educationCountry || countryCodeFromName(data.country) || data.country || ""
+  const countryLevels = useMemo(() => levelOptionsForCountry(eduCountry), [eduCountry])
+  const countryBoards = useMemo(() => boardOptionsForCountry(eduCountry), [eduCountry])
+  const qualChain = useMemo(
+    () => previousQualChain(eduCountry, data.educationLevel),
+    [eduCountry, data.educationLevel]
+  )
+  const subjectCatalog = useMemo(
+    () =>
+      subjectCatalogFor({
+        level: data.educationLevel,
+        stream: data.stream12 || data.intendedStream11,
+        // Degree AND specialization both feed the family matcher —
+        // "BSc" + "Computer Science" resolves to the CS subject set.
+        degree: [data.degree, data.specialization, data.pgDegree, data.pgSpecialization, data.diplomaSpecialization]
+          .filter(Boolean)
+          .join(" "),
+      }),
+    [data.educationLevel, data.stream12, data.intendedStream11, data.degree, data.specialization, data.pgDegree, data.pgSpecialization, data.diplomaSpecialization]
+  )
+  const isIndia = eduCountry === "IN" || eduCountry.toLowerCase() === "india"
+
+  // Keep the previous-qualification forms in sync with the chain: entries are
+  // keyed by slot key so answers survive chain changes (e.g. country switch).
+  useEffect(() => {
+    if (!open || !restored) return
+    const chainKeys = new Set(qualChain.map((s) => s.key))
+    setData((prev) => {
+      const kept = (prev.prevQuals || []).filter(
+        (q: PrevQualForm) => chainKeys.has(q.key) || q.key.startsWith("free-")
+      )
+      const missing = qualChain.filter(
+        (slot) => !kept.some((q: PrevQualForm) => q.key === slot.key)
+      )
+      if (missing.length === 0 && kept.length === (prev.prevQuals || []).length) return prev
+      const initialized: PrevQualForm[] = missing.map((slot) => ({
+        key: slot.key,
+        qualification: "",
+        country: eduCountry,
+        gradingScale: slot.defaultGrading,
+        subjects: [],
+        skipped: false,
+      }))
+      return { ...prev, prevQuals: [...kept, ...initialized] }
+    })
+  }, [open, restored, qualChain, eduCountry])
+
+  const updatePrevQual = (idx: number, patch: Partial<PrevQualForm>) => {
+    setData((prev) => ({
+      ...prev,
+      prevQuals: (prev.prevQuals || []).map((q: PrevQualForm, i: number) =>
+        i === idx ? { ...q, ...patch } : q
+      ),
+    }))
+  }
+
+  const addFreeQual = (slot: QualSlot) => {
+    setData((prev) => ({
+      ...prev,
+      prevQuals: [
+        ...(prev.prevQuals || []),
+        {
+          key: `free-${slot.key}`,
+          qualification: "",
+          country: eduCountry,
+          gradingScale: slot.defaultGrading,
+          subjects: [],
+          skipped: false,
+        } as PrevQualForm,
+      ],
+    }))
+  }
+
+  const removePrevQual = (idx: number) => {
+    setData((prev) => ({
+      ...prev,
+      prevQuals: (prev.prevQuals || []).filter((_: PrevQualForm, i: number) => i !== idx),
+    }))
+  }
+
   // ---- Validation (light-touch: only what recommendations truly need) ----
   const canProceed = () => {
     switch (step) {
-      case 0: // Personal — contact + location
-        return data.phone.replace(/\D/g, "").length >= 10 && !!data.country
-      case 1: // School — level (+ school basics for school students)
+      case 0: // Personal — education country FIRST + contact
+        return (
+          !!data.educationCountry &&
+          data.phone.replace(/\D/g, "").length >= 10
+        )
+      case 1: // Your Education — country-specific level (+ school basics)
         if (!data.educationLevel) return false
         if (isSchoolStudent) return !!data.schoolName && !!data.educationBoard
         return true
-      case 2: // Higher Ed — the core identity of the current stage
+      case 2: {
+        // Academic History — previous quals + the current stage identity
+        const required = (data.prevQuals || []).filter(
+          (q: PrevQualForm) =>
+            !q.skipped &&
+            !qualChain.find((s) => s.key === q.key)?.skippable
+        )
+        const requiredFilled = required.every((q: PrevQualForm) => !!q.qualification)
+        if (!requiredFilled) return false
         switch (data.educationLevel) {
           case "school-9":
           case "school-10":
             return true
           case "school-11-12":
-            return !!data.stream12
+            // Streams are an Indian concept; international students may leave blank
+            return isIndia ? !!data.stream12 : true
           case "diploma":
             return !!data.diplomaSpecialization
           case "undergraduate":
             return !!data.degree
           case "postgraduate":
             return !!data.pgDegree
+          case "doctoral":
+            return !!data.doctoralDegree
           case "graduate-working":
-            return !!data.highestQualification
+            return (
+              !!data.highestQualification ||
+              (data.prevQuals || []).some((q: PrevQualForm) => !q.skipped && !!q.qualification)
+            )
           default:
             return true
         }
-      case 3: // Strengths — favourite subjects drive recommendations
+      }
+      case 3: // Subjects & Strengths — favourite subjects drive recommendations
         return data.favoriteSubjects.length > 0
       case 4: // Skills — optional
         return true
@@ -404,11 +594,35 @@ export function OnboardingDialog({
     try {
       const academicRecords = buildAcademicRecords({
         educationLevel: data.educationLevel,
+        // ---- International (country-aware) academic history ----
+        educationCountry: eduCountry,
+        prevQuals: data.prevQuals,
+        currentCountry: eduCountry,
+        // Non-Indian students see their country's level terminology on the
+        // current record ("High School (Grades 11–12)"); India keeps the
+        // stream-based "Class 12 — Science PCM" label.
+        currentLevelLabel: isIndia
+          ? ""
+          : countryLevels.find((l) => l.id === data.educationLevel)?.label || "",
+        currentCity: data.currentCity || data.schoolCity,
+        currentStateProvince: data.currentStateProvince,
+        currentGradingScale: data.currentGradingScale || undefined,
+        doctoralDegree: data.doctoralDegree,
+        doctoralInstitution: data.doctoralInstitution,
+        doctoralCompleted: data.doctoralCompleted === "completed",
+        // ---- Legacy India flat fields (kept for drafts saved pre-upgrade) ----
         class10Year: data.class10Year,
         class10Percentage: data.class10Percentage,
-        class10Board: data.class10Board || data.educationBoard,
+        class10Board: data.class10Board,
         class10SubjectMarks: data.class10SubjectMarks,
         schoolName: data.schoolName,
+        educationBoard: data.educationBoard,
+        currentYear:
+          data.educationStatus === "completed"
+            ? "Completed"
+            : data.educationStatus === "awaiting-results"
+              ? "Awaiting results"
+              : "",
         currentSubjects: data.currentSubjects,
         stream12: data.stream12,
         marks12Overall: data.marks12Overall,
@@ -441,7 +655,10 @@ export function OnboardingDialog({
         highestPerformance: data.highestPerformance,
       })
 
-      const academicBackground = resolveAcademicBackground(data.educationLevel, data.stream12)
+      const academicBackground =
+        data.educationLevel === "school-11-12" && !isIndia
+          ? resolveInternationalBackground(data.educationLevel, data.stream12, data.currentSubjects)
+          : resolveAcademicBackground(data.educationLevel, data.stream12)
       const gpaOrScores =
         data.cgpa || data.marks12Overall || data.class10Percentage ||
         data.pgPerformance || data.highestPerformance || data.diplomaPerformance || ""
@@ -524,7 +741,11 @@ export function OnboardingDialog({
           industryRole: data.industryRole,
           dateOfBirth: data.dateOfBirth,
           gender: data.gender,
-          country: data.country,
+          country: data.country || countryNameFromCode(eduCountry),
+          educationCountry: eduCountry,
+          previousEducationCountry: data.previousEducationCountry || "",
+          educationSystem: data.educationBoard || "",
+          preferredLanguage: data.preferredLanguage,
           city: data.city,
           state: data.state,
           phone: data.phone,
@@ -615,15 +836,52 @@ export function OnboardingDialog({
                   <ShieldCheck className="mr-1 inline h-3.5 w-3.5 text-emerald-600" />
                   Your data is encrypted and never shared with third parties. We use it only to personalize your university and career recommendations.
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
+                {/* STEP 1 — education country FIRST: everything adapts to it */}
+                <div className="space-y-1.5">
+                  <Label>Where are you currently studying? <span className="text-destructive">*</span></Label>
+                  <p className="text-xs text-muted-foreground">
+                    Your education country decides the qualifications, boards, grading systems and subjects you'll see — in your country's own terminology.
+                  </p>
+                  <CountryCombobox
+                    value={data.educationCountry}
+                    onChange={(v) => update("educationCountry", v)}
+                    countries={COUNTRY_PICKER_OPTIONS}
+                    ariaLabel="Country of current education"
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
                   <div className="space-y-1.5">
-                    <Label>Full Name</Label>
-                    <Input value={session?.name || ""} disabled className="bg-muted/50" />
-                    <p className="text-[11px] text-muted-foreground">From your account — no need to re-enter.</p>
+                    <Label>
+                      Country of Residence
+                      {" "}<span className="text-[11px] font-normal text-muted-foreground">(if different)</span>
+                    </Label>
+                    <Select value={data.country} onValueChange={(v) => update("country", v)}>
+                      <SelectTrigger><SelectValue placeholder="Same as education country" /></SelectTrigger>
+                      <SelectContent className="max-h-64 scroll-thin">
+                        {COUNTRY_PICKER_OPTIONS.map((c) => (
+                          <SelectItem key={c.code} value={c.name}>{c.flagEmoji} {c.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="dob">Date of Birth / Age</Label>
-                    <Input id="dob" placeholder="DD/MM/YYYY or 16 years" value={data.dateOfBirth} onChange={(e) => update("dateOfBirth", e.target.value)} />
+                    <Label>
+                      Previous Education Country
+                      {" "}<span className="text-[11px] font-normal text-muted-foreground">(if different)</span>
+                    </Label>
+                    <Select value={data.previousEducationCountry} onValueChange={(v) => update("previousEducationCountry", v)}>
+                      <SelectTrigger><SelectValue placeholder="Same as current" /></SelectTrigger>
+                      <SelectContent className="max-h-64 scroll-thin">
+                        {COUNTRY_PICKER_OPTIONS.map((c) => (
+                          <SelectItem key={`prev-${c.code}`} value={c.code}>{c.flagEmoji} {c.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[11px] text-muted-foreground">Studied in a different country before? Add it here.</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="prefLang">Preferred Language <span className="text-[11px] font-normal text-muted-foreground">(optional)</span></Label>
+                    <Input id="prefLang" placeholder="e.g., English, Hindi, German" value={data.preferredLanguage} onChange={(e) => update("preferredLanguage", e.target.value)} />
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -641,28 +899,28 @@ export function OnboardingDialog({
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="phone">Phone Number <span className="text-destructive">*</span></Label>
-                    <Input id="phone" placeholder="+91 98765 43210" value={data.phone} onChange={(e) => update("phone", e.target.value)} />
+                    <Input id="phone" placeholder="+91 98765 43210 / +1 555 123 4567" value={data.phone} onChange={(e) => update("phone", e.target.value)} />
                   </div>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label>Country <span className="text-destructive">*</span></Label>
-                    <Select value={data.country} onValueChange={(v) => update("country", v)}>
-                      <SelectTrigger><SelectValue placeholder="Select country" /></SelectTrigger>
-                      <SelectContent className="max-h-64 scroll-thin">
-                        {COUNTRY_OPTIONS.map((c) => (
-                          <SelectItem key={c} value={c}>{c}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Label>Full Name</Label>
+                    <Input value={session?.name || ""} disabled className="bg-muted/50" />
+                    <p className="text-[11px] text-muted-foreground">From your account — no need to re-enter.</p>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="state">State / Province</Label>
-                    <Input id="state" placeholder="e.g., Maharashtra" value={data.state} onChange={(e) => update("state", e.target.value)} />
+                    <Label htmlFor="dob">Date of Birth / Age</Label>
+                    <Input id="dob" placeholder="DD/MM/YYYY or 16 years" value={data.dateOfBirth} onChange={(e) => update("dateOfBirth", e.target.value)} />
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="state">State / Province / Region</Label>
+                    <Input id="state" placeholder="e.g., Maharashtra, California, Bavaria" value={data.state} onChange={(e) => update("state", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="city">City</Label>
-                    <Input id="city" placeholder="e.g., Pune" value={data.city} onChange={(e) => update("city", e.target.value)} />
+                    <Label htmlFor="city">City <span className="text-[11px] font-normal text-muted-foreground">(of residence)</span></Label>
+                    <Input id="city" placeholder="e.g., Pune, Manchester, Munich" value={data.city} onChange={(e) => update("city", e.target.value)} />
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -721,139 +979,234 @@ export function OnboardingDialog({
               </div>
             )}
 
-            {/* ===== STAGE 2: School Education ===== */}
+            {/* ===== STAGE 2: Your Education (country-aware) ===== */}
             {step === 1 && (
               <div className="space-y-4">
+                <InfoNote
+                  text={`Education country: ${countryNameFromCode(eduCountry) || "—"} · You are seeing the qualifications, boards and grading systems used in your country's education system.`}
+                />
                 <div className="space-y-1.5">
-                  <Label>Current Education Level <span className="text-destructive">*</span></Label>
-                  <p className="text-xs text-muted-foreground">The rest of the form adapts to this answer.</p>
+                  <Label>What is your current education status? <span className="text-destructive">*</span></Label>
+                  <p className="text-xs text-muted-foreground">
+                    The options below use {countryNameFromCode(eduCountry) || "your country"}'s terminology — the rest of the form adapts to this answer.
+                  </p>
                   <Select value={data.educationLevel} onValueChange={(v) => update("educationLevel", v)}>
-                    <SelectTrigger><SelectValue placeholder="Select your current level" /></SelectTrigger>
-                    <SelectContent>
-                      {EDUCATION_LEVEL_OPTIONS.map((o) => (
-                        <SelectItem key={o.value} value={o.value}>
+                    <SelectTrigger><SelectValue placeholder="Select your current education status" /></SelectTrigger>
+                    <SelectContent className="max-h-72 scroll-thin">
+                      {countryLevels.map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
                           {o.label} — {o.desc}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-1.5">
+                  <Label>Current Study Status</Label>
+                  <Select value={data.educationStatus} onValueChange={(v) => update("educationStatus", v)}>
+                    <SelectTrigger><SelectValue placeholder="Select your current status" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="studying">Currently studying</SelectItem>
+                      <SelectItem value="completed">Completed</SelectItem>
+                      <SelectItem value="awaiting-results">Awaiting results</SelectItem>
+                      <SelectItem value="break">Taking a break</SelectItem>
+                      <SelectItem value="not-enrolled">Not currently enrolled</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label>
-                      Current / Previous School Name
+                      {isSchoolStudent ? "Current School Name" : "Most Recent School (if relevant)"}
                       {isSchoolStudent && <span className="text-destructive"> *</span>}
                     </Label>
-                    <Input placeholder="e.g., Delhi Public School, RK Puram" value={data.schoolName} onChange={(e) => update("schoolName", e.target.value)} />
+                    <Input placeholder="e.g., Delhi Public School / Kings College School / Lincoln High" value={data.schoolName} onChange={(e) => update("schoolName", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
                     <Label>
-                      Educational Board
+                      Board / Curriculum / System
                       {isSchoolStudent && <span className="text-destructive"> *</span>}
                     </Label>
                     <Select value={data.educationBoard} onValueChange={(v) => update("educationBoard", v)}>
-                      <SelectTrigger><SelectValue placeholder="Select board" /></SelectTrigger>
-                      <SelectContent>
-                        {BOARD_OPTIONS.map((b) => (
+                      <SelectTrigger><SelectValue placeholder="Select board / curriculum" /></SelectTrigger>
+                      <SelectContent className="max-h-64 scroll-thin">
+                        {(countryBoards.length > 0 ? countryBoards : BOARD_OPTIONS).map((b) => (
                           <SelectItem key={b} value={b}>{b}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
+                    <p className="text-[11px] text-muted-foreground">Options shown for {countryNameFromCode(eduCountry) || "your country"}.</p>
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="schoolCity">School City / Location</Label>
-                  <Input id="schoolCity" placeholder="e.g., New Delhi" value={data.schoolCity} onChange={(e) => update("schoolCity", e.target.value)} />
+                  <Label htmlFor="schoolCity">School City / Location <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+                  <Input id="schoolCity" placeholder="e.g., New Delhi, Manchester, Austin" value={data.schoolCity} onChange={(e) => update("schoolCity", e.target.value)} />
                 </div>
-                <SubjectPicker
-                  label="Subjects Currently Studying"
-                  hint="Select all that apply"
-                  selected={data.currentSubjects}
-                  onToggle={(s) => toggleArrayItem("currentSubjects", s)}
-                />
-                {(data.educationLevel === "school-10" ||
-                  data.educationLevel === "school-11-12" ||
-                  data.educationLevel === "diploma" ||
-                  data.educationLevel === "undergraduate" ||
-                  data.educationLevel === "postgraduate" ||
-                  data.educationLevel === "graduate-working") && (
-                  <div className="space-y-3 rounded-lg border p-3">
-                    <p className="text-sm font-medium">Class 10 Examination <span className="text-xs font-normal text-muted-foreground">(if completed)</span></p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="class10Year">Year of Completion</Label>
-                        <Input id="class10Year" placeholder="e.g., 2023" value={data.class10Year} onChange={(e) => update("class10Year", e.target.value)} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="class10Percentage">Percentage / Grade / CGPA</Label>
-                        <Input id="class10Percentage" placeholder="e.g., 92% or 9.2 CGPA" value={data.class10Percentage} onChange={(e) => update("class10Percentage", e.target.value)} />
-                      </div>
-                    </div>
-                    <SubjectMarksEditor
-                      subjects={data.currentSubjects.length > 0 ? data.currentSubjects : []}
-                      marks={data.class10SubjectMarks}
-                      allSubjects={[...SUBJECT_CATEGORIES.flatMap((c) => c.items)]}
-                      onChange={(marks) => update("class10SubjectMarks", marks)}
-                    />
-                  </div>
-                )}
-                {data.educationLevel === "school-9" || data.educationLevel === "school-10" ? (
+                {(data.educationLevel === "school-9" || data.educationLevel === "school-10") && (
                   <div className="space-y-1.5">
-                    <Label>Potential Stream Preference for Class 11 <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
-                    <Select value={data.intendedStream11} onValueChange={(v) => update("intendedStream11", v)}>
-                      <SelectTrigger><SelectValue placeholder="Which stream are you considering?" /></SelectTrigger>
-                      <SelectContent>
-                        {STREAM_12_OPTIONS.map((s) => (
-                          <SelectItem key={s} value={s}>{s}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {/* ===== STAGE 3: Higher Education (adaptive) ===== */}
-            {step === 2 && (
-              <div className="space-y-4">
-                {!data.educationLevel ? (
-                  <p className="text-sm text-muted-foreground">Please select your education level in the previous step first.</p>
-                ) : data.educationLevel === "school-9" || data.educationLevel === "school-10" ? (
-                  <>
-                    <InfoNote text="You're still exploring — we'll focus on stream selection, skill building and foundation planning for you." />
-                    <div className="space-y-1.5">
-                      <Label>Which stream are you leaning towards after Class 10?</Label>
+                    <Label>
+                      {isIndia
+                        ? "Potential Stream Preference for Class 11"
+                        : "Subject / pathway preference for your next stage"}
+                      {" "}
+                      <span className="text-xs font-normal text-muted-foreground">(optional)</span>
+                    </Label>
+                    {isIndia ? (
                       <Select value={data.intendedStream11} onValueChange={(v) => update("intendedStream11", v)}>
-                        <SelectTrigger><SelectValue placeholder="Select a stream (optional)" /></SelectTrigger>
+                        <SelectTrigger><SelectValue placeholder="Which stream are you considering?" /></SelectTrigger>
                         <SelectContent>
                           {STREAM_12_OPTIONS.map((s) => (
                             <SelectItem key={s} value={s}>{s}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
+                    ) : (
+                      <Input
+                        placeholder="e.g., Sciences, Business, Humanities, Arts, undecided"
+                        value={data.intendedStream11}
+                        onChange={(e) => update("intendedStream11", e.target.value)}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ===== STAGE 3: Academic History (dynamic previous quals + current) ===== */}
+            {step === 2 && (
+              <div className="space-y-5">
+                {!data.educationLevel ? (
+                  <p className="text-sm text-muted-foreground">Please select your education level in the previous step first.</p>
+                ) : (
+                  <>
+                    {/* ---- PREVIOUS EDUCATION (country + level adaptive) ---- */}
+                    {(qualChain.length > 0 ||
+                      (data.prevQuals || []).some((q: PrevQualForm) => q.key.startsWith("free-"))) && (
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-sm font-semibold">Previous Education</p>
+                          <p className="text-xs text-muted-foreground">
+                            The qualifications you completed before your current level — asked in{" "}
+                            {countryNameFromCode(eduCountry) || "your country"}'s terminology. Each qualification
+                            is saved as its own academic record with its original grading system.
+                          </p>
+                        </div>
+                        {(data.prevQuals || []).map((q: PrevQualForm, idx: number) => {
+                          const slot =
+                            qualChain.find((s) => s.key === q.key) ||
+                            FREE_SLOT_DEFS[q.key] ||
+                            null
+                          if (!slot) return null
+                          return (
+                            <PrevQualificationCard
+                              key={`${q.key}-${idx}`}
+                              slot={slot}
+                              form={q}
+                              onChange={(patch) => updatePrevQual(idx, patch)}
+                              onRemove={q.key.startsWith("free-") ? () => removePrevQual(idx) : undefined}
+                              boardOptions={countryBoards}
+                            />
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    {data.educationLevel === "graduate-working" && (
+                      <div className="space-y-2 rounded-lg border border-dashed p-3">
+                        <p className="text-sm font-medium">Add any qualification from your academic journey</p>
+                        <p className="text-xs text-muted-foreground">
+                          Qualifications from different countries are welcome — each one is saved separately.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {Object.values(FREE_SLOT_DEFS).map((s) => (
+                            <button
+                              key={s.key}
+                              type="button"
+                              onClick={() => addFreeQual(s)}
+                              className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium transition-all hover:border-primary/50 hover:bg-primary/5"
+                            >
+                              <Plus className="h-3 w-3" /> {s.sectionLabel}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <div className="h-px flex-1 bg-border" />
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Current Education
+                      </span>
+                      <div className="h-px flex-1 bg-border" />
+                    </div>
+
+                {data.educationLevel === "school-9" || data.educationLevel === "school-10" ? (
+                  <>
+                    <InfoNote text="You're still exploring — we'll focus on pathway selection, skill building and foundation planning for you." />
+                    <div className="space-y-1.5">
+                      <Label>
+                        {isIndia
+                          ? "Which stream are you leaning towards after Class 10?"
+                          : "Which pathway / subjects are you leaning towards next?"}
+                      </Label>
+                      {isIndia ? (
+                        <Select value={data.intendedStream11} onValueChange={(v) => update("intendedStream11", v)}>
+                          <SelectTrigger><SelectValue placeholder="Select a stream (optional)" /></SelectTrigger>
+                          <SelectContent>
+                            {STREAM_12_OPTIONS.map((s) => (
+                              <SelectItem key={s} value={s}>{s}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          placeholder="e.g., Sciences, Business, Humanities, Arts — or undecided"
+                          value={data.intendedStream11}
+                          onChange={(e) => update("intendedStream11", e.target.value)}
+                        />
+                      )}
                     </div>
                   </>
                 ) : data.educationLevel === "school-11-12" ? (
                   <>
                     <div className="space-y-1.5">
-                      <Label>Current Stream <span className="text-destructive">*</span></Label>
-                      <Select value={data.stream12} onValueChange={(v) => update("stream12", v)}>
-                        <SelectTrigger><SelectValue placeholder="Select your stream" /></SelectTrigger>
-                        <SelectContent>
-                          {STREAM_12_OPTIONS.map((s) => (
-                            <SelectItem key={s} value={s}>{s}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Label>
+                        {isIndia ? "Current Stream" : "Academic Pathway / Subject Combination"}
+                        {isIndia && <span className="text-destructive"> *</span>}
+                      </Label>
+                      {isIndia ? (
+                        <Select value={data.stream12} onValueChange={(v) => update("stream12", v)}>
+                          <SelectTrigger><SelectValue placeholder="Select your stream" /></SelectTrigger>
+                          <SelectContent>
+                            {STREAM_12_OPTIONS.map((s) => (
+                              <SelectItem key={s} value={s}>{s}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          placeholder="e.g., Maths, Physics, Chemistry / Economics, Business, Maths"
+                          value={data.stream12}
+                          onChange={(e) => update("stream12", e.target.value)}
+                        />
+                      )}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label htmlFor="marks11">Class 11 Result (if available)</Label>
-                        <Input id="marks11" placeholder="e.g., 85%" value={data.marks11Overall} onChange={(e) => update("marks11Overall", e.target.value)} />
+                        <Label htmlFor="marks12">Current Result / Expected Result</Label>
+                        <Input id="marks12" placeholder="e.g., 90% / A*A*B / 38 IB points / expecting 88%" value={data.marks12Overall} onChange={(e) => update("marks12Overall", e.target.value)} />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="marks12">Class 12 / Expected Result</Label>
-                        <Input id="marks12" placeholder="e.g., 90% or expecting 88%" value={data.marks12Overall} onChange={(e) => update("marks12Overall", e.target.value)} />
+                        <Label>Grading System</Label>
+                        <Select value={data.currentGradingScale} onValueChange={(v) => update("currentGradingScale", v)}>
+                          <SelectTrigger><SelectValue placeholder="Original grading system" /></SelectTrigger>
+                          <SelectContent className="max-h-56 scroll-thin">
+                            {GRADING_SYSTEMS.map((g) => (
+                              <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="text-[11px] text-muted-foreground">Your original grades are preserved as-is — never converted.</p>
                       </div>
                     </div>
                     <div className="space-y-1.5">
@@ -957,12 +1310,19 @@ export function OnboardingDialog({
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label htmlFor="cgpa">CGPA / SGPA / Percentage</Label>
-                        <Input id="cgpa" placeholder="e.g., 8.4 CGPA or 76%" value={data.cgpa} onChange={(e) => update("cgpa", e.target.value)} />
+                        <Label htmlFor="cgpa">Current Result (GPA / CGPA / percentage / grades)</Label>
+                        <Input id="cgpa" placeholder="e.g., 8.4 CGPA / 3.6 GPA / 76% / 2:1" value={data.cgpa} onChange={(e) => update("cgpa", e.target.value)} />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="prevSem">Previous Semester Marks <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
-                        <Input id="prevSem" placeholder="e.g., 8.1 SGPA" value={data.prevSemesterMarks} onChange={(e) => update("prevSemesterMarks", e.target.value)} />
+                        <Label>Grading System</Label>
+                        <Select value={data.currentGradingScale} onValueChange={(v) => update("currentGradingScale", v)}>
+                          <SelectTrigger><SelectValue placeholder="Original grading system" /></SelectTrigger>
+                          <SelectContent className="max-h-56 scroll-thin">
+                            {GRADING_SYSTEMS.map((g) => (
+                              <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                     <div className="space-y-1.5">
@@ -994,26 +1354,7 @@ export function OnboardingDialog({
                   </>
                 ) : data.educationLevel === "postgraduate" ? (
                   <>
-                    <p className="text-xs font-medium text-muted-foreground">Undergraduate qualification</p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="ugQual">Undergraduate Degree</Label>
-                        <Input id="ugQual" placeholder="e.g., B.Sc. Computer Science" value={data.ugQualification} onChange={(e) => update("ugQualification", e.target.value)} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="ugInst">Undergraduate Institution</Label>
-                        <Input id="ugInst" placeholder="e.g., Delhi University" value={data.ugInstitution} onChange={(e) => update("ugInstitution", e.target.value)} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="ugSpec2">Undergraduate Specialization</Label>
-                        <Input id="ugSpec2" placeholder="e.g., Computer Science" value={data.ugSpecialization} onChange={(e) => update("ugSpecialization", e.target.value)} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="ugRes">Graduation Result</Label>
-                        <Input id="ugRes" placeholder="e.g., 8.2 CGPA / 75%" value={data.ugResult} onChange={(e) => update("ugResult", e.target.value)} />
-                      </div>
-                    </div>
-                    <p className="pt-2 text-xs font-medium text-muted-foreground">Postgraduate studies</p>
+                    <InfoNote text="Your previous qualifications (secondary school and bachelor's degree) are collected above — this section is about your current postgraduate studies." />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <Label>Postgraduate Degree <span className="text-destructive">*</span></Label>
@@ -1037,13 +1378,41 @@ export function OnboardingDialog({
                       <Textarea id="research" rows={2} placeholder="e.g., Published a paper on NLP, 2 years as a data analyst..." value={data.researchProjects} onChange={(e) => update("researchProjects", e.target.value)} />
                     </div>
                   </>
-                ) : (
+                ) : data.educationLevel === "doctoral" ? (
                   <>
-                    <InfoNote text="Tell us about your completed studies and where you are in your career right now." />
+                    <InfoNote text="Your previous qualifications (bachelor's and master's degrees) are collected above — this section is about your doctoral studies." />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label>Highest Qualification <span className="text-destructive">*</span></Label>
-                        <Input placeholder="e.g., B.Tech Mechanical" value={data.highestQualification} onChange={(e) => update("highestQualification", e.target.value)} />
+                        <Label>Doctoral Program / Research Area <span className="text-destructive">*</span></Label>
+                        <Input placeholder="e.g., PhD in Computer Science — Machine Learning" value={data.doctoralDegree} onChange={(e) => update("doctoralDegree", e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="phdInst">University / Institution</Label>
+                        <Input id="phdInst" placeholder="e.g., University of Oxford" value={data.doctoralInstitution} onChange={(e) => update("doctoralInstitution", e.target.value)} />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Doctoral Status</Label>
+                        <Select value={data.doctoralCompleted} onValueChange={(v) => update("doctoralCompleted", v)}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="pursuing">Currently pursuing</SelectItem>
+                            <SelectItem value="completed">Completed</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="research">Research Summary <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+                        <Textarea id="research" rows={2} placeholder="e.g., Dissertation on reinforcement learning, 1 published paper..." value={data.researchProjects} onChange={(e) => update("researchProjects", e.target.value)} />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <InfoNote text="Tell us about your completed studies and where you are in your career right now. Add your qualifications above — from any country — or enter your highest qualification below." />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label>Highest Qualification <span className="text-xs font-normal text-muted-foreground">(if not added above)</span></Label>
+                        <Input placeholder="e.g., B.Tech Mechanical / MSc Economics" value={data.highestQualification} onChange={(e) => update("highestQualification", e.target.value)} />
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="hiInst">Institution</Label>
@@ -1085,28 +1454,80 @@ export function OnboardingDialog({
                     </div>
                   </>
                 )}
+                  </>
+                )}
               </div>
             )}
 
-            {/* ===== STAGE 4: Academic Strengths ===== */}
+            {/* ===== STAGE 4: Subjects & Areas of Study ===== */}
             {step === 3 && (
               <div className="space-y-4">
-                <SubjectPicker
+                <div className="space-y-2">
+                  <div>
+                    <Label>Subjects & Areas of Study</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Select the subjects you are currently studying. This helps us understand your academic
+                      background, strengths and learning requirements — options shown match your{" "}
+                      {data.educationLevel === "undergraduate" || data.educationLevel === "postgraduate"
+                        ? "degree and specialization"
+                        : "curriculum and level"}
+                      .
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {subjectCatalog.map((s) => {
+                      const active = (data.currentSubjects || []).includes(s)
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => toggleArrayItem("currentSubjects", s)}
+                          className={cn(
+                            "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border hover:border-primary/40"
+                          )}
+                        >
+                          {s}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <CustomEntryInput
+                    placeholder="Add a subject not listed — press Enter"
+                    onAdd={(s) => {
+                      if (s && !data.currentSubjects.includes(s)) {
+                        update("currentSubjects", [...data.currentSubjects, s])
+                      }
+                    }}
+                  />
+                  {(data.currentSubjects || []).length === 0 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Not sure yet? Continue — you can add subjects later from your profile.
+                    </p>
+                  )}
+                </div>
+                <div className="h-px bg-border" />
+                <SubjectCatalogPicker
                   label="Which subjects do you enjoy the most?"
                   hint="Pick at least one — this powers your recommendations"
+                  catalog={subjectCatalog}
                   selected={data.favoriteSubjects}
                   onToggle={(s) => toggleArrayItem("favoriteSubjects", s)}
                   required
                 />
-                <SubjectPicker
+                <SubjectCatalogPicker
                   label="Which subjects are you strongest in?"
                   hint="Where do you consistently perform well?"
+                  catalog={subjectCatalog}
                   selected={data.strongestSubjects}
                   onToggle={(s) => toggleArrayItem("strongestSubjects", s)}
                 />
-                <SubjectPicker
+                <SubjectCatalogPicker
                   label="Which subjects do you find challenging?"
                   hint="Subjects that need improvement"
+                  catalog={subjectCatalog}
                   selected={data.weakSubjects}
                   onToggle={(s) => toggleArrayItem("weakSubjects", s)}
                 />
@@ -1115,7 +1536,7 @@ export function OnboardingDialog({
                   <Textarea
                     id="achievements"
                     rows={2}
-                    placeholder="Olympiads, competitions and examination achievements — e.g., National Science Olympiad Rank 47, JEE Advanced 98.2 percentile..."
+                    placeholder="Olympiads, competitions and examination achievements — e.g., National Science Olympiad Rank 47, JEE Advanced 98.2 percentile, UKMT Gold..."
                     value={data.academicAchievements}
                     onChange={(e) => update("academicAchievements", e.target.value)}
                   />
@@ -1660,54 +2081,6 @@ function ChipPicker({
   )
 }
 
-function SubjectPicker({
-  label,
-  hint,
-  selected,
-  onToggle,
-  required,
-}: {
-  label: string
-  hint?: string
-  selected: string[]
-  onToggle: (item: string) => void
-  required?: boolean
-}) {
-  return (
-    <div className="space-y-2">
-      <Label>
-        {label}
-        {required && <span className="text-destructive"> *</span>}
-      </Label>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      <div className="space-y-2.5">
-        {SUBJECT_CATEGORIES.map((cat) => (
-          <div key={cat.label}>
-            <p className="mb-1.5 text-xs font-semibold text-foreground/80">{cat.label}</p>
-            <div className="flex flex-wrap gap-2">
-              {cat.items.map((subject) => (
-                <button
-                  key={subject}
-                  type="button"
-                  onClick={() => onToggle(subject)}
-                  className={cn(
-                    "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
-                    selected.includes(subject)
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border hover:border-primary/40"
-                  )}
-                >
-                  {subject}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function SkillPickerInput({
   label,
   placeholder,
@@ -1797,72 +2170,341 @@ function SkillPickerInput({
   )
 }
 
-function SubjectMarksEditor({
-  subjects,
-  marks,
-  allSubjects,
+
+/**
+ * One previous-qualification card in the Academic History stage.
+ * Country-adaptive: slot labels, qualification names, boards and grading
+ * defaults come from the education-systems catalogue; the student's answers
+ * (including original grades and a per-qualification country) land in the
+ * PrevQualForm that buildAcademicRecords turns into AcademicRecord rows.
+ */
+function PrevQualificationCard({
+  slot,
+  form,
   onChange,
+  onRemove,
+  boardOptions,
 }: {
-  subjects: string[]
-  marks: Record<string, string>
-  allSubjects: string[]
-  onChange: (marks: Record<string, string>) => void
+  slot: QualSlot
+  form: PrevQualForm
+  onChange: (patch: Partial<PrevQualForm>) => void
+  onRemove?: () => void
+  boardOptions: string[]
 }) {
-  const options = subjects.length > 0 ? subjects : allSubjects.slice(0, 20)
-  const [selected, setSelected] = useState("")
-  const [value, setValue] = useState("")
+  const isOtherQual = /not listed/i.test(form.qualification || "")
+  const boardOther = !!form.board && !boardOptions.includes(form.board) && form.board !== "Other"
+  const isCustomGrading = form.gradingScale === "custom"
+  const subjectLevel =
+    slot.key === "secondary" || slot.key === "free-secondary"
+      ? "school-10"
+      : slot.key === "upper-secondary" || slot.key === "free-upper"
+        ? "school-11-12"
+        : slot.key === "free-diploma"
+          ? "diploma"
+          : "undergraduate"
+  const catalog = useMemo(() => subjectCatalogFor({ level: subjectLevel }), [subjectLevel])
+
+  if (form.skipped) {
+    return (
+      <div className="flex items-center justify-between rounded-lg border border-dashed bg-muted/30 p-3">
+        <p className="text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{slot.sectionLabel}</span> — marked as not applicable.
+        </p>
+        <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ skipped: false })}>
+          Undo
+        </Button>
+      </div>
+    )
+  }
 
   return (
-    <div className="space-y-2">
-      <p className="text-xs text-muted-foreground">Subject-wise marks (optional — add only what you know)</p>
-      {Object.entries(marks).map(([subject, mark]) => (
-        <div key={subject} className="flex items-center gap-2">
-          <span className="flex-1 text-xs">{subject}</span>
-          <span className="text-xs font-medium">{mark}</span>
-          <button
-            type="button"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={() => {
-              const next = { ...marks }
-              delete next[subject]
-              onChange(next)
-            }}
-            aria-label={`Remove ${subject} marks`}
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
+    <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-sm font-medium">{slot.sectionLabel}</p>
+          <p className="text-xs text-muted-foreground">{slot.hint}</p>
         </div>
-      ))}
-      <div className="flex gap-2">
-        <Select value={selected} onValueChange={setSelected}>
-          <SelectTrigger className="h-9 flex-1 text-xs"><SelectValue placeholder="Add subject" /></SelectTrigger>
-          <SelectContent className="max-h-56 scroll-thin">
-            {options.map((s) => (
-              <SelectItem key={s} value={s}>{s}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          className="h-9 w-24 text-xs"
-          placeholder="e.g., 95"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!selected}
-          onClick={() => {
-            if (selected && value.trim()) {
-              onChange({ ...marks, [selected]: value.trim() })
-              setSelected("")
-              setValue("")
+        <div className="flex shrink-0 gap-1">
+          {slot.skippable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-muted-foreground"
+              onClick={() => onChange({ skipped: true })}
+            >
+              Doesn&apos;t apply
+            </Button>
+          )}
+          {onRemove && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs text-destructive"
+              onClick={onRemove}
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label>
+            Qualification
+            {!slot.skippable && <span className="text-destructive"> *</span>}
+          </Label>
+          <Select value={form.qualification} onValueChange={(v) => onChange({ qualification: v })}>
+            <SelectTrigger><SelectValue placeholder="Select qualification" /></SelectTrigger>
+            <SelectContent className="max-h-56 scroll-thin">
+              {slot.quals.map((q) => (
+                <SelectItem key={q} value={q}>{q}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`inst-${slot.key}`}>Institution Name</Label>
+          <Input
+            id={`inst-${slot.key}`}
+            placeholder="e.g., Delhi Public School / Kings College School"
+            value={form.institution || ""}
+            onChange={(e) => onChange({ institution: e.target.value })}
+          />
+        </div>
+      </div>
+
+      {isOtherQual && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={`cq-${slot.key}`}>
+              Your exact qualification name <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              id={`cq-${slot.key}`}
+              placeholder="e.g., WASSCE, Bagrut, Gaokao, Thanaweya Amaa..."
+              value={form.customQualification || ""}
+              onChange={(e) => onChange({ customQualification: e.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`aa-${slot.key}`}>Awarding authority (if known)</Label>
+            <Input
+              id={`aa-${slot.key}`}
+              placeholder="e.g., WAEC, Ministry of Education"
+              value={form.board || ""}
+              onChange={(e) => onChange({ board: e.target.value })}
+            />
+          </div>
+        </div>
+      )}
+
+      {!isOtherQual && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>Board / Curriculum / Awarding body</Label>
+            {boardOther ? (
+              <Input
+                placeholder="e.g., AQA, Maharashtra Board, Berlin"
+                value={form.board || ""}
+                onChange={(e) => onChange({ board: e.target.value })}
+              />
+            ) : (
+              <Select value={form.board || ""} onValueChange={(v) => onChange({ board: v === "__other" ? "" : v, ...((v === "__other" ? { board: "" } : {}) as any) })}>
+                <SelectTrigger><SelectValue placeholder="Select (optional)" /></SelectTrigger>
+                <SelectContent className="max-h-56 scroll-thin">
+                  {boardOptions.map((b) => (
+                    <SelectItem key={b} value={b}>{b}</SelectItem>
+                  ))}
+                  <SelectItem value="__other">Other / not listed</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+            {form.board === "" && boardOptions.length > 0 && (
+              <button
+                type="button"
+                className="text-[11px] text-primary hover:underline"
+                onClick={() => onChange({ board: "Other — describe below" })}
+              >
+                + Enter a board not listed
+              </button>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label>Country of this qualification</Label>
+            <Select value={form.country || ""} onValueChange={(v) => onChange({ country: v })}>
+              <SelectTrigger><SelectValue placeholder="Select country" /></SelectTrigger>
+              <SelectContent className="max-h-56 scroll-thin">
+                {COUNTRY_PICKER_OPTIONS.map((c) => (
+                  <SelectItem key={`${slot.key}-${c.code}`} value={c.code}>
+                    {c.flagEmoji} {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-muted-foreground">
+              Change this if you earned this qualification in a different country.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label>Grading System</Label>
+          <Select value={form.gradingScale || slot.defaultGrading} onValueChange={(v) => onChange({ gradingScale: v })}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent className="max-h-56 scroll-thin">
+              {GRADING_SYSTEMS.map((g) => (
+                <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`score-${slot.key}`}>Original Result <span className="text-[11px] font-normal text-muted-foreground">(as printed)</span></Label>
+          <Input
+            id={`score-${slot.key}`}
+            placeholder={GRADING_SYSTEMS.find((g) => g.id === (form.gradingScale || slot.defaultGrading))?.example || "e.g., 88%"}
+            value={form.overallResult || ""}
+            onChange={(e) => onChange({ overallResult: e.target.value })}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`year-${slot.key}`}>Year of Completion</Label>
+          <Input
+            id={`year-${slot.key}`}
+            placeholder="e.g., 2023"
+            value={form.yearOfCompletion || ""}
+            onChange={(e) => onChange({ yearOfCompletion: e.target.value })}
+          />
+        </div>
+      </div>
+
+      {isCustomGrading && (
+        <div className="space-y-1.5">
+          <Label htmlFor={`gs-${slot.key}`}>Describe your grading system</Label>
+          <Input
+            id={`gs-${slot.key}`}
+            placeholder="e.g., Grades 1-9 where 9 is best, pass at 4"
+            value={form.minPassScore || ""}
+            onChange={(e) => onChange({ minPassScore: e.target.value })}
+          />
+        </div>
+      )}
+
+      <div className="space-y-2">
+        <div>
+          <Label>Subjects in this qualification <span className="text-xs font-normal text-muted-foreground">(optional)</span></Label>
+          <p className="text-[11px] text-muted-foreground">Common subjects for this stage — add your own if missing.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {catalog.slice(0, 18).map((s) => {
+            const active = (form.subjects || []).includes(s)
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() =>
+                  onChange({
+                    subjects: active
+                      ? (form.subjects || []).filter((x) => x !== s)
+                      : [...(form.subjects || []), s],
+                  })
+                }
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all",
+                  active
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border hover:border-primary/40"
+                )}
+              >
+                {s}
+              </button>
+            )
+          })}
+        </div>
+        <CustomEntryInput
+          placeholder="Add a subject — press Enter"
+          onAdd={(s) => {
+            if (s && !(form.subjects || []).includes(s)) {
+              onChange({ subjects: [...(form.subjects || []), s] })
             }
           }}
-        >
-          <Plus className="h-4 w-4" />
-        </Button>
+        />
+      </div>
+    </div>
+  )
+}
+
+/** Small press-Enter-to-add free-text input used for custom subjects. */
+function CustomEntryInput({
+  placeholder,
+  onAdd,
+}: {
+  placeholder: string
+  onAdd: (value: string) => void
+}) {
+  const [value, setValue] = useState("")
+  return (
+    <Input
+      className="h-8 text-xs"
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault()
+          const v = value.trim()
+          if (v) onAdd(v)
+          setValue("")
+        }
+      }}
+    />
+  )
+}
+
+/** Subject picker driven by the country/level/stream-aware catalogue. */
+function SubjectCatalogPicker({
+  label,
+  hint,
+  catalog,
+  selected,
+  onToggle,
+  required,
+}: {
+  label: string
+  hint?: string
+  catalog: string[]
+  selected: string[]
+  onToggle: (item: string) => void
+  required?: boolean
+}) {
+  return (
+    <div className="space-y-2">
+      <Label>
+        {label}
+        {required && <span className="text-destructive"> *</span>}
+      </Label>
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      <div className="flex flex-wrap gap-2">
+        {catalog.map((subject) => (
+          <button
+            key={subject}
+            type="button"
+            onClick={() => onToggle(subject)}
+            className={cn(
+              "rounded-full border px-3 py-1.5 text-xs font-medium transition-all",
+              selected.includes(subject)
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border hover:border-primary/40"
+            )}
+          >
+            {subject}
+          </button>
+        ))}
       </div>
     </div>
   )

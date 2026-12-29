@@ -155,7 +155,11 @@ model StudentProfile {
   // Stage 1 — Personal Information
   dateOfBirth        String?  // ISO date or free-text age
   gender              String?  // optional
-  country            String?
+  country            String?  // country of residence
+  // ---- International profile (country-aware; education country FIRST) ----
+  educationCountry   String?  // country of current education (ISO-2 or name)
+  previousEducationCountry String? // country of previous education, when different
+  educationSystem    String?  // board / curriculum / system of current education
   // Stage 4 — Academic Strengths
   subjectProficiency String?  // JSON map subject -> beginner/intermediate/advanced
   weakSubjects        String?  // JSON array (need improvement — distinct from avoidSubjects)
@@ -188,6 +192,7 @@ model StudentProfile {
 
   // Unified profile relations
   academicRecords    AcademicRecord[]
+  academicDocuments  AcademicDocument[]
   studentSkills       StudentSkill[]
   studentInterests    StudentInterest[]
   studentGoals        StudentGoal[]
@@ -222,11 +227,53 @@ model AcademicRecord {
   yearOfCompletion  String?  // "2024" or "Expected 2027"
   backlogs          Int?
   highlights        String?  // JSON array of project/internship/research notes
+  // ---- International fields (country-aware academic history) ----
+  country           String?  // ISO-2 or country name where this qualification was earned
+  city              String?  // city of the institution
+  stateProvince    String?  // state / province / region of the institution
+  gradingScale      String?  // ORIGINAL grading system id: percentage | cgpa10 | gpa4 | alevel | gcse | ib-points | atar | german-scale | custom | ...
+  maxScore          String?  // original maximum score, where relevant
+  minPassScore      String?  // original minimum passing score, where relevant
+  equivalentScore   String?  // OPTIONAL equivalent value — NEVER replaces overallResult
+  equivalentMethod  String?  // conversion methodology for the equivalent value
+  equivalentSource  String?  // who/what produced the equivalent value
+  equivalentDate    String?  // when the equivalent value was recorded
+  equivalentConfidence String? // verified | estimated | unverified
+  standardizedStage String?  // internal standardized stage id (ISCED-informed label aid)
+  classificationNote String? // e.g. "Classification requires counsellor review"
+  isCustomQualification Boolean? // true when the student entered a free-text qualification
+  verificationStatus String  @default("self-reported") // not-submitted | self-reported | documents-submitted | under-review | verified | verification-failed | additional-info-required
   sortOrder         Int      @default(0) // 0 = earliest; higher = more recent
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
   studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  documents         AcademicDocument[]
+  @@index([studentProfileId])
+}
+
+// Academic documents uploaded by students for (optional) verification.
+// Status workflow: documents-submitted -> under-review -> verified /
+// verification-failed / additional-info-required. Self-reported profile data
+// is NEVER automatically marked verified.
+model AcademicDocument {
+  id                String   @id @default(cuid())
+  studentProfileId  String
+  academicRecordId  String?  // optional link to a specific qualification record
+  docType           String   // certificate | marksheet | transcript | degree | other
+  fileName          String
+  mimeType          String
+  sizeKb            Int
+  data              String   // base64 payload (small academic documents, <= 3 MB)
+  verificationStatus String  @default("documents-submitted")
+  uploadNote        String?  // student note (e.g. "Class 12 CBSE marksheet 2024")
+  reviewNote        String?  // counsellor / super admin review note
+  reviewedById      String?  // User.id of the reviewer
+  reviewedAt        DateTime?
+  createdAt         DateTime @default(now())
+
+  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  academicRecord    AcademicRecord? @relation(fields: [academicRecordId], references: [id], onDelete: SetNull)
   @@index([studentProfileId])
 }
 

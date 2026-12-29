@@ -40,6 +40,19 @@ export async function GET() {
           },
         },
         counsellingNotes: { select: { followUpStatus: true } },
+        academicRecords: {
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            level: true,
+            qualification: true,
+            institution: true,
+            country: true,
+            standardizedStage: true,
+            verificationStatus: true,
+            status: true,
+          },
+        },
       },
     })
 
@@ -68,6 +81,16 @@ export async function GET() {
         studyDestination: s.studyDestination,
         budgetTotal: s.budgetTotal,
         careerObjective: s.careerObjective,
+        // International academic summary (searchable / filterable)
+        educationCountry: s.educationCountry,
+        previousEducationCountry: s.previousEducationCountry,
+        countryOfResidence: s.country,
+        educationSystem: s.educationSystem,
+        academicRecords: s.academicRecords,
+        verificationCounts: s.academicRecords.reduce<Record<string, number>>((acc, r) => {
+          acc[r.verificationStatus] = (acc[r.verificationStatus] || 0) + 1
+          return acc
+        }, {}),
         profileCompletion: completion,
         missingSections: missingProfileSections(s as unknown as Record<string, unknown>).length,
         notesCount: s.counsellingNotes.length,

@@ -10,12 +10,15 @@ import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
 import { BACKGROUND_TO_EDUCATION_LEVEL, BACKGROUND_TO_STREAM, inferStreamFromDegree } from "@/lib/academic-backgrounds"
 import type { AssessmentAnswers } from "@/lib/course-finder"
+import { classifyQualification, VERIFICATION_STATUSES } from "@/lib/education-systems"
 
 // ---- Types ----------------------------------------------------------------
 
+const VERIFICATION_STATUSES_VALID = new Set<string>(VERIFICATION_STATUSES.map((v) => v.id))
+
 export type AcademicRecordData = {
   id?: string
-  level: string // school-10 | school-12 | diploma | undergraduate | postgraduate | working
+  level: string // school-10 | school-12 | diploma | undergraduate | postgraduate | doctoral | working | other
   qualification?: string | null
   institution?: string | null
   board?: string | null
@@ -29,6 +32,22 @@ export type AcademicRecordData = {
   backlogs?: number | null
   highlights?: string[]
   sortOrder?: number
+  // ---- International fields ----
+  country?: string | null
+  city?: string | null
+  stateProvince?: string | null
+  gradingScale?: string | null
+  maxScore?: string | null
+  minPassScore?: string | null
+  equivalentScore?: string | null
+  equivalentMethod?: string | null
+  equivalentSource?: string | null
+  equivalentDate?: string | null
+  equivalentConfidence?: string | null
+  standardizedStage?: string | null
+  classificationNote?: string | null
+  isCustomQualification?: boolean | null
+  verificationStatus?: string | null
 }
 
 export type UnifiedProfile = {
@@ -43,6 +62,10 @@ export type UnifiedProfile = {
   currentYear: string | null
   graduationYear: string | null
   careerStatus: string | null
+  // International (country-aware) profile
+  educationCountry: string | null
+  previousEducationCountry: string | null
+  educationSystem: string | null
   // Academic history (multi-record)
   academicRecords: AcademicRecordData[]
   // Derived for the engines
@@ -229,6 +252,21 @@ export async function getUnifiedProfileByUserId(userId: string): Promise<Unified
     backlogs: r.backlogs,
     highlights: safeParseArray(r.highlights),
     sortOrder: r.sortOrder,
+    country: r.country,
+    city: r.city,
+    stateProvince: r.stateProvince,
+    gradingScale: r.gradingScale,
+    maxScore: r.maxScore,
+    minPassScore: r.minPassScore,
+    equivalentScore: r.equivalentScore,
+    equivalentMethod: r.equivalentMethod,
+    equivalentSource: r.equivalentSource,
+    equivalentDate: r.equivalentDate,
+    equivalentConfidence: r.equivalentConfidence,
+    standardizedStage: r.standardizedStage,
+    classificationNote: r.classificationNote,
+    isCustomQualification: r.isCustomQualification,
+    verificationStatus: r.verificationStatus,
   }))
 
   return {
@@ -284,6 +322,9 @@ export async function getUnifiedProfileByUserId(userId: string): Promise<Unified
     dateOfBirth: profile.dateOfBirth || null,
     gender: profile.gender || null,
     country: profile.country || null,
+    educationCountry: profile.educationCountry || null,
+    previousEducationCountry: profile.previousEducationCountry || null,
+    educationSystem: profile.educationSystem || null,
     educationLevel: profile.educationLevel,
     currentQualification: profile.currentQualification,
     fieldOfInterest: profile.fieldOfInterest,
@@ -357,6 +398,9 @@ export async function updateUnifiedProfile(updates: {
   employmentStatus?: string
   workExperience?: string
   industryRole?: string
+  educationCountry?: string
+  previousEducationCountry?: string
+  educationSystem?: string
   academicRecords?: AcademicRecordData[]
 }): Promise<UnifiedProfile> {
   const user = await requireUser()
@@ -371,6 +415,7 @@ export async function updateUnifiedProfile(updates: {
     "dreamRole", "preferredQualification", "shortTermGoals", "longTermGoals",
     "higherEdPlans", "financialConstraints", "admissionTimeline",
     "employmentStatus", "workExperience", "industryRole",
+    "educationCountry", "previousEducationCountry", "educationSystem",
   ]
   for (const f of stringFields) {
     if (updates[f as keyof typeof updates] !== undefined) {
@@ -415,6 +460,33 @@ export async function updateUnifiedProfile(updates: {
   // Replace the academic history records when provided (the onboarding and
   // My Profile send the full list — keeps history in sync in one transaction).
   if (updates.academicRecords !== undefined) {
+    // Preserve staff-set verification decisions across the replace: students
+    // can never grant themselves verified / under-review statuses.
+    const STAFF_STATUSES = new Set([
+      "documents-submitted",
+      "under-review",
+      "verified",
+      "verification-failed",
+      "additional-info-required",
+    ])
+    const previous = await db.academicRecord.findMany({
+      where: { studentProfileId: profile.id },
+      select: { level: true, qualification: true, verificationStatus: true },
+    })
+    const staffStatuses = new Map(
+      previous
+        .filter((p) => STAFF_STATUSES.has(p.verificationStatus))
+        .map((p) => [`${p.level}|${p.qualification || ""}`, p.verificationStatus])
+    )
+    const resolveVerification = (r: AcademicRecordData): string => {
+      const staff = staffStatuses.get(`${r.level}|${r.qualification || ""}`)
+      if (staff) return staff
+      const incoming =
+        r.verificationStatus && VERIFICATION_STATUSES_VALID.has(r.verificationStatus)
+          ? r.verificationStatus
+          : "self-reported"
+      return STAFF_STATUSES.has(incoming) ? "self-reported" : incoming
+    }
     await db.academicRecord.deleteMany({ where: { studentProfileId: profile.id } })
     if (updates.academicRecords.length > 0) {
       await db.academicRecord.createMany({
@@ -433,6 +505,25 @@ export async function updateUnifiedProfile(updates: {
           yearOfCompletion: r.yearOfCompletion || null,
           backlogs: r.backlogs ?? null,
           highlights: r.highlights && r.highlights.length > 0 ? JSON.stringify(r.highlights) : null,
+          country: r.country || null,
+          city: r.city || null,
+          stateProvince: r.stateProvince || null,
+          gradingScale: r.gradingScale || null,
+          maxScore: r.maxScore || null,
+          minPassScore: r.minPassScore || null,
+          equivalentScore: r.equivalentScore || null,
+          equivalentMethod: r.equivalentMethod || null,
+          equivalentSource: r.equivalentSource || null,
+          equivalentDate: r.equivalentDate || null,
+          equivalentConfidence: r.equivalentConfidence || null,
+          isCustomQualification: r.isCustomQualification ?? null,
+          verificationStatus: resolveVerification(r),
+          // Standardized classification for the counsellor dashboard. Computed
+          // from the catalogue; uncertain mappings surface a review flag.
+          standardizedStage: r.standardizedStage || classifyQualification(r).stage,
+          classificationNote:
+            r.classificationNote ||
+            (classifyQualification(r).needsReview ? "Classification requires counsellor review" : null),
           sortOrder: r.sortOrder ?? i,
         })),
       })

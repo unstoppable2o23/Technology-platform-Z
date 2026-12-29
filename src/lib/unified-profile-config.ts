@@ -12,12 +12,13 @@
 // ---- Education levels (the master adaptivity switch, Stage 2) -------------
 
 export type EducationLevel =
-  | "school-9" // Class 8-9
-  | "school-10" // Class 10
-  | "school-11-12" // Class 11-12
+  | "school-9" // Class 8-9 (or country equivalent: middle school, KS3, ...)
+  | "school-10" // Class 10 / secondary school certificate
+  | "school-11-12" // Class 11-12 / upper secondary / A-levels / high school
   | "diploma"
   | "undergraduate"
   | "postgraduate"
+  | "doctoral" // PhD / doctorate
   | "graduate-working" // graduate seeking employment / working professional
 
 export const EDUCATION_LEVEL_OPTIONS: {
@@ -31,6 +32,7 @@ export const EDUCATION_LEVEL_OPTIONS: {
   { value: "diploma", label: "Diploma", desc: "Polytechnic / diploma program" },
   { value: "undergraduate", label: "Undergraduate", desc: "Pursuing or completed a bachelor's degree" },
   { value: "postgraduate", label: "Postgraduate", desc: "Pursuing or completed a master's degree" },
+  { value: "doctoral", label: "Doctoral (PhD)", desc: "Pursuing or completed a doctorate" },
   { value: "graduate-working", label: "Graduate / Working Professional", desc: "Completed studies, working or seeking employment" },
 ]
 
@@ -61,6 +63,8 @@ export function resolveAcademicBackground(
       return "undergraduate"
     case "postgraduate":
       return "postgraduate"
+    case "doctoral":
+      return "phd"
     case "graduate-working":
       return "working"
     default:
@@ -76,6 +80,7 @@ export const LEVEL_TO_LEGACY_GRADE: Record<string, string> = {
   diploma: "Diploma",
   undergraduate: "UG",
   postgraduate: "PG",
+  doctoral: "PhD",
   "graduate-working": "Working",
 }
 
@@ -340,6 +345,246 @@ export type AcademicRecordInput = {
   backlogs?: number | null
   highlights?: string[]
   sortOrder?: number
+  // ---- International fields (country-aware history) ----
+  country?: string | null
+  city?: string | null
+  stateProvince?: string | null
+  gradingScale?: string | null
+  maxScore?: string | null
+  minPassScore?: string | null
+  equivalentScore?: string | null
+  equivalentMethod?: string | null
+  equivalentSource?: string | null
+  equivalentDate?: string | null
+  equivalentConfidence?: string | null
+  isCustomQualification?: boolean | null
+}
+
+/**
+ * One previous-qualification form filled in Stage 3 (Academic History).
+ * Country-adaptive: the QualSlot from education-systems decides the labels and
+ * selectable qualification names; the student's answers land here.
+ */
+export type PrevQualForm = {
+  key: string
+  qualification: string
+  customQualification?: string
+  institution?: string
+  board?: string
+  country?: string
+  city?: string
+  stateProvince?: string
+  gradingScale?: string
+  overallResult?: string
+  maxScore?: string
+  minPassScore?: string
+  subjects?: string[]
+  subjectMarks?: Record<string, string>
+  yearOfCompletion?: string
+  status?: string
+  skipped?: boolean
+}
+
+/** Backwards-compatible alias. */
+export type PreviousQualForm = PrevQualForm
+
+/**
+ * Convert a filled previous-qualification form into an AcademicRecordInput.
+ * The level for each slot is derived from its standardized stage so the
+ * timeline ordering and classification stay consistent.
+ */
+export function previousQualToRecord(
+  form: PreviousQualForm,
+  stageToLevel: Record<string, string>,
+  sortOrder: number
+): AcademicRecordInput | null {
+  if (form.skipped) return null
+  const isOther = /not listed/i.test(form.qualification || "")
+  const qualification = isOther ? form.customQualification || "Other qualification" : form.qualification
+  if (!qualification) return null
+  const level = stageToLevel[form.key] || "other"
+  return {
+    level,
+    qualification,
+    institution: form.institution || null,
+    board: form.board || null,
+    subjects: form.subjects || [],
+    overallResult: form.overallResult || null,
+    subjectMarks: form.subjectMarks || {},
+    status: form.status || (form.overallResult ? "completed" : "pursuing"),
+    yearOfCompletion: form.yearOfCompletion || null,
+    country: form.country || null,
+    city: form.city || null,
+    stateProvince: form.stateProvince || null,
+    gradingScale: form.gradingScale || null,
+    maxScore: form.maxScore || null,
+    minPassScore: form.minPassScore || null,
+    isCustomQualification: isOther || undefined,
+    sortOrder,
+  }
+}
+
+/** Slot key (education-systems QualSlot.key) -> record level. */
+export const SLOT_KEY_TO_LEVEL: Record<string, string> = {
+  secondary: "school-10",
+  "upper-secondary": "school-12",
+  undergraduate: "undergraduate",
+  postgraduate: "postgraduate",
+  doctoral: "doctoral",
+  free: "other",
+}
+
+/**
+ * Append the CURRENT education stage record (international path). Country,
+ * grading system and location fields are attached so the record preserves the
+ * original context of where and how the student is studying.
+ */
+function pushCurrentStageRecord(
+  state: Parameters<typeof buildAcademicRecords>[0],
+  records: AcademicRecordInput[]
+): void {
+  const intl = {
+    country: state.currentCountry || state.educationCountry || null,
+    city: state.currentCity || null,
+    stateProvince: state.currentStateProvince || null,
+    gradingScale: state.currentGradingScale || null,
+    maxScore: state.currentMaxScore || null,
+    minPassScore: state.currentMinPassScore || null,
+  }
+  const has = (v?: string | null) => !!v && String(v).trim() !== ""
+
+  switch (state.educationLevel) {
+    case "school-9":
+      if (has(state.schoolName) || (state.currentSubjects || []).length > 0) {
+        records.push({
+          level: "school-10",
+          qualification: "Current secondary schooling",
+          institution: state.schoolName || null,
+          board: state.educationBoard || null,
+          subjects: state.currentSubjects || [],
+          status: "pursuing",
+          currentYear: state.currentYear || "Current grade",
+          ...intl,
+          sortOrder: records.length,
+        })
+      }
+      break
+    case "school-10":
+      // Class 10 details were collected in the previous-quals section when
+      // the student already completed it; if still appearing, capture current
+      // schooling here.
+      if (has(state.schoolName) && !records.some((r) => r.level === "school-10" && r.status === "completed")) {
+        records.push({
+          level: "school-10",
+          qualification: "Class 10 / Secondary",
+          institution: state.schoolName || null,
+          board: state.educationBoard || null,
+          subjects: state.currentSubjects || [],
+          overallResult: state.class10Percentage || null,
+          status: "pursuing",
+          currentYear: "Appearing",
+          yearOfCompletion: state.class10Year || null,
+          ...intl,
+          sortOrder: records.length,
+        })
+      }
+      break
+    case "school-11-12":
+      records.push({
+        level: "school-12",
+        // Non-Indian students get their country's level terminology; Indian
+        // students get the familiar "Class 12 — Stream" label.
+        qualification:
+          state.currentLevelLabel ||
+          (state.stream12 ? `Class 12 — ${state.stream12}` : "Class 12 / Upper secondary"),
+        institution: state.schoolName || null,
+        board: state.educationBoard || null,
+        stream: state.stream12 || null,
+        subjects: state.currentSubjects || [],
+        overallResult: state.marks12Overall || null,
+        status: state.marks12Overall ? "completed" : "pursuing",
+        currentYear: state.marks12Overall ? null : state.currentYear || "Upper secondary",
+        yearOfCompletion: state.yearOfCompletion12 || null,
+        ...intl,
+        sortOrder: records.length,
+      })
+      break
+    case "diploma":
+      records.push({
+        level: "diploma",
+        qualification: state.diplomaSpecialization
+          ? `Diploma — ${state.diplomaSpecialization}`
+          : "Diploma",
+        institution: state.diplomaInstitution || state.schoolName || null,
+        subjects: state.currentSubjects || [],
+        overallResult: state.diplomaPerformance || null,
+        status: state.diplomaCompleted ? "completed" : "pursuing",
+        currentYear: state.diplomaCompleted ? null : state.diplomaSemester || null,
+        yearOfCompletion: state.diplomaCompleted ? state.gradYear || null : null,
+        ...intl,
+        sortOrder: records.length,
+      })
+      break
+    case "undergraduate":
+      records.push({
+        level: "undergraduate",
+        qualification: state.degree
+          ? state.specialization
+            ? `${state.degree} — ${state.specialization}`
+            : state.degree
+          : "Undergraduate",
+        institution: state.collegeName || null,
+        stream: state.specialization || null,
+        subjects: state.currentSubjects || [],
+        overallResult: state.cgpa || null,
+        status: state.ugCompleted ? "completed" : "pursuing",
+        currentYear: state.ugCompleted ? null : state.ugYear || null,
+        yearOfCompletion: state.gradYear || null,
+        ...intl,
+        sortOrder: records.length,
+      })
+      break
+    case "postgraduate":
+      records.push({
+        level: "postgraduate",
+        qualification: state.pgDegree || "Postgraduate degree",
+        institution: state.pgInstitution || null,
+        stream: state.pgSpecialization || null,
+        overallResult: state.pgPerformance || null,
+        status: "pursuing",
+        currentYear: state.ugYear || null,
+        ...intl,
+        sortOrder: records.length,
+      })
+      break
+    case "doctoral":
+      records.push({
+        level: "doctoral",
+        qualification: state.doctoralDegree || "PhD / Doctoral",
+        institution: state.doctoralInstitution || null,
+        status: state.doctoralCompleted ? "completed" : "pursuing",
+        currentYear: state.doctoralCompleted ? null : state.ugYear || null,
+        ...intl,
+        sortOrder: records.length,
+      })
+      break
+    case "graduate-working":
+      // Previous qualifications (multiple, possibly multi-country) arrive via
+      // prevQuals; only add a working record if the student gave one directly.
+      if (has(state.highestQualification)) {
+        records.push({
+          level: "working",
+          qualification: state.highestQualification,
+          institution: state.highestInstitution || null,
+          overallResult: state.highestPerformance || null,
+          status: "completed",
+          yearOfCompletion: state.highestGradYear || null,
+          ...intl,
+          sortOrder: records.length,
+        })
+      }
+      break
+  }
 }
 
 /**
@@ -355,6 +600,8 @@ export function buildAcademicRecords(state: {
   class10Board?: string
   class10SubjectMarks?: Record<string, string>
   schoolName?: string
+  educationBoard?: string
+  currentYear?: string
   currentSubjects?: string[]
   // 11-12
   stream12?: string
@@ -389,6 +636,20 @@ export function buildAcademicRecords(state: {
   highestInstitution?: string
   highestGradYear?: string
   highestPerformance?: string
+  // ---- International (country-aware) inputs ----
+  educationCountry?: string
+  prevQuals?: PreviousQualForm[]
+  currentCountry?: string
+  currentCity?: string
+  currentStateProvince?: string
+  currentGradingScale?: string
+  currentMaxScore?: string
+  currentMinPassScore?: string
+  /** Country-specific label for the current level (e.g. "High School (Grades 11–12)"). */
+  currentLevelLabel?: string
+  doctoralDegree?: string
+  doctoralInstitution?: string
+  doctoralCompleted?: boolean
 }): AcademicRecordInput[] {
   const records: AcademicRecordInput[] = []
   const class10Marks = state.class10SubjectMarks || {}
@@ -398,6 +659,23 @@ export function buildAcademicRecords(state: {
     state.class10Percentage ||
     Object.keys(class10Marks).length > 0
   )
+
+  // ---- INTERNATIONAL PATH ----------------------------------------------
+  // Engaged when the caller supplied country-aware context: either collected
+  // previous-qualification forms (Stage 3 Academic History) or an education
+  // country. The legacy India flat-fields path below stays fully intact for
+  // existing callers and saved drafts.
+  const prevQuals = Array.isArray(state.prevQuals) ? state.prevQuals : null
+  if ((prevQuals && prevQuals.length > 0) || state.educationCountry) {
+    if (prevQuals) {
+      for (const form of prevQuals) {
+        const rec = previousQualToRecord(form, SLOT_KEY_TO_LEVEL, records.length)
+        if (rec) records.push(rec)
+      }
+    }
+    pushCurrentStageRecord(state, records)
+    return records
+  }
 
   // --- Class 10 record (everyone who has passed / given class 10) ---
   if (hasClass10 || state.educationLevel === "school-10") {
@@ -515,6 +793,16 @@ export function buildAcademicRecords(state: {
         overallResult: state.highestPerformance || null,
         status: "completed",
         yearOfCompletion: state.highestGradYear || null,
+        sortOrder: records.length,
+      })
+      break
+    case "doctoral":
+      records.push({
+        level: "doctoral",
+        qualification: state.doctoralDegree || "PhD / Doctoral",
+        institution: state.doctoralInstitution || null,
+        status: state.doctoralCompleted ? "completed" : "pursuing",
+        currentYear: state.doctoralCompleted ? null : state.ugYear || null,
         sortOrder: records.length,
       })
       break

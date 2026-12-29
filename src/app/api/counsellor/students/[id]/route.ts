@@ -126,6 +126,52 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
         testScores: student.testScores,
         educationBoard: student.educationBoard,
         currentQualification: student.currentQualification,
+        // ---- Standardized international academic history ----
+        // Original qualifications preserved as entered; each row also carries
+        // its standardized stage + grading system so any counsellor or super
+        // admin can read the journey without guessing equivalencies.
+        educationCountry: student.educationCountry,
+        previousEducationCountry: student.previousEducationCountry,
+        countryOfResidence: student.country,
+        educationSystem: student.educationSystem,
+        records: await db.academicRecord.findMany({
+          where: { studentProfileId: id },
+          orderBy: { sortOrder: "asc" },
+          select: {
+            id: true,
+            level: true,
+            qualification: true,
+            institution: true,
+            board: true,
+            stream: true,
+            subjects: true,
+            overallResult: true,
+            subjectMarks: true,
+            status: true,
+            currentYear: true,
+            yearOfCompletion: true,
+            country: true,
+            city: true,
+            stateProvince: true,
+            gradingScale: true,
+            maxScore: true,
+            minPassScore: true,
+            equivalentScore: true,
+            equivalentMethod: true,
+            equivalentConfidence: true,
+            standardizedStage: true,
+            classificationNote: true,
+            isCustomQualification: true,
+            verificationStatus: true,
+          },
+        }),
+        documentsSummary: await db.academicDocument.groupBy({
+          by: ["verificationStatus"],
+          where: { studentProfileId: id },
+          _count: { _all: true },
+        }).then((rows) =>
+          rows.map((r) => ({ verificationStatus: r.verificationStatus, count: r._count._all }))
+        ),
       }
     }
 

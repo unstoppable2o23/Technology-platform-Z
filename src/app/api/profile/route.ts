@@ -89,6 +89,7 @@ export async function PUT(req: Request) {
       "dreamRole", "preferredQualification", "shortTermGoals", "longTermGoals",
       "higherEdPlans", "financialConstraints", "admissionTimeline",
       "employmentStatus", "workExperience", "industryRole",
+      "educationCountry", "previousEducationCountry", "educationSystem",
     ]
     for (const f of stringFields) {
       if (body[f] !== undefined && body[f] !== null && typeof body[f] === "string") updates[f] = body[f]
@@ -131,6 +132,22 @@ export async function PUT(req: Request) {
           yearOfCompletion: r.yearOfCompletion ?? null,
           backlogs: typeof r.backlogs === "number" ? r.backlogs : null,
           highlights: Array.isArray(r.highlights) ? r.highlights.map(String) : [],
+          // International fields (country-aware academic history)
+          country: typeof r.country === "string" ? r.country : null,
+          city: typeof r.city === "string" ? r.city : null,
+          stateProvince: typeof r.stateProvince === "string" ? r.stateProvince : null,
+          gradingScale: typeof r.gradingScale === "string" ? r.gradingScale : null,
+          maxScore: typeof r.maxScore === "string" ? r.maxScore : null,
+          minPassScore: typeof r.minPassScore === "string" ? r.minPassScore : null,
+          equivalentScore: typeof r.equivalentScore === "string" ? r.equivalentScore : null,
+          equivalentMethod: typeof r.equivalentMethod === "string" ? r.equivalentMethod : null,
+          equivalentSource: typeof r.equivalentSource === "string" ? r.equivalentSource : null,
+          equivalentDate: typeof r.equivalentDate === "string" ? r.equivalentDate : null,
+          equivalentConfidence: typeof r.equivalentConfidence === "string" ? r.equivalentConfidence : null,
+          standardizedStage: typeof r.standardizedStage === "string" ? r.standardizedStage : null,
+          classificationNote: typeof r.classificationNote === "string" ? r.classificationNote : null,
+          isCustomQualification: typeof r.isCustomQualification === "boolean" ? r.isCustomQualification : null,
+          verificationStatus: typeof r.verificationStatus === "string" ? r.verificationStatus : null,
           sortOrder: typeof r.sortOrder === "number" ? r.sortOrder : i,
         }))
     }
