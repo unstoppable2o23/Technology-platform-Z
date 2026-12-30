@@ -232,6 +232,8 @@ export type InstitutionModulesResponse = {
     platformDefault: boolean
     enabled: boolean
     configured: boolean
+    /** Phase 4: platform-level policy — false = withdrawn by the platform. */
+    platformAllowed: boolean
   }>
 }
 

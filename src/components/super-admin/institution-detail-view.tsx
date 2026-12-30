@@ -21,6 +21,7 @@ import {
   UserCog,
   UserPlus,
   Users,
+  Lock,
 } from "lucide-react"
 
 import {
@@ -68,6 +69,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { BrandingSection } from "@/components/super-admin/branding-tab"
 
 const MEMBERSHIP_TRANSITIONS: Record<string, Array<{ to: string; label: string; destructive?: boolean }>> = {
   PENDING: [
@@ -208,6 +210,7 @@ export function InstitutionDetailView({ id }: { id: string }) {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
           <TabsTrigger value="modules">Modules</TabsTrigger>
+          <TabsTrigger value="branding">Branding</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="management">Management</TabsTrigger>
@@ -231,6 +234,10 @@ export function InstitutionDetailView({ id }: { id: string }) {
 
         <TabsContent value="modules" className="space-y-4">
           <InstitutionModulesPanel id={id} />
+        </TabsContent>
+
+        <TabsContent value="branding" className="space-y-4">
+          <BrandingSection id={id} />
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-4">
@@ -670,10 +677,12 @@ export function InstitutionModulesPanel({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-        <strong>Scope note:</strong> module availability is stored per institution, but it is not yet
-        enforced as visibility gating in every existing student workflow. Enforcement ships with the
-        white-label phase — this configuration is the foundation for it.
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <strong>Phase 4 — enforcement is live:</strong> disabled modules are hidden from
+        navigation and dashboards, and the mapped API routes reject requests from this
+        institution&apos;s members (403 MODULE_DISABLED). Platform-level users and guests keep
+        full access. The lock button withdraws a module at PLATFORM level — the institution
+        admin then cannot enable it.
       </div>
       <div className="flex items-center justify-between">
         <div>
@@ -698,14 +707,24 @@ export function InstitutionModulesPanel({ id }: { id: string }) {
                   <div className="min-w-0">
                     <p className="text-sm font-medium">{m.label}</p>
                     <p className="text-xs text-muted-foreground">
-                      {m.configured ? (enabled ? "Enabled for this institution" : "Disabled for this institution") : "Not configured — platform default (enabled)"}
+                      {m.platformAllowed
+                        ? m.configured
+                          ? enabled
+                            ? "Enabled for this institution"
+                            : "Disabled for this institution"
+                          : "Not configured — platform default (enabled)"
+                        : "Withdrawn by the platform — the institution cannot enable it"}
                     </p>
                   </div>
-                  <Switch
-                    checked={enabled}
-                    onCheckedChange={(v) => setDraft((d) => ({ ...d, [m.moduleKey]: v }))}
-                    aria-label={`Toggle ${m.label}`}
-                  />
+                  <div className="flex items-center gap-3">
+                    <LockPolicyButton id={id} moduleKey={m.moduleKey} moduleLabel={m.label} platformAllowed={m.platformAllowed} />
+                    <Switch
+                      checked={enabled}
+                      disabled={!m.platformAllowed}
+                      onCheckedChange={(v) => setDraft((d) => ({ ...d, [m.moduleKey]: v }))}
+                      aria-label={`Toggle ${m.label}`}
+                    />
+                  </div>
                 </div>
               )
             })}
@@ -1035,5 +1054,67 @@ function ManagementSection({
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+
+// ---- Phase 4: platform-level module policy lock ------------------------------
+
+function LockPolicyButton({
+  id,
+  moduleKey,
+  moduleLabel,
+  platformAllowed,
+}: {
+  id: string
+  moduleKey: string
+  moduleLabel: string
+  platformAllowed: boolean
+}) {
+  const qc = useQueryClient()
+  const mutation = useMutation({
+    mutationFn: async () => {
+      await apiFetch(`/api/super-admin/institutions/${id}/modules`, {
+        method: "PUT",
+        body: JSON.stringify({ moduleKey, platformEnabled: !platformAllowed }),
+      })
+    },
+    onSuccess: () => {
+      toast.success(
+        platformAllowed
+          ? `${moduleLabel} withdrawn at platform level`
+          : `${moduleLabel} restored at platform level`,
+      )
+      void qc.invalidateQueries({ queryKey: ["super-admin", "institution-modules", id] })
+      void qc.invalidateQueries({ queryKey: ["super-admin", "stats"] })
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+
+  return (
+    <Button
+      size="sm"
+      variant={platformAllowed ? "ghost" : "destructive"}
+      className="h-8 gap-1 px-2 text-xs"
+      disabled={mutation.isPending}
+      title={
+        platformAllowed
+          ? "Withdraw this module at PLATFORM level (institution admins cannot re-enable it)"
+          : "Restore platform-level availability"
+      }
+      onClick={() => {
+        if (
+          confirm(
+            platformAllowed
+              ? `Withdraw ${moduleLabel} at platform level? The institution will not be able to use or enable it.`
+              : `Restore ${moduleLabel} at platform level?`,
+          )
+        )
+          mutation.mutate()
+      }}
+    >
+      <Lock className="size-3.5" />
+      {mutation.isPending ? "…" : platformAllowed ? "Platform lock" : "Locked"}
+    </Button>
   )
 }
