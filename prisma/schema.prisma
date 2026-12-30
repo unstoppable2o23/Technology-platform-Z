@@ -26,6 +26,7 @@ model User {
   counsellorProfile CounsellorProfile?
   permissions    Permission?
   auditLogs      AuditLog[]
+  interviewPractice InterviewPractice[]
 }
 
 // Counsellor profile — every counsellor has a unique, permanent URL ID
@@ -726,18 +727,50 @@ model Project {
 // Interview question bank — predefined, no AI required
 model InterviewQuestion {
   id                String   @id @default(cuid())
+  // Stable seed id ("hr-001") — lets the seed script upsert idempotently
+  // without depending on the generated cuid. Nullable so `db push` stays safe
+  // if the table ever holds legacy rows.
+  code              String?  @unique
   category          String
-  questionType      String   @default("general")
+  questionType      String   @default("general") // behavioral | technical | situational | motivation ...
   question          String
+  // Context — what the interviewer is really assessing with this question
+  description       String?
   sampleAnswer      String?
+  // JSON array of key points a strong answer should include
+  keyPoints          String   @default("[]")
   tips              String?
-  difficulty        String   @default("intermediate")
+  difficulty        String   @default("intermediate") // beginner | intermediate | advanced
   isPublished       Boolean  @default(true)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
+  practiceRecords   InterviewPractice[]
+
   @@index([category])
   @@index([questionType])
+}
+
+// Per-student interview practice state — written answers, self-evaluation
+// rubric scores, bookmarks and completion flags. One row per (user, question).
+// Guests keep the same shape in localStorage (no rows on the server).
+model InterviewPractice {
+  id         String   @id @default(cuid())
+  userId     String
+  questionId String
+  answer     String   @default("")
+  // JSON object of rubric scores 1-5: {relevance, clarity, structure, examples, completeness}
+  scores     String?
+  bookmarked Boolean  @default(false)
+  completed Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questionId])
+  @@index([userId])
 }
 
 // Counselling session notes — recorded by the counsellor after each
