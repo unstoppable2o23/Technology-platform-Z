@@ -12,7 +12,7 @@
 import { Hourglass, Lock, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useAppStore } from "@/lib/store"
-import { useGuestExplorationTimer, GUEST_EXPLORE_SECONDS } from "@/lib/guest-access"
+import { useGuestExplorationTimer } from "@/lib/guest-access"
 import { cn } from "@/lib/utils"
 
 export function GuestTimer() {
@@ -43,9 +43,8 @@ export function GuestTimer() {
                 Your free exploration time has ended
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                You explored EduCompass as a guest for {GUEST_EXPLORE_SECONDS}{" "}
-                seconds. Create a free account to continue exploring the
-                platform — it takes less than a minute.
+                Create a free account to continue exploring the platform —
+                it takes less than a minute.
               </p>
             </div>
           </div>
