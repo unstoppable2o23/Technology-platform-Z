@@ -30,11 +30,9 @@ export const PUBLIC_FEATURE_KEYS = [
 export type PublicFeatureKey = (typeof PUBLIC_FEATURE_KEYS)[number]
 
 const optionalUrl = z
-  .string()
-  .trim()
-  .max(300)
-  .refine((v) => v === "" || /^https?:\/\/[^\s]+$/i.test(v), "Must be an http(s) URL or empty")
-  .transform((v) => (v === "" ? null : v))
+  .union([z.string().trim().max(300), z.literal(""), z.null()])
+  .refine((v) => v === null || v === "" || /^https?:\/\/[^\s]+$/i.test(v), "Must be an http(s) URL or empty")
+  .transform((v) => (v ? v : null))
 
 export const publicSiteConfigSchema = z
   .object({
@@ -44,8 +42,8 @@ export const publicSiteConfigSchema = z
     about: z.array(z.string().trim().max(600)).max(6).default([]),
     bannerUrl: optionalUrl,
     ctaLabel: z.string().trim().max(40).default("Explore the portal"),
-    contactEmail: z.union([z.string().trim().max(120), z.literal("")]).transform((v) => v || null),
-    contactPhone: z.union([z.string().trim().max(40), z.literal("")]).transform((v) => v || null),
+    contactEmail: z.union([z.string().trim().max(120), z.literal(""), z.null()]).transform((v) => v || null),
+    contactPhone: z.union([z.string().trim().max(40), z.literal(""), z.null()]).transform((v) => v || null),
     address: z.string().trim().max(300).default(""),
     footerNote: z.string().trim().max(200).default(""),
     publicFeatures: z

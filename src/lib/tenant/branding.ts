@@ -112,11 +112,9 @@ export const CSS_WEIGHT: Record<(typeof HEADING_WEIGHTS)[number], number> = {
 
 const safeShortText = (max: number) => z.string().trim().max(max)
 const optionalUrl = z
-  .string()
-  .trim()
-  .max(300)
-  .refine((v) => v === "" || /^https?:\/\/[^\s]+$/i.test(v), "Must be an http(s) URL or empty")
-  .transform((v) => (v === "" ? null : v))
+  .union([z.string().trim().max(300), z.literal(""), z.null()])
+  .refine((v) => v === null || v === "" || /^https?:\/\/[^\s]+$/i.test(v), "Must be an http(s) URL or empty")
+  .transform((v) => (v ? v : null))
 
 // ---- Schemas -----------------------------------------------------------------
 
@@ -151,8 +149,8 @@ export const brandingTextSchema = z
     welcomeMessage: safeShortText(200),
     tagline: safeShortText(160),
     footerText: safeShortText(200),
-    contactEmail: z.union([safeShortText(120), z.literal("")]).transform((v) => v || null),
-    contactPhone: z.union([safeShortText(40), z.literal("")]).transform((v) => v || null),
+    contactEmail: z.union([safeShortText(120), z.literal(""), z.null()]).transform((v) => v || null),
+    contactPhone: z.union([safeShortText(40), z.literal(""), z.null()]).transform((v) => v || null),
     websiteUrl: optionalUrl,
     socialLinks: z
       .object({

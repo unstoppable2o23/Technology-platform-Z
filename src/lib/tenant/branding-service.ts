@@ -639,13 +639,16 @@ export async function setModulePlatformPolicy(
   } catch {
     config = {}
   }
+  const previousPolicy = config.platformEnabled // undefined = never set
   config.platformEnabled = platformEnabled
-  // Withdrawing at platform level force-disables the institution toggle.
-  const enabled = platformEnabled === false ? false : (existing?.enabled ?? true)
+  // Platform withdrawal is a POLICY layer on top of the institution toggle:
+  // it never overwrites the institution-level `enabled` value, so restoring
+  // availability returns the module to the institution's own configuration.
+  // (Effective availability = platformAllowed && enabled — see module-guard.)
   await db.institutionModule.upsert({
     where: { institutionId_moduleKey: { institutionId, moduleKey } },
-    update: { config: JSON.stringify(config), enabled },
-    create: { institutionId, moduleKey, enabled, config: JSON.stringify(config) },
+    update: { config: JSON.stringify(config) },
+    create: { institutionId, moduleKey, enabled: true, config: JSON.stringify(config) },
   })
   await logTenantAudit({
     institutionId,
@@ -653,11 +656,11 @@ export async function setModulePlatformPolicy(
     action: TENANT_AUDIT_ACTIONS.MODULE_PLATFORM_POLICY_CHANGED,
     entityType: "InstitutionModule",
     entityId: `${institutionId}:${moduleKey}`,
-    oldValue: { platformEnabled: config.platformEnabled === undefined ? null : !platformEnabled },
+    oldValue: { platformEnabled: previousPolicy === undefined ? null : previousPolicy },
     newValue: { platformEnabled },
     ...requestMeta(req),
   })
-  return NextResponse.json({ ok: true, moduleKey, platformEnabled, enabled })
+  return NextResponse.json({ ok: true, moduleKey, platformEnabled })
 }
 
 function safeJson(value: string | null): unknown {

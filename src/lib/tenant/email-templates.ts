@@ -159,7 +159,9 @@ export const DEFAULT_EMAIL_TEMPLATES: EmailTemplate[] = [
 const templateOverrideSchema = z.object({
   subject: z.string().trim().min(1).max(200),
   body: z.string().trim().min(1).max(8000),
-  footerOverride: z.union([z.string().trim().max(300), z.literal("")]).transform((v) => v || null),
+  footerOverride: z
+    .union([z.string().trim().max(300), z.literal(""), z.null()])
+    .transform((v) => v || null),
   enabled: z.boolean().default(true),
 })
 
