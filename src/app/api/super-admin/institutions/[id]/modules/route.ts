@@ -1,20 +1,14 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
-import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
-import { withPlatformTransaction } from "@/lib/tenant/client"
-import {
-  INSTITUTION_MODULE_CATALOGUE,
-  TENANT_AUDIT_ACTIONS,
-  isInstitutionModuleKey,
-} from "@/lib/tenant/constants"
+import { setInstitutionModules, setModulePlatformPolicy } from "@/lib/tenant/branding-service"
+import { INSTITUTION_MODULE_CATALOGUE, isInstitutionModuleKey } from "@/lib/tenant/constants"
 
 type Ctx = { params: Promise<{ id: string }> }
 
 /**
- * GET /api/super-admin/institutions/[id]/modules — module availability.
- * Returns the full catalogue with per-institution overrides; modules without
- * a row report platform default (enabled).
+ * GET /api/super-admin/institutions/[id]/modules — module availability
+ * (extended in Phase 4 with the platform policy per module).
  */
 export async function GET(_req: Request, ctx: Ctx) {
   try {
@@ -22,21 +16,23 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
-
-    // PHASE 3: InstitutionModule is RLS-protected — platform transaction.
-    const rows = await withPlatformTransaction((tx) =>
-      tx.institutionModule.findMany({ where: { institutionId: id } }),
-    )
+    const rows = await db.institutionModule.findMany({ where: { institutionId: id } })
     const byKey = new Map(rows.map((r) => [r.moduleKey, r]))
-
     return NextResponse.json({
       modules: INSTITUTION_MODULE_CATALOGUE.map((m) => {
         const row = byKey.get(m.key)
+        let config: { platformEnabled?: boolean } = {}
+        try {
+          config = row?.config ? JSON.parse(row.config) : {}
+        } catch {
+          config = {}
+        }
         return {
           moduleKey: m.key,
           label: m.label,
           platformDefault: m.defaultEnabled,
           enabled: row ? row.enabled : m.defaultEnabled,
+          platformAllowed: config.platformEnabled !== false,
           configured: !!row,
         }
       }),
@@ -48,57 +44,42 @@ export async function GET(_req: Request, ctx: Ctx) {
 
 /**
  * PUT /api/super-admin/institutions/[id]/modules — set module availability.
- * Body: { modules: [{ moduleKey, enabled }] }
- * Only catalogue keys are accepted; unknown keys are rejected with 400.
- * NOTE (STEP 7): toggles are stored but Phase 2 does NOT gate the existing
- * student UI on them — module enforcement inside the app ships in a later
- * phase once the white-label engine consumes these flags.
+ * Body (Phase 4 extended):
+ *   { modules: [{ moduleKey, enabled }] }
+ *   — or —
+ *   { moduleKey, platformEnabled }   // platform-level policy lever
  */
 export async function PUT(req: Request, ctx: Ctx) {
   try {
     const admin = await requireSuperAdmin()
     const { id } = await ctx.params
-    const body = await req.json().catch(() => null)
-    const modules = (body?.modules ?? []) as Array<{ moduleKey?: string; enabled?: boolean }>
-    if (!Array.isArray(modules) || modules.length === 0) {
-      return NextResponse.json({ error: "modules array is required" }, { status: 400 })
-    }
-    for (const m of modules) {
-      if (!isInstitutionModuleKey(m.moduleKey) || typeof m.enabled !== "boolean") {
-        return NextResponse.json(
-          { error: `Invalid module entry: ${JSON.stringify(m)}` },
-          { status: 400 },
-        )
-      }
-    }
-
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
 
-    await withPlatformTransaction(async (tx) => {
-      for (const m of modules) {
-        await tx.institutionModule.upsert({
-          where: { institutionId_moduleKey: { institutionId: id, moduleKey: m.moduleKey! } },
-          update: { enabled: m.enabled! },
-          create: { institutionId: id, moduleKey: m.moduleKey!, enabled: m.enabled! },
-        })
+    const body = await req.json().catch(() => null)
+
+    // Platform policy form
+    if (body && typeof body.moduleKey === "string" && typeof body.platformEnabled === "boolean") {
+      if (!isInstitutionModuleKey(body.moduleKey)) {
+        return NextResponse.json({ error: "Invalid moduleKey" }, { status: 400 })
       }
-
-      await logTenantAudit(
-        {
-          institutionId: id,
-          actorUserId: admin.id,
-          action: TENANT_AUDIT_ACTIONS.INSTITUTION_MODULE_TOGGLED,
-          entityType: "InstitutionModule",
-          entityId: id,
-          newValue: { changes: modules },
-          ...requestMeta(req),
-        },
-        tx,
+      return await setModulePlatformPolicy(
+        institution.id,
+        admin,
+        req,
+        body.moduleKey,
+        body.platformEnabled,
       )
-    })
+    }
 
-    return NextResponse.json({ ok: true, updated: modules.length })
+    // Institution availability form (Phase 3 shape, unchanged)
+    const modules = (body?.modules ?? []) as Array<{ moduleKey?: string; enabled?: boolean }>
+    return await setInstitutionModules(
+      institution.id,
+      admin,
+      req,
+      modules as Array<{ moduleKey: string; enabled: boolean }>,
+    )
   } catch (e) {
     return tenantErrorResponse(e)
   }

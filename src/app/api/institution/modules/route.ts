@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server"
+import { db } from "@/lib/db"
+import { requireActiveInstitution, tenantErrorResponse } from "@/lib/tenant/guard"
+import { setInstitutionModules } from "@/lib/tenant/branding-service"
+import { INSTITUTION_MODULE_CATALOGUE } from "@/lib/tenant/constants"
+
+/**
+ * GET /api/institution/modules — this institution's module availability
+ * (catalogue + per-institution state + platform policy).
+ */
+export async function GET() {
+  try {
+    const access = await requireActiveInstitution({ permissions: ["manage_institution_settings"] })
+    const rows = await db.institutionModule.findMany({ where: { institutionId: access.institution.id } })
+    const byKey = new Map(rows.map((r) => [r.moduleKey, r]))
+    return NextResponse.json({
+      modules: INSTITUTION_MODULE_CATALOGUE.map((m) => {
+        const row = byKey.get(m.key)
+        let config: { platformEnabled?: boolean } = {}
+        try {
+          config = row?.config ? JSON.parse(row.config) : {}
+        } catch {
+          config = {}
+        }
+        return {
+          moduleKey: m.key,
+          label: m.label,
+          platformDefault: m.defaultEnabled,
+          enabled: row ? row.enabled : m.defaultEnabled,
+          // Platform-level permission: when false the institution CANNOT
+          // enable this module (Super Admin policy lever).
+          platformAllowed: config.platformEnabled !== false,
+          configured: !!row,
+        }
+      }),
+    })
+  } catch (e) {
+    return tenantErrorResponse(e)
+  }
+}
+
+/**
+ * PUT /api/institution/modules — set this institution's module availability.
+ * Body: { modules: [{ moduleKey, enabled }] }
+ * Enabling a platform-withdrawn module is rejected with 403 PLATFORM_DISABLED.
+ */
+export async function PUT(req: Request) {
+  try {
+    const access = await requireActiveInstitution({ permissions: ["manage_institution_settings"] })
+    const body = await req.json().catch(() => null)
+    return await setInstitutionModules(
+      access.institution.id,
+      access.user,
+      req,
+      (body?.modules ?? []) as Array<{ moduleKey: string; enabled: boolean }>,
+    )
+  } catch (e) {
+    return tenantErrorResponse(e)
+  }
+}
