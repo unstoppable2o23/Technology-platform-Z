@@ -232,6 +232,87 @@ export function defaultModuleRows() {
   return INSTITUTION_MODULE_CATALOGUE.map((m) => ({ moduleKey: m.key, enabled: m.defaultEnabled }))
 }
 
+// ---- Phase 4: white-label domains -------------------------------------------
+//
+// Domain types. SUBDOMAIN rows are platform-managed (hostnames under
+// TENANT_ROOT_DOMAIN, e.g. schoolA.educompass.com) and are auto-verified once
+// the reserved-word screen passes. CUSTOM rows are institution-owned hostnames
+// (www.schoolA.com) that must prove control through a DNS TXT record before
+// they can be activated.
+
+export const TENANT_DOMAIN_TYPES = ["SUBDOMAIN", "CUSTOM"] as const
+export type TenantDomainType = (typeof TENANT_DOMAIN_TYPES)[number]
+
+export function isTenantDomainType(value: unknown): value is TenantDomainType {
+  return typeof value === "string" && (TENANT_DOMAIN_TYPES as readonly string[]).includes(value)
+}
+
+/**
+ * Hostnames that can never be allocated as institution subdomains under the
+ * platform root domain (system / protocol / common service names). Screening
+ * happens at INSTITUTION_DOMAIN creation time.
+ */
+export const RESERVED_SUBDOMAINS: readonly string[] = [
+  "www", "app", "api", "admin", "administrator", "mail", "smtp", "pop", "imap", "ftp",
+  "sftp", "ns1", "ns2", "mx", "cdn", "assets", "static", "media", "upload", "uploads",
+  "portal", "support", "help", "blog", "news", "docs", "status", "dev", "development",
+  "staging", "stage", "test", "testing", "qa", "demo", "sandbox", "beta", "alpha",
+  "auth", "sso", "oauth", "login", "signin", "signup", "register", "account",
+  "accounts", "dashboard", "console", "manage", "root", "sys", "system", "backup",
+  "db", "database", "internal", "private", "secure", "vpn", "proxy", "gateway",
+  "edutest", "educompass", "platform", "platform-z", "technology-platform-z",
+  "vercel", "vercel-app", "localhost", "example", "test-domain", "edge", "insights",
+  "analytics", "metrics", "logs", "logging", "monitor", "monitoring", "health",
+  "educompass-test", "career", "careers", "student", "students", "counsellor",
+]
+
+/** Maximum hostnames an institution may register (abuse guard). */
+export const MAX_DOMAINS_PER_INSTITUTION = 10
+
+/** Validate a candidate subdomain label under the platform root domain. */
+export function isValidSubdomainLabel(label: string): boolean {
+  if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) return false
+  if (label.length < 3 || label.length > 40) return false
+  if (RESERVED_SUBDOMAINS.includes(label)) return false
+  return true
+}
+
+/** Validate a full custom hostname (RFC-1123, no scheme, no port, no path). */
+export function isValidCustomHostname(hostname: string): boolean {
+  if (hostname.length < 4 || hostname.length > 253) return false
+  if (!/^[a-z0-9.-]+$/.test(hostname)) return false
+  const labels = hostname.split(".")
+  if (labels.length < 2) return false
+  for (const label of labels) {
+    if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) return false
+  }
+  if (RESERVED_SUBDOMAINS.includes(labels[0]) && labels.length === 2) return false
+  return true
+}
+
+/** DNS TXT record name an institution publishes for ownership proof. */
+export const DOMAIN_VERIFICATION_DNS_HOST = "_educompass-verify"
+
+// ---- Phase 4: branding storage keys (InstitutionSetting) ----------------------
+//
+// Branding, email templates and the public-site configuration are structured,
+// validated JSON blobs stored in the EXISTING InstitutionSetting KV model
+// (single source per institution via @@unique([institutionId, key])). Logos
+// are stored as validated data URLs in their own keys so the small theme blob
+// can be resolved cheaply on every request.
+
+export const INSTITUTION_SETTING_KEYS = {
+  BRANDING_THEME: "branding.theme",
+  BRANDING_TEXT: "branding.text",
+  BRANDING_LOGO_MAIN: "branding.logo.main",
+  BRANDING_LOGO_DARK: "branding.logo.dark",
+  BRANDING_LOGO_LOGIN: "branding.logo.login",
+  BRANDING_FAVICON: "branding.favicon",
+  EMAIL_TEMPLATES: "emailTemplates",
+  PUBLIC_SITE: "publicSite",
+} as const
+export type InstitutionSettingKey = (typeof INSTITUTION_SETTING_KEYS)[keyof typeof INSTITUTION_SETTING_KEYS]
+
 // ---- Audit action vocabulary ------------------------------------------------
 
 export const TENANT_AUDIT_ACTIONS = {
@@ -245,5 +326,20 @@ export const TENANT_AUDIT_ACTIONS = {
   INSTITUTION_SETTINGS_UPDATED: "INSTITUTION_SETTINGS_UPDATED",
   INSTITUTION_MODULE_TOGGLED: "INSTITUTION_MODULE_TOGGLED",
   TENANT_ACCESS_DENIED: "TENANT_ACCESS_DENIED",
+  // Phase 4 — white-label engine
+  BRANDING_UPDATED: "BRANDING_UPDATED",
+  BRANDING_RESET: "BRANDING_RESET",
+  BRANDING_LOGO_SET: "BRANDING_LOGO_SET",
+  BRANDING_LOGO_REMOVED: "BRANDING_LOGO_REMOVED",
+  DOMAIN_ADDED: "DOMAIN_ADDED",
+  DOMAIN_REMOVED: "DOMAIN_REMOVED",
+  DOMAIN_VERIFIED: "DOMAIN_VERIFIED",
+  DOMAIN_STATUS_CHANGED: "DOMAIN_STATUS_CHANGED",
+  DOMAIN_PRIMARY_CHANGED: "DOMAIN_PRIMARY_CHANGED",
+  EMAIL_TEMPLATES_UPDATED: "EMAIL_TEMPLATES_UPDATED",
+  PUBLIC_SITE_UPDATED: "PUBLIC_SITE_UPDATED",
+  MODULE_PLATFORM_POLICY_CHANGED: "MODULE_PLATFORM_POLICY_CHANGED",
+  MODULE_ACCESS_DENIED: "MODULE_ACCESS_DENIED",
+  TENANT_CONTEXT_AUTO_SWITCHED: "TENANT_CONTEXT_AUTO_SWITCHED",
 } as const
 export type TenantAuditAction = (typeof TENANT_AUDIT_ACTIONS)[keyof typeof TENANT_AUDIT_ACTIONS]

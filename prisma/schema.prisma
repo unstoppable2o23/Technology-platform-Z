@@ -911,6 +911,7 @@ model Institution {
   memberships     TenantMembership[]
   settings        InstitutionSetting[]
   modules         InstitutionModule[]
+  domains         InstitutionDomain[]
   tenantAuditLogs TenantAuditLog[]
   // Users whose active tenant context currently points here
   activeUsers     User[]       @relation("ActiveInstitution")
@@ -998,6 +999,41 @@ model InstitutionModule {
   institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 
   @@unique([institutionId, moduleKey])
+}
+
+// ---- Phase 4: white-label domain routing ------------------------------------
+//
+// Maps hostnames to institutions. One row per hostname; `domain` is GLOBALLY
+// unique (@unique) so a hostname can never point to two institutions
+// (anti domain-takeover). Tenant resolution (src/lib/tenant/host.ts) only
+// honours rows with verifiedAt != null AND active = true whose institution is
+// ACTIVE.
+//
+// Ownership verification:
+//   SUBDOMAIN — platform-managed *.<TENANT_ROOT_DOMAIN>; allocated by the
+//               platform after reserved-word screening, auto-verified.
+//   CUSTOM    — institution-owned hostname; must prove control via a DNS TXT
+//               record containing `verificationToken` before activation.
+model InstitutionDomain {
+  id             String    @id @default(cuid())
+  institutionId  String
+  domain         String    @unique // normalized: lowercase, no port, no trailing dot
+  type           String    @default("CUSTOM") // SUBDOMAIN | CUSTOM
+  isPrimary      Boolean   @default(false)
+  verificationToken String @unique // TXT value the institution must publish
+  verificationMethod String @default("DNS_TXT")
+  verifiedAt     DateTime?
+  lastCheckedAt  DateTime?
+  lastError      String?
+  // Only verified domains may be activated; only active domains resolve.
+  active         Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([active])
 }
 
 // Tenant-scoped audit trail — every institution-level administrative action.
