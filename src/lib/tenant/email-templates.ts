@@ -217,12 +217,16 @@ function escapeHtml(s: string): string {
 
 export type RenderedEmail = { subject: string; text: string; html: string }
 
+export type EffectiveEmailTemplate = EmailTemplate & {
+  override?: { subject: string; body: string; footerOverride: string | null; enabled: boolean }
+}
+
 /**
  * Render a template to text + HTML for PREVIEW. Every value (including the
  * template text itself) is escaped — the output contains no unescaped input.
  */
 export function renderEmailTemplate(
-  template: EmailTemplate,
+  template: EffectiveEmailTemplate,
   brand: InstitutionBrand,
   values: Partial<Record<EmailPlaceholder, string>> = {},
 ): RenderedEmail {
@@ -244,7 +248,7 @@ export function renderEmailTemplate(
       k in base ? base[k as EmailPlaceholder] : m,
     )
 
-  const footer = template.override?.footerOverride ?? brand.footerText || "Powered by EduCompass"
+  const footer = template.override?.footerOverride ?? (brand.footerText || "Powered by EduCompass")
   const subject = sub(template.override?.subject ?? template.defaultSubject)
   const body = sub(template.override?.body ?? template.defaultBody)
   const text = `${body}\n\n—\n${footer}`
