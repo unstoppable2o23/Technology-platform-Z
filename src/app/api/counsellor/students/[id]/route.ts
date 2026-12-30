@@ -7,6 +7,7 @@ import {
   missingProfileSections,
   getShareConsent,
 } from "@/lib/counsellor"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Returns the full detail of a single student assigned to the authenticated
@@ -25,6 +26,8 @@ import {
  * never read another counsellor's student.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params

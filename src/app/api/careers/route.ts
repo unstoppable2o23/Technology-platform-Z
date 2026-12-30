@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 function safeParseArray(value: string | null | undefined): any[] {
   if (!value) return []
@@ -15,6 +16,8 @@ function safeParseArray(value: string | null | undefined): any[] {
 // GET /api/careers?slug=foo    -> single career by slug
 // GET /api/careers?fields=Eng,CS -> careers matching any of these course fields
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("career_library")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const slug = searchParams.get("slug")?.trim()

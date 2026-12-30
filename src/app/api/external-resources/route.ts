@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 // GET /api/external-resources — public read with optional type filter
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("opportunities")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const resourceType = searchParams.get("type")

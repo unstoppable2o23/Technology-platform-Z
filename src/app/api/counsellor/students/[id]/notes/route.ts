@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor, verifyCounsellorStudentAccess } from "@/lib/session"
 import { hasFeature } from "@/lib/permissions"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Counselling notes for a single assigned student.
@@ -12,6 +13,8 @@ import { db } from "@/lib/db"
  * Both gated on: assignment verification + `counsellor_tools` feature.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params
@@ -37,6 +40,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 }
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params

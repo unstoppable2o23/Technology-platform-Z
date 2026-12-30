@@ -3,6 +3,7 @@ import { requireCounsellor } from "@/lib/session"
 import { db } from "@/lib/db"
 import { getUserPermissions } from "@/lib/permissions"
 import { buildCounsellorUrl } from "@/lib/counsellor-url"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Returns the authenticated counsellor's own profile:
@@ -13,6 +14,8 @@ import { buildCounsellorUrl } from "@/lib/counsellor-url"
  *  - counts of assigned students (referral / registration count)
  */
 export async function GET() {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const cp = await db.counsellorProfile.findUnique({

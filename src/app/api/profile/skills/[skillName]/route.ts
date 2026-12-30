@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server"
 import { removeStudentSkill, updateSkillProficiency } from "@/lib/skill-intelligence-service"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 // DELETE /api/profile/skills/[skillName]?skillStatus=Y — remove a skill
 export async function DELETE(
   req: Request,
   { params }: { params: Promise<{ skillName: string }> },
 ) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const { skillName } = await params
     const { searchParams } = new URL(req.url)
@@ -31,6 +34,8 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ skillName: string }> },
 ) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const { skillName } = await params
     const body = await req.json().catch(() => ({}))

@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { getCoursesForCareer } from "@/lib/course-career-map"
 import { toDbCareer } from "@/lib/career-types"
 import { toParsedCourse } from "@/lib/course-parse"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Two-way Course↔Career mapping — CAREER → COURSES direction.
@@ -15,6 +16,8 @@ import { toParsedCourse } from "@/lib/course-parse"
  * Library — new careers are linked automatically the moment they are added.
  */
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("course_explorer")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const careerId = searchParams.get("careerId")?.trim()

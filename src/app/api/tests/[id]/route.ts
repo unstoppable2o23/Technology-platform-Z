@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 function safeParse<T = any>(value: string | null | undefined): T | null {
   if (!value) return null
@@ -16,6 +17,8 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await guardModuleApi("psychometric_assessments")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const { id } = await params

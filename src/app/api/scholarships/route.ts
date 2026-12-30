@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 type RawScholarship = {
   id: string
@@ -33,6 +34,8 @@ type ScholarshipWithCountry = RawScholarship & { country: RawCountry | null }
 //   - type:      filter by type (Government, University, Private)
 //   - q:         case-insensitive search across name, description, provider
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("scholarships")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const countryId = searchParams.get("countryId")?.trim()

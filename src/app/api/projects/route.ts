@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 export async function GET() {
+  const denied = await guardModuleApi("student_portfolio")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await db.studentProfile.findUnique({ where: { userId: user.id } })
@@ -20,6 +23,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("student_portfolio")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await db.studentProfile.upsert({

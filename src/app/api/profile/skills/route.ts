@@ -3,9 +3,12 @@ import {
   getStudentSkills,
   addStudentSkill,
 } from "@/lib/skill-intelligence-service"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 // GET /api/profile/skills — all student skills grouped by status
 export async function GET() {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const skills = await getStudentSkills()
     return NextResponse.json({ skills })
@@ -20,6 +23,8 @@ export async function GET() {
 
 // POST /api/profile/skills — add a skill
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => ({}))
     const skill = await addStudentSkill({

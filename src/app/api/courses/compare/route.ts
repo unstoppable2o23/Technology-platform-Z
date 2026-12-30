@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Course comparison — GET /api/courses/compare?ids=id1,id2,id3
@@ -29,6 +30,8 @@ function parseRich(value: string | null) {
 }
 
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("course_explorer")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const idsParam = searchParams.get("ids")?.trim() || ""

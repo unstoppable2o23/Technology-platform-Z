@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor } from "@/lib/session"
 import { hasFeature } from "@/lib/permissions"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Follow-up agenda for the authenticated counsellor.
@@ -10,6 +11,8 @@ import { db } from "@/lib/db"
  * render a "who + what + when" agenda.
  */
 export async function GET() {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
 

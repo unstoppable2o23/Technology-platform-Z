@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 type RawCourse = {
   id: string
@@ -54,6 +55,8 @@ function parseRich(value: string | null | undefined): {
 // Query params: level, field, category, countryId, q (search title/description)
 // Returns courses with country relation included; rich career data parsed.
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("course_explorer")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const level = searchParams.get("level")?.trim()

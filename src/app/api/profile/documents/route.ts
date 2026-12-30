@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
 import { DOC_TYPES } from "@/lib/education-systems"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Academic document upload / list / delete for the authenticated STUDENT.
@@ -29,6 +30,8 @@ async function ownProfile(userId: string) {
 }
 
 export async function GET() {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await ownProfile(user.id)
@@ -61,6 +64,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await ownProfile(user.id)
@@ -146,6 +151,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await ownProfile(user.id)

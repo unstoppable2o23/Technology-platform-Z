@@ -5,6 +5,7 @@ import { getCoursesForCareer } from "@/lib/course-career-map"
 import { toDbCareer } from "@/lib/career-types"
 import { getRecommendationConfig } from "@/lib/recommendation-config"
 import { toParsedCourse } from "@/lib/course-parse"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Future Career Predictor — POST /api/careers/predict
@@ -20,6 +21,8 @@ import { toParsedCourse } from "@/lib/course-parse"
  */
 
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("career_predictor")
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => ({} as Record<string, unknown>))
     const input: CareerPredictionInput = {

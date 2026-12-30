@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 type RawCountry = {
   id: string
@@ -101,6 +102,8 @@ function parseCountry(c: RawCountry) {
 // GET /api/countries            -> list of all countries (parsed JSON fields)
 // GET /api/countries?code=US    -> single country object (parsed)
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("country_explorer")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const code = searchParams.get("code")?.toUpperCase().trim()

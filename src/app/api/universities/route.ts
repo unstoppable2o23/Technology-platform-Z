@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { universityMatchesField } from "@/lib/field-map"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 type RawUniversity = {
   id: string
@@ -80,6 +81,8 @@ function parseJsonField(value: string | null | undefined): unknown[] {
 //   offset (default 0)
 // Returns: { items: University[], total: number, hasMore: boolean }
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("university_explorer")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const countryId = searchParams.get("countryId")?.trim()

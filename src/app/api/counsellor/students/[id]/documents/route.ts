@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { requireCounsellor, verifyCounsellorStudentAccess } from "@/lib/session"
 import { getUserPermissions } from "@/lib/permissions"
 import { logAudit } from "@/lib/audit"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Academic document review for COUNSELLORS and SUPER ADMINS.
@@ -30,6 +31,8 @@ const REVIEWER_STATUSES = new Set([
 ])
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params
@@ -79,6 +82,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 }
 
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params

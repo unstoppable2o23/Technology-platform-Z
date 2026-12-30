@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 type RawExam = {
   id: string
@@ -41,6 +42,8 @@ function parseImportantDates(value: string | null | undefined): ImportantDate[] 
 //   - category: filter by exact category (e.g. Engineering)
 //   - q:        case-insensitive search across name & description
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("mock_tests")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const category = searchParams.get("category")?.trim()

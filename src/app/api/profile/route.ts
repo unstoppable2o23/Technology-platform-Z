@@ -6,6 +6,7 @@ import {
   updateUnifiedProfile,
   calculateProfileCompletion,
 } from "@/lib/student-profile-service"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 function safeParse<T = any>(value: string | null | undefined): T | null {
   if (!value) return null
@@ -31,6 +32,8 @@ function parsePreferredModeValues(value: string | null | undefined): string[] {
 
 // GET /api/profile — unified student profile (or null)
 export async function GET() {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const profile = await getUnifiedProfile()
 
@@ -73,6 +76,8 @@ export async function GET() {
 
 // PUT /api/profile — update the unified student profile
 export async function PUT(req: Request) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => ({}))
 

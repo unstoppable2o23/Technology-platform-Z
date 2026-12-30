@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 export async function GET() {
+  const denied = await guardModuleApi("psychometric_assessments")
+  if (denied) return denied
   try {
     const tests = await db.psychometricTest.findMany({
       where: { isPublished: true },

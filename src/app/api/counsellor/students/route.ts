@@ -3,6 +3,7 @@ import { requireCounsellor } from "@/lib/session"
 import { db } from "@/lib/db"
 import { getUserPermissions } from "@/lib/permissions"
 import { computeProfileCompletion, missingProfileSections } from "@/lib/counsellor"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Returns the list of students assigned to the authenticated counsellor.
@@ -15,6 +16,8 @@ import { computeProfileCompletion, missingProfileSections } from "@/lib/counsell
  * render progress at a glance.
  */
 export async function GET() {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const cp = await db.counsellorProfile.findUnique({

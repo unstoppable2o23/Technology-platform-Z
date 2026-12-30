@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Study Abroad Smart Matches — POST /api/study-abroad/recommend
@@ -233,6 +234,8 @@ type ScoredMatch = {
 }
 
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("study_abroad")
+  if (denied) return denied
   try {
     const user = await requireUser()
 

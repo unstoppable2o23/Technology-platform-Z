@@ -7,6 +7,7 @@ import { toDbCareer } from "@/lib/career-types"
 import { isEmergingCareer } from "@/lib/career-matcher"
 import { getRecommendationConfig } from "@/lib/recommendation-config"
 import { parseCourseRich } from "@/lib/course-parse"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * AI Course Finder — POST /api/courses/finder
@@ -22,6 +23,8 @@ import { parseCourseRich } from "@/lib/course-parse"
  */
 
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("ai_course_finder")
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => ({} as Record<string, unknown>))
     const answers: AssessmentAnswers = {

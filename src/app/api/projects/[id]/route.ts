@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const denied = await guardModuleApi("student_portfolio")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const { id } = await params
@@ -24,6 +27,8 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const denied = await guardModuleApi("student_portfolio")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const { id } = await params

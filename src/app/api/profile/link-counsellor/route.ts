@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
 import { logAudit } from "@/lib/audit"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Link an EXISTING (already-authenticated) student to a counsellor using the
@@ -22,6 +23,8 @@ import { logAudit } from "@/lib/audit"
  * when that institution is ACTIVE.
  */
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const user = await requireUser()
     if (user.role !== "STUDENT") {

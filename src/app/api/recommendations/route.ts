@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSessionUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 // ============================================================================
 // EduCompass Best-Fit Recommendation Engine
@@ -870,6 +871,8 @@ function buildRationale(opts: {
 // Public. Uses a default neutral profile + the query filters. If the caller is
 // logged in we additionally fold in their saved profile for personalization.
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("career_match")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const field = searchParams.get("field") || null
@@ -1041,6 +1044,8 @@ export async function GET(req: Request) {
 // POST /api/recommendations — auth required.
 // Body: { profile, topDimensions?, topCareers?, priorities? }
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("career_match")
+  if (denied) return denied
   try {
     const user = await getSessionUser()
     if (!user) {

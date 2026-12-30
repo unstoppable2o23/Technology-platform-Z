@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 // POST /api/tests/[id]/purchase — mock payment, creates a PAID TestPurchase
 export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const denied = await guardModuleApi("psychometric_assessments")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const { id } = await params

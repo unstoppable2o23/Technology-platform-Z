@@ -8,6 +8,7 @@ import {
 import { getRecommendationConfig } from "@/lib/recommendation-config"
 import { toDbCareer, type RawCareerRow } from "@/lib/career-types"
 import { toParsedCourse } from "@/lib/course-parse"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Conversational Course Search — GET/POST /api/courses/search
@@ -112,6 +113,8 @@ async function runSearch(
 // --- GET (basic search) ------------------------------------------------------
 
 export async function GET(req: Request) {
+  const denied = await guardModuleApi("course_explorer")
+  if (denied) return denied
   try {
     const { searchParams } = new URL(req.url)
     const q = (searchParams.get("q") || "").trim()
@@ -156,6 +159,8 @@ export async function GET(req: Request) {
 // --- POST (search with assessment context) -----------------------------------
 
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("course_explorer")
+  if (denied) return denied
   try {
     const body = await req.json().catch(() => ({}))
     const q = String(body.q || "").trim()

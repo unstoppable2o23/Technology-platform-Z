@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSessionUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 // Per-student interview practice state: written answers, self-evaluation
 // scores, bookmarks and completion flags — one row per (user, question).
@@ -22,6 +23,8 @@ function isValidScores(scores: unknown): scores is Record<RubricKey, number> {
 
 // GET /api/interview-practice — all practice rows for the logged-in user.
 export async function GET() {
+  const denied = await guardModuleApi("interview_preparation")
+  if (denied) return denied
   try {
     const user = await getSessionUser()
     if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 })
@@ -64,6 +67,8 @@ export async function GET() {
 // fields into whatever exists. Body:
 // { questionId, answer?, scores?, bookmarked?, completed? }
 export async function POST(req: Request) {
+  const denied = await guardModuleApi("interview_preparation")
+  if (denied) return denied
   try {
     const user = await getSessionUser()
     if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 })
@@ -129,6 +134,8 @@ export async function POST(req: Request) {
 
 // DELETE /api/interview-practice — reset ALL practice progress for the user.
 export async function DELETE() {
+  const denied = await guardModuleApi("interview_preparation")
+  if (denied) return denied
   try {
     const user = await getSessionUser()
     if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 })

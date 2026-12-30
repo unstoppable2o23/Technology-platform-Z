@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor } from "@/lib/session"
 import { hasFeature } from "@/lib/permissions"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Update or delete a counselling note. Access is verified by ensuring the
@@ -13,6 +14,8 @@ import { db } from "@/lib/db"
  *  - rescheduling the follow-up
  */
 export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params
@@ -73,6 +76,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const denied = await guardModuleApi("counsellor_dashboard")
+  if (denied) return denied
   try {
     const user = await requireCounsellor()
     const { id } = await ctx.params

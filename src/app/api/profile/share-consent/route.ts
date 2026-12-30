@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/session"
 import { db } from "@/lib/db"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
  * Student privacy consent — controls what the student's linked counsellor
@@ -9,6 +10,8 @@ import { db } from "@/lib/db"
  * four area flags.
  */
 export async function GET() {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await db.studentProfile.findUnique({
@@ -55,6 +58,8 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  const denied = await guardModuleApi("unified_profile")
+  if (denied) return denied
   try {
     const user = await requireUser()
     const profile = await db.studentProfile.findUnique({ where: { userId: user.id } })

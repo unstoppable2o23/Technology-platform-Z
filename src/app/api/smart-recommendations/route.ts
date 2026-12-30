@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 type RecommendationTier = "safety" | "target" | "reach"
 interface UniRecommendation {
@@ -56,6 +57,8 @@ function parseAcceptanceRate(rate: string | null | undefined): number | null {
 }
 
 export async function GET() {
+  const denied = await guardModuleApi("career_match")
+  if (denied) return denied
   try {
     const user = await requireUser()
 
