@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -19,10 +20,13 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
-    const settings = await db.institutionSetting.findMany({
-      where: { institutionId: id },
-      orderBy: { key: "asc" },
-    })
+    // PHASE 3: InstitutionSetting is RLS-protected — platform transaction.
+    const settings = await withPlatformTransaction((tx) =>
+      tx.institutionSetting.findMany({
+        where: { institutionId: id },
+        orderBy: { key: "asc" },
+      }),
+    )
     return NextResponse.json({
       settings: settings.map((s) => ({ key: s.key, value: s.value, updatedAt: s.updatedAt })),
     })
@@ -68,27 +72,32 @@ export async function PUT(req: Request, ctx: Ctx) {
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
 
-    const before = await db.institutionSetting.findMany({ where: { institutionId: id } })
-    const oldMap: Record<string, string> = {}
-    for (const s of before) oldMap[s.key] = s.value
+    await withPlatformTransaction(async (tx) => {
+      const before = await tx.institutionSetting.findMany({ where: { institutionId: id } })
+      const oldMap: Record<string, string> = {}
+      for (const s of before) oldMap[s.key] = s.value
 
-    for (const [key, value] of Object.entries(settings)) {
-      await db.institutionSetting.upsert({
-        where: { institutionId_key: { institutionId: id, key } },
-        update: { value },
-        create: { institutionId: id, key, value },
-      })
-    }
+      for (const [key, value] of Object.entries(settings)) {
+        await tx.institutionSetting.upsert({
+          where: { institutionId_key: { institutionId: id, key } },
+          update: { value },
+          create: { institutionId: id, key, value },
+        })
+      }
 
-    await logTenantAudit({
-      institutionId: id,
-      actorUserId: admin.id,
-      action: TENANT_AUDIT_ACTIONS.INSTITUTION_SETTINGS_UPDATED,
-      entityType: "InstitutionSetting",
-      entityId: id,
-      oldValue: oldMap,
-      newValue: settings,
-      ...requestMeta(req),
+      await logTenantAudit(
+        {
+          institutionId: id,
+          actorUserId: admin.id,
+          action: TENANT_AUDIT_ACTIONS.INSTITUTION_SETTINGS_UPDATED,
+          entityType: "InstitutionSetting",
+          entityId: id,
+          oldValue: oldMap,
+          newValue: settings,
+          ...requestMeta(req),
+        },
+        tx,
+      )
     })
 
     return NextResponse.json({ ok: true, updated: keys.length })

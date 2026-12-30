@@ -51,8 +51,9 @@ interface AppState {
   // mobile nav
   mobileNavOpen: boolean
   setMobileNavOpen: (open: boolean) => void
-  // session
-  session: { id: string; email: string; name: string; role: string } | null
+  // session (isSuperAdmin — PHASE 3, UI navigation only; server APIs
+  // always re-check the flag fresh from the database)
+  session: { id: string; email: string; name: string; role: string; isSuperAdmin?: boolean } | null
   setSession: (s: AppState["session"]) => void
   // onboarding
   onboardingOpen: boolean

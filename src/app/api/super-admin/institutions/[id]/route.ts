@@ -2,23 +2,27 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 
 type Ctx = { params: Promise<{ id: string }> }
 
 /**
  * GET /api/super-admin/institutions/[id] — institution detail with counts.
+ * (Counts hit RLS-protected tables — runs in a platform transaction.)
  */
 export async function GET(_req: Request, ctx: Ctx) {
   try {
     await requireSuperAdmin()
     const { id } = await ctx.params
-    const institution = await db.institution.findUnique({
-      where: { id },
-      include: {
-        _count: { select: { memberships: true, students: true, counsellors: true, tenantAuditLogs: true } },
-      },
-    })
+    const institution = await withPlatformTransaction((tx) =>
+      tx.institution.findUnique({
+        where: { id },
+        include: {
+          _count: { select: { memberships: true, students: true, counsellors: true, tenantAuditLogs: true } },
+        },
+      }),
+    )
     if (!institution) {
       return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
     }
@@ -61,17 +65,22 @@ export async function PATCH(req: Request, ctx: Ctx) {
       data.type = type
     }
 
-    const updated = await db.institution.update({ where: { id }, data })
-
-    await logTenantAudit({
-      institutionId: id,
-      actorUserId: admin.id,
-      action: TENANT_AUDIT_ACTIONS.INSTITUTION_UPDATED,
-      entityType: "Institution",
-      entityId: id,
-      oldValue: { name: existing.name, type: existing.type, email: existing.email, contactPerson: existing.contactPerson },
-      newValue: data,
-      ...requestMeta(req),
+    const updated = await withPlatformTransaction(async (tx) => {
+      const row = await tx.institution.update({ where: { id }, data })
+      await logTenantAudit(
+        {
+          institutionId: id,
+          actorUserId: admin.id,
+          action: TENANT_AUDIT_ACTIONS.INSTITUTION_UPDATED,
+          entityType: "Institution",
+          entityId: id,
+          oldValue: { name: existing.name, type: existing.type, email: existing.email, contactPerson: existing.contactPerson },
+          newValue: data,
+          ...requestMeta(req),
+        },
+        tx,
+      )
+      return row
     })
 
     return NextResponse.json({

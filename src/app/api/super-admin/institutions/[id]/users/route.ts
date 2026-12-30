@@ -2,8 +2,10 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import {
   TENANT_AUDIT_ACTIONS,
+  TENANT_MEMBERSHIP_STATUS_TRANSITIONS,
   TENANT_ROLE_LABELS,
   isTenantRole,
 } from "@/lib/tenant/constants"
@@ -21,13 +23,17 @@ export async function GET(_req: Request, ctx: Ctx) {
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
 
-    const memberships = await db.tenantMembership.findMany({
-      where: { institutionId: id },
-      orderBy: { createdAt: "asc" },
-      include: {
-        user: { select: { id: true, name: true, email: true, role: true, createdAt: true } },
-      },
-    })
+    // PHASE 3: memberships live on an RLS-protected table — read them
+    // inside a platform transaction.
+    const memberships = await withPlatformTransaction((tx) =>
+      tx.tenantMembership.findMany({
+        where: { institutionId: id },
+        orderBy: { createdAt: "asc" },
+        include: {
+          user: { select: { id: true, name: true, email: true, role: true, createdAt: true } },
+        },
+      }),
+    )
 
     return NextResponse.json({
       users: memberships.map((m) => ({
@@ -87,72 +93,106 @@ export async function POST(req: Request, ctx: Ctx) {
       return NextResponse.json({ error: "No account exists with that email" }, { status: 404 })
     }
 
-    // ---- Counsellor provisioning when granting the COUNSELLOR role ------
-    if (roleKey === "COUNSELLOR") {
-      const { generateCounsellorUrlId } = await import("@/lib/permissions")
-      if (user.role === "STUDENT") {
-        // Platform promotion — same role the legacy admin flow assigns, so
-        // every existing counsellor dashboard route keeps working.
-        await db.user.update({ where: { id: user.id }, data: { role: "COUNSELLOR" } })
+    // PHASE 3: everything below touches RLS-protected tables
+    // (CounsellorProfile, TenantMembership, TenantAuditLog) — one platform
+    // transaction keeps the whole grant atomic and RLS-ready.
+    return withPlatformTransaction(async (tx) => {
+      // ---- Counsellor provisioning when granting the COUNSELLOR role ------
+      if (roleKey === "COUNSELLOR") {
+        const { generateCounsellorUrlId } = await import("@/lib/permissions")
+        if (user.role === "STUDENT") {
+          // Platform promotion — same role the legacy admin flow assigns, so
+          // every existing counsellor dashboard route keeps working.
+          await tx.user.update({ where: { id: user.id }, data: { role: "COUNSELLOR" } })
+        }
+        await tx.counsellorProfile.upsert({
+          where: { userId: user.id },
+          update: { institutionId: id },
+          create: { userId: user.id, urlId: generateCounsellorUrlId(), institutionId: id },
+        })
       }
-      await db.counsellorProfile.upsert({
-        where: { userId: user.id },
-        update: { institutionId: id },
-        create: { userId: user.id, urlId: generateCounsellorUrlId(), institutionId: id },
+
+      const existing = await tx.tenantMembership.findUnique({
+        where: { userId_institutionId: { userId: user.id, institutionId: id } },
       })
-    }
 
-    const existing = await db.tenantMembership.findUnique({
-      where: { userId_institutionId: { userId: user.id, institutionId: id } },
-    })
-
-    if (existing) {
-      if (existing.roleKey === roleKey && existing.status === (status === "PENDING" ? "PENDING" : "ACTIVE")) {
-        return NextResponse.json({ error: "User already has this membership" }, { status: 409 })
+      if (existing) {
+        // PHASE 3 fix: the original duplicate guard rejected ANY request whose
+        // roleKey matches an ACTIVE membership — which also rejected legitimate
+        // pure status changes (suspend/revoke a member without changing their
+        // role). Now a request is a no-op duplicate ONLY when it would change
+        // neither the role nor the status.
+        const requestedStatus =
+          status === "PENDING" || status === "ACTIVE" || status === "SUSPENDED" || status === "REVOKED"
+            ? status
+            : null
+        if (existing.roleKey === roleKey && (requestedStatus === null || requestedStatus === existing.status)) {
+          return NextResponse.json({ error: "User already has this membership" }, { status: 409 })
+        }
+        // PHASE 3 hardening: membership status changes are validated against
+        // the documented lifecycle matrix — illegal jumps (e.g. PENDING ->
+        // SUSPENDED, or un-deleting a REVOKED membership without a re-grant)
+        // are rejected instead of silently applied.
+        if (
+          requestedStatus &&
+          requestedStatus !== existing.status &&
+          !(TENANT_MEMBERSHIP_STATUS_TRANSITIONS as Record<string, string[]>)[existing.status]?.includes(requestedStatus)
+        ) {
+          return NextResponse.json(
+            { error: `Illegal membership transition: ${existing.status} -> ${requestedStatus}` },
+            { status: 400 },
+          )
+        }
+        const updated = await tx.tenantMembership.update({
+          where: { id: existing.id },
+          data: {
+            roleKey,
+            ...(status === "PENDING" || status === "ACTIVE" || status === "SUSPENDED" || status === "REVOKED"
+              ? { status }
+              : {}),
+          },
+        })
+        await logTenantAudit(
+          {
+            institutionId: id,
+            actorUserId: admin.id,
+            action: TENANT_AUDIT_ACTIONS.MEMBERSHIP_ROLE_CHANGED,
+            entityType: "TenantMembership",
+            entityId: existing.id,
+            oldValue: { roleKey: existing.roleKey, status: existing.status },
+            newValue: { roleKey: updated.roleKey, status: updated.status },
+            ...requestMeta(req),
+          },
+          tx,
+        )
+        return NextResponse.json({ ok: true, membership: updated })
       }
-      const updated = await db.tenantMembership.update({
-        where: { id: existing.id },
+
+      const membership = await tx.tenantMembership.create({
         data: {
+          userId: user.id,
+          institutionId: id,
           roleKey,
-          ...(status === "PENDING" || status === "ACTIVE" || status === "SUSPENDED" || status === "REVOKED"
-            ? { status }
-            : {}),
+          status: status === "PENDING" ? "PENDING" : "ACTIVE",
+          invitedBy: admin.id,
         },
       })
-      await logTenantAudit({
-        institutionId: id,
-        actorUserId: admin.id,
-        action: TENANT_AUDIT_ACTIONS.MEMBERSHIP_ROLE_CHANGED,
-        entityType: "TenantMembership",
-        entityId: existing.id,
-        oldValue: { roleKey: existing.roleKey, status: existing.status },
-        newValue: { roleKey: updated.roleKey, status: updated.status },
-        ...requestMeta(req),
-      })
-      return NextResponse.json({ ok: true, membership: updated })
-    }
 
-    const membership = await db.tenantMembership.create({
-      data: {
-        userId: user.id,
-        institutionId: id,
-        roleKey,
-        status: status === "PENDING" ? "PENDING" : "ACTIVE",
-        invitedBy: admin.id,
-      },
+      await logTenantAudit(
+        {
+          institutionId: id,
+          actorUserId: admin.id,
+          action: TENANT_AUDIT_ACTIONS.MEMBERSHIP_GRANTED,
+          entityType: "TenantMembership",
+          entityId: membership.id,
+          newValue: { email: user.email, roleKey, status: membership.status },
+          ...requestMeta(req),
+        },
+        tx,
+      )
+
+      return NextResponse.json({ ok: true, membership }, { status: 201 })
     })
-
-    await logTenantAudit({
-      institutionId: id,
-      actorUserId: admin.id,
-      action: TENANT_AUDIT_ACTIONS.MEMBERSHIP_GRANTED,
-      entityType: "TenantMembership",
-      entityId: membership.id,
-      newValue: { email: user.email, roleKey, status: membership.status },
-      ...requestMeta(req),
-    })
-
-    return NextResponse.json({ ok: true, membership }, { status: 201 })
   } catch (e) {
     return tenantErrorResponse(e)
   }

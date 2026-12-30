@@ -3,7 +3,7 @@ import { db } from "@/lib/db"
 import { hashPassword } from "@/lib/password"
 import { getSessionUser } from "@/lib/session"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
-import { generateInstitutionCode } from "@/lib/tenant/client"
+import { generateInstitutionCode, withTenantTransaction } from "@/lib/tenant/client"
 import {
   INSTITUTION_TYPES,
   TENANT_AUDIT_ACTIONS,
@@ -118,6 +118,12 @@ export async function POST(req: Request) {
 
     // ---- Create the PENDING institution + PENDING admin membership ------
     const code = await generateInstitutionCode(type)
+    // PHASE 3 (RLS-readiness): the institution row is created first, then the
+    // membership + audit entry run inside a TENANT transaction scoped to the
+    // brand-new institution (app.current_institution_id = new id). Under the
+    // PostgreSQL RLS policies this is the legitimate path for a tenant to
+    // write its own rows; on SQLite it is a plain transaction. Behaviour and
+    // data are identical to the Phase 2 flow.
     const institution = await db.institution.create({
       data: {
         code,
@@ -130,26 +136,31 @@ export async function POST(req: Request) {
         website: typeof website === "string" && website.trim() ? website.trim() : null,
         status: "PENDING",
         statusNote: "Awaiting platform review",
-        memberships: {
-          create: {
-            userId: contactUserId,
-            roleKey: "INSTITUTION_ADMIN",
-            status: "PENDING", // inert until the institution is approved
-            isDefault: true,
-          },
-        },
       },
-      include: { memberships: true },
     })
 
-    await logTenantAudit({
-      institutionId: institution.id,
-      actorUserId: contactUserId,
-      action: TENANT_AUDIT_ACTIONS.INSTITUTION_REGISTERED,
-      entityType: "Institution",
-      entityId: institution.id,
-      newValue: { name: institution.name, type: institution.type, code: institution.code, status: "PENDING" },
-      ...requestMeta(req),
+    await withTenantTransaction(institution.id, async (tx) => {
+      await tx.tenantMembership.create({
+        data: {
+          userId: contactUserId,
+          institutionId: institution.id,
+          roleKey: "INSTITUTION_ADMIN",
+          status: "PENDING", // inert until the institution is approved
+          isDefault: true,
+        },
+      })
+      await logTenantAudit(
+        {
+          institutionId: institution.id,
+          actorUserId: contactUserId,
+          action: TENANT_AUDIT_ACTIONS.INSTITUTION_REGISTERED,
+          entityType: "Institution",
+          entityId: institution.id,
+          newValue: { name: institution.name, type: institution.type, code: institution.code, status: "PENDING" },
+          ...requestMeta(req),
+        },
+        tx,
+      )
     })
 
     return NextResponse.json(

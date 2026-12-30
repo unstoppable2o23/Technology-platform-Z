@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import {
   INSTITUTION_MODULE_CATALOGUE,
   TENANT_AUDIT_ACTIONS,
@@ -22,7 +23,10 @@ export async function GET(_req: Request, ctx: Ctx) {
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
 
-    const rows = await db.institutionModule.findMany({ where: { institutionId: id } })
+    // PHASE 3: InstitutionModule is RLS-protected — platform transaction.
+    const rows = await withPlatformTransaction((tx) =>
+      tx.institutionModule.findMany({ where: { institutionId: id } }),
+    )
     const byKey = new Map(rows.map((r) => [r.moduleKey, r]))
 
     return NextResponse.json({
@@ -71,22 +75,27 @@ export async function PUT(req: Request, ctx: Ctx) {
     const institution = await db.institution.findUnique({ where: { id }, select: { id: true } })
     if (!institution) return NextResponse.json({ error: "TENANT_NOT_FOUND" }, { status: 404 })
 
-    for (const m of modules) {
-      await db.institutionModule.upsert({
-        where: { institutionId_moduleKey: { institutionId: id, moduleKey: m.moduleKey! } },
-        update: { enabled: m.enabled! },
-        create: { institutionId: id, moduleKey: m.moduleKey!, enabled: m.enabled! },
-      })
-    }
+    await withPlatformTransaction(async (tx) => {
+      for (const m of modules) {
+        await tx.institutionModule.upsert({
+          where: { institutionId_moduleKey: { institutionId: id, moduleKey: m.moduleKey! } },
+          update: { enabled: m.enabled! },
+          create: { institutionId: id, moduleKey: m.moduleKey!, enabled: m.enabled! },
+        })
+      }
 
-    await logTenantAudit({
-      institutionId: id,
-      actorUserId: admin.id,
-      action: TENANT_AUDIT_ACTIONS.INSTITUTION_MODULE_TOGGLED,
-      entityType: "InstitutionModule",
-      entityId: id,
-      newValue: { changes: modules },
-      ...requestMeta(req),
+      await logTenantAudit(
+        {
+          institutionId: id,
+          actorUserId: admin.id,
+          action: TENANT_AUDIT_ACTIONS.INSTITUTION_MODULE_TOGGLED,
+          entityType: "InstitutionModule",
+          entityId: id,
+          newValue: { changes: modules },
+          ...requestMeta(req),
+        },
+        tx,
+      )
     })
 
     return NextResponse.json({ ok: true, updated: modules.length })

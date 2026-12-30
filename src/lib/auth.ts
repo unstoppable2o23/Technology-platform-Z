@@ -29,6 +29,10 @@ export const authOptions: NextAuthOptions = {
           email: user.email,
           name: user.name,
           role: user.role,
+          // PHASE 3: surfaced for UI navigation ONLY (e.g. the "Platform Admin"
+          // header link). Server-side authorisation ALWAYS re-checks the flag
+          // fresh from the database (isPlatformSuperAdmin) — never this token.
+          isSuperAdmin: user.isSuperAdmin === true,
         } as any
       },
     }),
@@ -41,6 +45,17 @@ export const authOptions: NextAuthOptions = {
         // Use custom property names to avoid conflicts with NextAuth internals.
         token.userId = (user as any).id;
         token.userRole = (user as any).role;
+        token.isSuperAdmin = (user as any).isSuperAdmin === true;
+      }
+      // PHASE 3: tokens issued before this field existed (or before a
+      // promotion/demotion) keep the undefined marker — backfill it ONCE from
+      // the database so existing sessions pick up the flag without a
+      // re-login. Once set (true or false) it is cached in the token.
+      if (token.isSuperAdmin === undefined) {
+        const u = token.userId
+          ? await db.user.findUnique({ where: { id: token.userId as string }, select: { isSuperAdmin: true } })
+          : null;
+        token.isSuperAdmin = u?.isSuperAdmin === true;
       }
       return token;
     },
@@ -48,6 +63,7 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         (session.user as any).id = (token as any).userId;
         (session.user as any).role = (token as any).userRole;
+        (session.user as any).isSuperAdmin = (token as any).isSuperAdmin === true;
       }
       return session;
     },

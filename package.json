@@ -18,6 +18,8 @@
     "test:interview": "tsx scripts/test-interview-questions.ts",
     "test:tenancy": "tsx scripts/test-phase2-tenancy.ts",
     "test:tenancy:e2e": "tsx scripts/test-phase2-security-e2e.ts",
+    "test:phase3:security": "tsx scripts/test-phase3-security.ts",
+    "test:phase3:rls": "tsx scripts/test-phase3-rls.ts",
     "db:backup": "tsx scripts/phase2-backup-db.ts",
     "tenants:backfill": "tsx scripts/phase2-backfill-tenants.ts",
     "seed:tenant-roles": "tsx scripts/seed-institution-roles.ts",

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import {
   TENANT_AUDIT_ACTIONS,
   canTransitionInstitutionStatus,
@@ -50,7 +51,11 @@ export async function POST(req: Request, ctx: Ctx) {
 
     const isApproval = institution.status === "PENDING" && status === "ACTIVE"
 
-    const updated = await db.$transaction(async (tx) => {
+    // PHASE 3: withPlatformTransaction (replacing the plain $transaction)
+    // sets the platform GUC so the membership/module updates and the audit
+    // write keep working once TenantMembership / InstitutionModule /
+    // TenantAuditLog are RLS-protected.
+    const updated = await withPlatformTransaction(async (tx) => {
       const inst = await tx.institution.update({
         where: { id },
         data: {
@@ -75,18 +80,20 @@ export async function POST(req: Request, ctx: Ctx) {
           })
         }
       }
+      await logTenantAudit(
+        {
+          institutionId: id,
+          actorUserId: admin.id,
+          action: TENANT_AUDIT_ACTIONS.INSTITUTION_STATUS_CHANGED,
+          entityType: "Institution",
+          entityId: id,
+          oldValue: { status: institution.status, note: institution.statusNote },
+          newValue: { status, note: note ?? null },
+          ...requestMeta(req),
+        },
+        tx,
+      )
       return inst
-    })
-
-    await logTenantAudit({
-      institutionId: id,
-      actorUserId: admin.id,
-      action: TENANT_AUDIT_ACTIONS.INSTITUTION_STATUS_CHANGED,
-      entityType: "Institution",
-      entityId: id,
-      oldValue: { status: institution.status, note: institution.statusNote },
-      newValue: { status, note: note ?? null },
-      ...requestMeta(req),
     })
 
     return NextResponse.json({

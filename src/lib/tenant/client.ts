@@ -46,6 +46,71 @@ export async function withTenantTransaction<T>(
 }
 
 /**
+ * PHASE 3 — Platform Super Admin transaction wrapper.
+ *
+ * Runs the callback inside a transaction flagged with
+ * `app.platform_role = 'super_admin'`. When the PostgreSQL RLS policies
+ * (db/sql/phase3-postgres-rls.sql) are enabled, this GUC is the ONLY path
+ * that legitimately crosses tenant boundaries — every /api/super-admin/*
+ * query that touches tenant-owned tables must run inside this wrapper so
+ * the database itself can distinguish "platform operator" from "tenant
+ * member". On SQLite it is a plain transaction (no RLS available).
+ *
+ * Pooling-safe for the same reason as withTenantTransaction: the GUC is
+ * set with is_local=true, so it dies with the transaction and can never
+ * leak to a pooled connection's next borrower.
+ */
+export async function withPlatformTransaction<T>(
+  fn: (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) => Promise<T>,
+): Promise<T> {
+  return db.$transaction(async (tx) => {
+    const url = process.env.DATABASE_URL || ""
+    if (url.startsWith("postgres")) {
+      await (tx as any).$executeRawUnsafe(
+        `SELECT set_config('app.platform_role', 'super_admin', true)`,
+      )
+    }
+    return fn(tx)
+  })
+}
+
+/**
+ * PHASE 3 — User-scoped transaction wrapper (RLS enablement path).
+ *
+ * Sets `app.current_user_id` (and, when the caller's active institution is
+ * known and ACTIVE, `app.current_institution_id`) for the life of the
+ * transaction. The phase3 RLS policies grant users access to their OWN rows
+ * (memberships, own student/counsellor profile) plus their active tenant's
+ * rows via these GUCs.
+ *
+ * STATUS: helper provided + policy-tested (scripts/test-phase3-rls.ts).
+ * Rewiring the remaining user-facing routes through this wrapper is the
+ * documented remaining work for the RLS rollout (see
+ * docs/PHASE3_IMPLEMENTATION.md §RLS) — it is deliberately NOT applied to
+ * production until that rewiring is complete and regression-tested.
+ */
+export async function withUserTransaction<T>(
+  userId: string,
+  institutionId: string | null | undefined,
+  fn: (tx: Parameters<Parameters<typeof db.$transaction>[0]>[0]) => Promise<T>,
+): Promise<T> {
+  return db.$transaction(async (tx) => {
+    const url = process.env.DATABASE_URL || ""
+    if (url.startsWith("postgres")) {
+      await (tx as any).$executeRawUnsafe(
+        `SELECT set_config('app.current_user_id', '${userId.replace(/'/g, "''")}', true)`,
+      )
+      if (institutionId) {
+        await (tx as any).$executeRawUnsafe(
+          `SELECT set_config('app.current_institution_id', '${institutionId.replace(/'/g, "''")}', true)`,
+        )
+      }
+    }
+    return fn(tx)
+  })
+}
+
+/**
  * Generate a unique, non-guessable institution code, e.g. `SCH-3F9K2A`.
  * Type prefix + 96 bits of entropy; collisions are re-rolled.
  */

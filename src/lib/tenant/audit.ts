@@ -7,6 +7,8 @@
 
 import { db } from "@/lib/db"
 
+type DbClient = typeof db | Parameters<Parameters<typeof db.$transaction>[0]>[0]
+
 export type TenantAuditEntry = {
   institutionId: string
   actorUserId?: string | null
@@ -19,9 +21,14 @@ export type TenantAuditEntry = {
   userAgent?: string | null
 }
 
-export async function logTenantAudit(entry: TenantAuditEntry) {
+/**
+ * PHASE 3: `client` is optional — pass the transaction client when the audit
+ * write must run inside a tenant/platform transaction (required for RLS:
+ * the TenantAuditLog insert inherits the transaction's GUC context).
+ */
+export async function logTenantAudit(entry: TenantAuditEntry, client: DbClient = db) {
   try {
-    return await db.tenantAuditLog.create({
+    return await client.tenantAuditLog.create({
       data: {
         institutionId: entry.institutionId,
         actorUserId: entry.actorUserId ?? null,

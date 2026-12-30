@@ -288,6 +288,16 @@ export function SiteHeader() {
                     </DropdownMenuItem>
                   </>
                 )}
+                {session.isSuperAdmin && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <a href="/super-admin">
+                        <Compass className="mr-2 h-4 w-4" /> Platform Admin
+                      </a>
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={handleLogout} className="text-destructive">
                   <LogOut className="mr-2 h-4 w-4" /> Log out
@@ -412,6 +422,14 @@ export function SiteHeader() {
                           <UserCog className="h-4 w-4" /> User Management
                         </button>
                       </>
+                    )}
+                    {session.isSuperAdmin && (
+                      <a
+                        href="/super-admin"
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
+                      >
+                        <Compass className="h-4 w-4" /> Platform Admin
+                      </a>
                     )}
                     <button
                       onClick={handleLogout}
