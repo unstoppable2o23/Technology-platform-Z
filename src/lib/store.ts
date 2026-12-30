@@ -29,6 +29,21 @@ export type ViewName =
 
 export type ViewParams = Record<string, any>
 
+/** Public tenant brand projection (host-resolved server-side, Phase 4). */
+export type TenantBrandData = {
+  institutionId: string
+  code: string
+  displayName: string
+  shortName: string
+  tagline: string
+  welcomeMessage: string
+  footerText: string | null
+  contactEmail: string | null
+  contactPhone: string | null
+  websiteUrl: string | null
+  logos: { main: string | null; dark: string | null; login: string | null; favicon: string | null }
+}
+
 interface AppState {
   view: ViewName
   params: ViewParams
@@ -62,6 +77,12 @@ interface AppState {
   counsellorRef: string | null
   counsellorRefName: string | null
   setCounsellorRef: (id: string | null, name?: string | null) => void
+  // Phase 4: white-label tenant brand (public projection, host-resolved)
+  tenantBrand: TenantBrandData | null
+  setTenantBrand: (b: TenantBrandData | null) => void
+  // Phase 4: effective module state for the session user (/api/modules/me)
+  moduleState: { enforced: boolean; modules: Record<string, boolean> } | null
+  setModuleState: (m: { enforced: boolean; modules: Record<string, boolean> } | null) => void
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -128,4 +149,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   counsellorRef: null,
   counsellorRefName: null,
   setCounsellorRef: (counsellorRef, counsellorRefName = null) => set({ counsellorRef, counsellorRefName }),
+  tenantBrand: null,
+  setTenantBrand: (tenantBrand) => set({ tenantBrand }),
+  moduleState: null,
+  setModuleState: (moduleState) => set({ moduleState }),
 }))

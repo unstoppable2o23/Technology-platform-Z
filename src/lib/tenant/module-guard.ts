@@ -145,40 +145,10 @@ export async function guardModuleApi(
 }
 
 // ---- Frontend mapping ---------------------------------------------------------
+// The SPA view ↔ module map lives in the client-safe module-view-map.ts and
+// is re-exported here for server callers (single source of truth).
 
-/**
- * SPA view name → module key (used by the navigation, dashboard cards and
- * the unavailable-module page; mirrors the API guard mapping).
- */
-export const VIEW_MODULE_MAP: Record<string, InstitutionModuleKey> = {
-  dashboard: "student_dashboard",
-  counsellor: "counsellor_dashboard",
-  abroad: "study_abroad",
-  courses: "course_explorer",
-  universities: "university_explorer",
-  exams: "mock_tests",
-  scholarships: "scholarships",
-  tests: "psychometric_assessments",
-  careers: "career_library",
-  recommendations: "career_match",
-  finder: "ai_course_finder",
-  predictor: "career_predictor",
-  mocktests: "mock_tests",
-  "my-profile": "unified_profile",
-  "interview-prep": "interview_preparation",
-  achievements: "achievements",
-  opportunities: "opportunities",
-  roadmap: "learning_roadmap",
-  portfolio: "student_portfolio",
-}
-
-/** Is the given SPA view allowed for this module state? */
-export function isViewAllowed(state: ModuleState, view: string): boolean {
-  const key = VIEW_MODULE_MAP[view]
-  if (!key) return true // platform views (home, join, admin…) are never gated
-  if (!state.enforced) return true
-  return state.modules[key] !== false
-}
+export { VIEW_MODULE_MAP, isViewAllowedForState as isViewAllowed } from "@/lib/tenant/module-view-map"
 
 /**
  * API path → module key (reference map — the actual enforcement is the

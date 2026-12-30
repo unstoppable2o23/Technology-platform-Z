@@ -1,7 +1,9 @@
 "use client"
 
 import { useAppStore, type ViewName } from "@/lib/store"
-import { GraduationCap, Mail, Phone, MapPin, ShieldCheck } from "lucide-react"
+import { Mail, Phone, MapPin, ShieldCheck } from "lucide-react"
+import { BrandMark, useTenantBrand } from "@/components/tenant-brand"
+import { isViewAllowedForState } from "@/lib/tenant/module-view-map"
 
 const footerLinks: { title: string; links: { label: string; view?: ViewName }[] }[] = [
   {
@@ -30,6 +32,11 @@ const footerLinks: { title: string; links: { label: string; view?: ViewName }[] 
 
 export function SiteFooter() {
   const setView = useAppStore((s) => s.setView)
+  const tenantBrand = useTenantBrand()
+  const moduleState = useAppStore((s) => s.moduleState)
+  const visibleSections = footerLinks
+    .map((s) => ({ ...s, links: s.links.filter((l) => !l.view || isViewAllowedForState(moduleState, l.view)) }))
+    .filter((s) => s.links.length > 0)
 
   const openDisclaimer = () => {
     if (typeof window !== "undefined" && (window as any).openDisclaimer) {
@@ -43,19 +50,16 @@ export function SiteFooter() {
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-                <GraduationCap className="h-5 w-5" />
-              </div>
-              <span className="text-lg font-bold">EduCompass</span>
+              <BrandMark size={36} />
+              <span className="text-lg font-bold">{tenantBrand?.displayName ?? "EduCompass"}</span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Your complete guide to studying in India and abroad. Explore
-              courses, universities, exams, scholarships, and discover your
-              ideal career path.
+              {tenantBrand?.welcomeMessage ??
+                "Your complete guide to studying in India and abroad. Explore courses, universities, exams, scholarships, and discover your ideal career path."}
             </p>
           </div>
 
-          {footerLinks.map((section) => (
+          {visibleSections.map((section) => (
             <div key={section.title}>
               <h3 className="mb-3 text-sm font-semibold">{section.title}</h3>
               <ul className="space-y-2">
@@ -77,10 +81,10 @@ export function SiteFooter() {
             <h3 className="mb-3 text-sm font-semibold">Contact</h3>
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li className="flex items-center gap-2">
-                <Mail className="h-4 w-4" /> hello@educompass.com
+                <Mail className="h-4 w-4" /> {tenantBrand?.contactEmail ?? "hello@educompass.com"}
               </li>
               <li className="flex items-center gap-2">
-                <Phone className="h-4 w-4" /> +91 98765 43210
+                <Phone className="h-4 w-4" /> {tenantBrand?.contactPhone ?? "+91 98765 43210"}
               </li>
               <li className="flex items-center gap-2">
                 <MapPin className="h-4 w-4" /> Bengaluru, India
@@ -91,7 +95,11 @@ export function SiteFooter() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border/60 pt-6 text-sm text-muted-foreground sm:flex-row">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p>© {new Date().getFullYear()} EduCompass. All rights reserved.</p>
+            <p>
+              © {new Date().getFullYear()}{" "}
+              {tenantBrand?.displayName ?? "EduCompass"}.{" "}
+              {tenantBrand?.footerText || "All rights reserved."}
+            </p>
             <button
               onClick={openDisclaimer}
               className="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-primary"

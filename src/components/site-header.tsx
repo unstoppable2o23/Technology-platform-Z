@@ -63,6 +63,8 @@ import { cn } from "@/lib/utils"
 import { useState } from "react"
 import { signOut } from "next-auth/react"
 import { toast } from "sonner"
+import { BrandMark, useTenantBrand } from "@/components/tenant-brand"
+import { isViewAllowedForState } from "@/lib/tenant/module-view-map"
 
 // ---- Navigation group config ----------------------------------------------
 
@@ -137,6 +139,14 @@ export function SiteHeader() {
   const { view, setView, setAuthOpen, session, setSession } = useAppStore()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [expandedGroup, setExpandedGroup] = useState<string | null>("ai-tools")
+  // Phase 4: white-label brand + module-aware navigation
+  const tenantBrand = useTenantBrand()
+  const moduleState = useAppStore((s) => s.moduleState)
+  const visibleGroups = NAV_GROUPS.map((g) => ({
+    ...g,
+    children: g.children.filter((c) => isViewAllowedForState(moduleState, c.view)),
+  })).filter((g) => g.children.length > 0)
+  const viewAllowed = (v: ViewName) => isViewAllowedForState(moduleState, v)
 
   const handleNav = (v: ViewName) => {
     setView(v)
@@ -160,20 +170,20 @@ export function SiteHeader() {
           onClick={() => setView("home")}
           className="flex shrink-0 items-center gap-2 transition-opacity hover:opacity-80"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-            <GraduationCap className="h-4.5 w-4.5" />
-          </div>
+          <BrandMark size={32} />
           <div className="hidden flex-col leading-none sm:flex">
-            <span className="text-base font-bold tracking-tight">EduCompass</span>
+            <span className="text-base font-bold tracking-tight">
+              {tenantBrand?.displayName ?? "EduCompass"}
+            </span>
             <span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
-              Study & Career Guidance
+              {tenantBrand?.tagline ?? "Study & Career Guidance"}
             </span>
           </div>
         </button>
 
         {/* Desktop nav — grouped dropdowns */}
         <nav className="hidden flex-1 items-center justify-center gap-0.5 lg:flex">
-          {NAV_GROUPS.map((group) => {
+          {visibleGroups.map((group) => {
             const isActive = activeGroup === group.id
             return (
               <DropdownMenu key={group.id}>
@@ -254,25 +264,37 @@ export function SiteHeader() {
                   <p className="truncate text-xs text-muted-foreground">{session.email}</p>
                 </div>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => handleNav("dashboard")}>
-                  <LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("my-profile")}>
-                  <UserCircle className="mr-2 h-4 w-4" /> My Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("achievements")}>
-                  <FolderKanban className="mr-2 h-4 w-4" /> Achievements & Certifications
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("interview-prep")}>
-                  <MessageSquare className="mr-2 h-4 w-4" /> Interview Preparation
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("roadmap")}>
-                  <Route className="mr-2 h-4 w-4" /> Learning Roadmap
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleNav("opportunities")}>
-                  <Briefcase className="mr-2 h-4 w-4" /> Opportunities
-                </DropdownMenuItem>
-                {session.role === "COUNSELLOR" && (
+                {viewAllowed("dashboard") && (
+                  <DropdownMenuItem onClick={() => handleNav("dashboard")}>
+                    <LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard
+                  </DropdownMenuItem>
+                )}
+                {viewAllowed("my-profile") && (
+                  <DropdownMenuItem onClick={() => handleNav("my-profile")}>
+                    <UserCircle className="mr-2 h-4 w-4" /> My Profile
+                  </DropdownMenuItem>
+                )}
+                {viewAllowed("achievements") && (
+                  <DropdownMenuItem onClick={() => handleNav("achievements")}>
+                    <FolderKanban className="mr-2 h-4 w-4" /> Achievements & Certifications
+                  </DropdownMenuItem>
+                )}
+                {viewAllowed("interview-prep") && (
+                  <DropdownMenuItem onClick={() => handleNav("interview-prep")}>
+                    <MessageSquare className="mr-2 h-4 w-4" /> Interview Preparation
+                  </DropdownMenuItem>
+                )}
+                {viewAllowed("roadmap") && (
+                  <DropdownMenuItem onClick={() => handleNav("roadmap")}>
+                    <Route className="mr-2 h-4 w-4" /> Learning Roadmap
+                  </DropdownMenuItem>
+                )}
+                {viewAllowed("opportunities") && (
+                  <DropdownMenuItem onClick={() => handleNav("opportunities")}>
+                    <Briefcase className="mr-2 h-4 w-4" /> Opportunities
+                  </DropdownMenuItem>
+                )}
+                {session.role === "COUNSELLOR" && viewAllowed("counsellor") && (
                   <DropdownMenuItem onClick={() => handleNav("counsellor")}>
                     <Users className="mr-2 h-4 w-4" /> Counsellor Dashboard
                   </DropdownMenuItem>
@@ -335,15 +357,13 @@ export function SiteHeader() {
             <SheetContent side="right" className="w-[300px] overflow-y-auto">
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                    <GraduationCap className="h-4 w-4" />
-                  </div>
-                  EduCompass
+                  <BrandMark size={32} />
+                  {tenantBrand?.displayName ?? "EduCompass"}
                 </SheetTitle>
               </SheetHeader>
               <nav className="mt-4 flex flex-col gap-1">
                 {/* Expandable groups */}
-                {NAV_GROUPS.map((group) => {
+                {visibleGroups.map((group) => {
                   const isExpanded = expandedGroup === group.id
                   const hasActive = group.children.some((c) => c.view === view)
                   return (
@@ -393,13 +413,15 @@ export function SiteHeader() {
                 <div className="my-2 h-px bg-border" />
                 {session ? (
                   <>
-                    <button
-                      onClick={() => handleNav("dashboard")}
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-                    >
-                      <LayoutDashboard className="h-4 w-4" /> Dashboard
-                    </button>
-                    {session.role === "COUNSELLOR" && (
+                    {viewAllowed("dashboard") && (
+                      <button
+                        onClick={() => handleNav("dashboard")}
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
+                      >
+                        <LayoutDashboard className="h-4 w-4" /> Dashboard
+                      </button>
+                    )}
+                    {session.role === "COUNSELLOR" && viewAllowed("counsellor") && (
                       <button
                         onClick={() => handleNav("counsellor")}
                         className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"

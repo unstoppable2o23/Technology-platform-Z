@@ -94,6 +94,28 @@
   --sidebar-accent-foreground: #006334;
   --sidebar-border: #e0e8e4;
   --sidebar-ring: #00754a;
+
+  /* ===== Phase 4: white-label tenant tokens =====
+   * Defaults mirror the platform identity. Institution domains override
+   * these per-request from the root layout (validated theme tokens only —
+   * never arbitrary CSS). Bridged tokens (--primary…) follow the tenant
+   * hue; surfaces stay theme-aware for dark mode. */
+  --tenant-primary: var(--primary);
+  --tenant-secondary: var(--secondary);
+  --tenant-accent: var(--accent);
+  --tenant-background: var(--background);
+  --tenant-sidebar: var(--sidebar);
+  --tenant-header: #ffffff;
+  --tenant-text: var(--foreground);
+  --tenant-button: var(--primary);
+  --tenant-on-primary: var(--primary-foreground);
+  --tenant-on-button: var(--primary-foreground);
+  --tenant-on-accent: var(--accent-foreground);
+  --tenant-font-heading: inherit;
+  --tenant-font-body: inherit;
+  --tenant-heading-weight: 700;
+  --tenant-body-weight: 400;
+  --tenant-font-scale: 1;
 }
 
 .dark {

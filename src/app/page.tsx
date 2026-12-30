@@ -34,9 +34,12 @@ import { PortfolioView } from "@/components/views/portfolio-view"
 import { AnimatePresence, motion } from "framer-motion"
 import { AuthRequiredNotice } from "@/components/auth-dialog-notice"
 import { GuestTimer } from "@/components/guest-timer"
+import { ModuleUnavailable } from "@/components/module-unavailable"
+import { isViewAllowedForState } from "@/lib/tenant/module-view-map"
 
 export default function Home() {
   const view = useAppStore((s) => s.view)
+  const moduleState = useAppStore((s) => s.moduleState)
   const session = useAppStore((s) => s.session)
   const onboardingOpen = useAppStore((s) => s.onboardingOpen)
   const setOnboardingOpen = useAppStore((s) => s.setOnboardingOpen)
@@ -122,6 +125,11 @@ export default function Home() {
           </p>
         </div>
       )
+    }
+    // Phase 4: institution members see a friendly unavailable page when the
+    // module is disabled for their institution (backend guards the APIs).
+    if (!isViewAllowedForState(moduleState, view)) {
+      return <ModuleUnavailable view={view} />
     }
     switch (view) {
       case "home":

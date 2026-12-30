@@ -340,6 +340,38 @@ export function themeToStyleString(theme: BrandingTheme): string {
     .join(";")
 }
 
+/**
+ * Full CSS block for the root layout's inline <style> injection.
+ *
+ * Light mode bridges the tenant identity onto the existing design tokens
+ * (surfaces + hue). Dark mode bridges ONLY the hue tokens — surfaces stay
+ * the platform's dark palette so dark mode remains readable with any
+ * tenant colour. Every value comes from the validated schema above.
+ */
+export function themeToCssBlock(theme: BrandingTheme): string {
+  const vars = themeToCssVars(theme)
+  const all = Object.entries(vars)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(";")
+  const hueTokens = [
+    "--tenant-primary",
+    "--tenant-button",
+    "--tenant-on-primary",
+    "--tenant-on-button",
+    "--primary",
+    "--primary-foreground",
+    "--ring",
+    "--sidebar-primary",
+    "--sidebar-primary-foreground",
+    "--sidebar-ring",
+  ]
+  const hues = hueTokens
+    .map((k) => (vars[k] ? `${k}:${vars[k]}` : ""))
+    .filter(Boolean)
+    .join(";")
+  return `:root{${all}}.dark{${hues}}`
+}
+
 // ---- Logo upload validation ----------------------------------------------------
 
 const MAGIC_BYTES: Array<{ mime: string; ext: string; test: (b: Buffer) => boolean }> = [
