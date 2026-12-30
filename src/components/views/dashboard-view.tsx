@@ -30,6 +30,7 @@ import {
 } from "lucide-react"
 
 import { useAppStore } from "@/lib/store"
+import { VIEW_MODULE_MAP } from "@/lib/tenant/module-view-map"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -217,6 +218,10 @@ function CompletionRing({ value, size = 72 }: { value: number; size?: number }) 
 export function DashboardView() {
   const setView = useAppStore((s) => s.setView)
   const session = useAppStore((s) => s.session)
+  // Phase 4: institution module availability (null = platform default)
+  const moduleState = useAppStore((s) => s.moduleState)
+  const viewAllowed = (v: string) =>
+    !moduleState?.enforced || moduleState.modules[VIEW_MODULE_MAP[v]] !== false
   const qc = useQueryClient()
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -313,7 +318,13 @@ export function DashboardView() {
       icon: Route,
     },
   ]
-  const completedSteps = nextSteps.filter((s) => s.done).length
+  // Phase 4: hide next-steps whose target module is disabled
+  const visibleSteps = nextSteps.filter((s) => {
+    const target =
+      s.key === "profile" ? "my-profile" : s.key === "explore" ? "finder" : s.key === "careers" ? "predictor" : s.key === "skills" ? "roadmap" : null
+    return !target || viewAllowed(target)
+  })
+  const completedSteps = visibleSteps.filter((s) => s.done).length
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -357,18 +368,24 @@ export function DashboardView() {
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => setView("tests")}>
-                <ClipboardCheck className="h-4 w-4" />
-                Take an Assessment
-              </Button>
-              <Button variant="outline" onClick={() => setView("finder")}>
-                <Sparkles className="h-4 w-4" />
-                AI Course Finder
-              </Button>
-              <Button variant="outline" onClick={() => setView("predictor")}>
-                <Target className="h-4 w-4" />
-                Career Predictor
-              </Button>
+              {viewAllowed("tests") && (
+                <Button onClick={() => setView("tests")}>
+                  <ClipboardCheck className="h-4 w-4" />
+                  Take an Assessment
+                </Button>
+              )}
+              {viewAllowed("finder") && (
+                <Button variant="outline" onClick={() => setView("finder")}>
+                  <Sparkles className="h-4 w-4" />
+                  AI Course Finder
+                </Button>
+              )}
+              {viewAllowed("predictor") && (
+                <Button variant="outline" onClick={() => setView("predictor")}>
+                  <Target className="h-4 w-4" />
+                  Career Predictor
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -384,7 +401,7 @@ export function DashboardView() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {nextSteps.map((step) => {
+            {visibleSteps.map((step) => {
               const Icon = step.icon
               return (
                 <button
