@@ -71,3 +71,4 @@ tool-results/
 upload/
 dev.log
 agent-ctx/
+db/backups/

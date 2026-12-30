@@ -58,11 +58,19 @@ export async function getDbUser(userId: string) {
  * This is the single server-side source of truth for counsellor->student
  * access. Every counsellor API route MUST call this before returning student
  * data.
+ *
+ * ---- Phase 2 tenant isolation ----
+ * Additionally enforces that the counsellor and the student belong to the
+ * SAME institution: a counsellor attached to School A can never read a
+ * School B student's records, even if the client fabricates the student id.
+ * Unmigrated (platform-level, institutionId = null) counsellors keep the
+ * legacy behaviour; once records are backfilled to real institutions this
+ * rule becomes absolute.
  */
 export async function verifyCounsellorStudentAccess(counsellorUserId: string, studentProfileId: string) {
   const counsellorProfile = await db.counsellorProfile.findUnique({
     where: { userId: counsellorUserId },
-    select: { id: true, isActive: true },
+    select: { id: true, isActive: true, institutionId: true },
   })
   if (!counsellorProfile || !counsellorProfile.isActive) return null
   const student = await db.studentProfile.findUnique({
@@ -91,6 +99,16 @@ export async function verifyCounsellorStudentAccess(counsellorUserId: string, st
   })
   if (!student) return null
   if (student.counsellorId !== counsellorProfile.id) return null
+  // ---- Phase 2: cross-tenant guard -------------------------------------
+  // A counsellor attached to an institution can ONLY access students of the
+  // SAME institution. (institutionId === null = platform-level, legacy path.)
+  if (
+    counsellorProfile.institutionId &&
+    student.institutionId !== counsellorProfile.institutionId
+  ) {
+    return null
+  }
+  // ----------------------------------------------------------------------
   // Flatten: move testAttempts/testPurchases from user to the top level so
   // the route handler can read them as `student.testAttempts`.
   const { testAttempts, testPurchases } = student.user

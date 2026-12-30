@@ -15,7 +15,13 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:reset": "prisma migrate reset",
-    "test:interview": "tsx scripts/test-interview-questions.ts"
+    "test:interview": "tsx scripts/test-interview-questions.ts",
+    "test:tenancy": "tsx scripts/test-phase2-tenancy.ts",
+    "test:tenancy:e2e": "tsx scripts/test-phase2-security-e2e.ts",
+    "db:backup": "tsx scripts/phase2-backup-db.ts",
+    "tenants:backfill": "tsx scripts/phase2-backfill-tenants.ts",
+    "seed:tenant-roles": "tsx scripts/seed-institution-roles.ts",
+    "admin:promote": "tsx scripts/promote-super-admin.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

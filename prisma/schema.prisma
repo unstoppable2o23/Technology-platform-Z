@@ -14,8 +14,17 @@ model User {
   email        String   @unique
   name         String
   password     String
-  role         String   @default("STUDENT") // STUDENT | ADMIN | COUNSELLOR
+  role         String   @default("STUDENT") // STUDENT | ADMIN | COUNSELLOR (legacy platform role — preserved for backward compatibility)
   phone        String?
+  // ---- Phase 2: Multi-tenancy ----
+  // Platform Super Admin flag. NEVER set automatically by migrations or
+  // backfills — promotion is an explicit, audited operator action
+  // (scripts/promote-super-admin.ts or the SUPER_ADMIN_EMAILS env allowlist).
+  isSuperAdmin     Boolean  @default(false)
+  // Institution the user is currently operating in (their "active tenant
+  // context"). Resolved fresh from the DB on every request — the JWT is never
+  // trusted for tenant scope. Validated against TenantMembership.
+  activeInstitutionId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -27,6 +36,11 @@ model User {
   permissions    Permission?
   auditLogs      AuditLog[]
   interviewPractice InterviewPractice[]
+  // ---- Phase 2: Multi-tenancy relations ----
+  activeInstitution Institution?  @relation("ActiveInstitution", fields: [activeInstitutionId], references: [id], onDelete: SetNull)
+  tenantMemberships  TenantMembership[]
+  tenantAuditLogs    TenantAuditLog[]
+  membershipsAsInstitutionAdmin TenantMembership[] @relation("InstitutionAdminCreatedBy")
 }
 
 // Counsellor profile — every counsellor has a unique, permanent URL ID
@@ -39,12 +53,20 @@ model CounsellorProfile {
   specialisation  String?  // Career, Study Abroad, etc.
   bio             String?
   isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  // ---- Phase 2: institution this counsellor operates under. Nullable for
+  // backward compatibility (platform-direct counsellors stay unassigned
+  // until the operator migrates them). Cross-institution student access is
+  // denied whenever this is set (see verifyCounsellorStudentAccess).
+  institutionId   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
+  institution     Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   students        StudentProfile[]
   counsellingNotes CounsellingNote[]
+
+  @@index([institutionId])
 }
 
 // Per-user feature permissions. Counsellor and student permissions are
@@ -206,6 +228,19 @@ model StudentProfile {
   projects            Project[]
   counsellingNotes    CounsellingNote[]
   shareConsent        ProfileShareConsent?
+  // ---- Phase 2: Multi-tenancy ----
+  // Institution this student belongs to. Nullable for backward compatibility:
+  // existing students are linked to the default EduCompass tenant by
+  // scripts/phase2-backfill-tenants.ts (explicit, reversible). New students
+  // inherit their counsellor's institution when signing up via a counsellor
+  // referral URL; direct signups remain platform-level (null) until an
+  // institution invites/claims them.
+  institutionId       String?
+  // Named `tenant` because `institution` is already the student's free-text
+  // college/university name field (unified profile).
+  tenant              Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId])
 }
 
 // Multi-record academic history — one row per completed / ongoing stage of the
@@ -829,4 +864,160 @@ model ExternalResource {
   updatedAt         DateTime @updatedAt
 
   @@index([resourceType])
+}
+
+// ============================================================================
+// ---- Phase 2: MULTI-TENANT FOUNDATION --------------------------------------
+// ============================================================================
+// One shared schema + institution_id discriminator (the tenancy model
+// recommended by the Phase 1 audit, Chapter 6.2). Tenant-scoped rows anchor on
+// Institution; catalog content (Country, Course, University, ...) stays global.
+//
+// Isolation is enforced at TWO levels:
+//   1. Application layer — src/lib/tenant/* guards (used by every
+//      institution-scoped API; tenant context is resolved fresh from the DB
+//      per request, never trusted from the JWT alone).
+//   2. Database layer — optional PostgreSQL Row-Level Security policies
+//      (db/sql/phase2-postgres-rls.sql) driven by the app.current_institution_id
+//      GUC set inside withTenantTransaction(). Applied as a separate,
+//      approved production step; local SQLite development relies on layer 1
+//      + the automated cross-tenant test suite.
+
+// A tenant: one independent educational institution on the platform.
+model Institution {
+  id            String   @id @default(cuid())
+  // Human-readable unique code, e.g. SCH-7F3K2A — auto-generated at creation,
+  // used for invites / joins / future subdomain slug seeds.
+  code          String   @unique
+  name          String
+  // SCHOOL | COLLEGE | UNIVERSITY | EDUCATION_CONSULTANT | CAREER_COUNSELLING_ORG (src/lib/tenant/constants.ts)
+  type          String
+  email         String?
+  contactPerson String?
+  phone         String?
+  address       String?
+  website       String?
+  // Logo placeholder / storage reference — the white-label engine (later
+  // phase) will serve this from object storage.
+  logoUrl       String?
+  // PENDING | ACTIVE | SUSPENDED | INACTIVE (lifecycle in INSTITUTION_STATUS_TRANSITIONS)
+  status        String   @default("PENDING")
+  statusNote    String?  // why the last status change happened (approval note, suspension reason…)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  students        StudentProfile[]
+  counsellors     CounsellorProfile[]
+  memberships     TenantMembership[]
+  settings        InstitutionSetting[]
+  modules         InstitutionModule[]
+  tenantAuditLogs TenantAuditLog[]
+  // Users whose active tenant context currently points here
+  activeUsers     User[]       @relation("ActiveInstitution")
+
+  @@index([status])
+}
+
+// Catalogue of institution-scoped roles. Seeded from the code constants in
+// src/lib/tenant/constants.ts by scripts/seed-institution-roles.ts (idempotent).
+// Runtime permission checks fall back to the code constants when the table is
+// empty, so nothing depends on a seed having been run.
+model InstitutionRole {
+  id          String   @id @default(cuid())
+  roleKey     String   @unique // INSTITUTION_ADMIN | PRINCIPAL_DIRECTOR | ACADEMIC_COORDINATOR | COUNSELLOR | TEACHER | STUDENT | PARENT | EXTERNAL_CONSULTANT
+  label       String
+  description String?
+  // JSON array of default permission keys granted to this role
+  // (src/lib/tenant/constants.ts TENANT_ROLE_DEFAULT_PERMISSIONS).
+  defaultPermissions String @default("[]")
+  isSystem    Boolean  @default(true) // seeded system role — not deletable from the UI
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// User <-> institution mapping ("institution users" / "tenant memberships").
+// ONE row per (user, institution) — a user may be a member of many
+// institutions, but holds exactly one role in each. Known Phase 2 limitation:
+// one role per institution per user.
+// Status lifecycle: PENDING (created via public institution registration,
+// inert until approved) -> ACTIVE; ACTIVE <-> SUSPENDED; REVOKED terminal.
+// Guards only honour ACTIVE memberships in ACTIVE institutions.
+model TenantMembership {
+  id             String   @id @default(cuid())
+  userId         String
+  institutionId  String
+  roleKey        String   // see InstitutionRole.roleKey
+  status         String   @default("PENDING")
+  // JSON map of permissionKey -> boolean OVERRIDES on top of the role defaults
+  // (both resolved in src/lib/tenant/permissions.ts). Empty = role defaults.
+  permissions    String   @default("{}")
+  isDefault      Boolean  @default(false) // suggested home tenant for the user
+  invitedBy      String?  // admin user who created/invited this membership
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution    Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  // Super Admin who created this membership (audit trail; nullable for
+  // self-registered pending memberships).
+  createdBy       User?        @relation("InstitutionAdminCreatedBy", fields: [invitedBy], references: [id], onDelete: SetNull)
+
+  @@unique([userId, institutionId])
+  @@index([institutionId, roleKey])
+  @@index([userId, status])
+}
+
+// Per-institution key-value configuration (modelled on the existing
+// SystemConfig pattern). White-label branding keys arrive in a later phase.
+model InstitutionSetting {
+  id            String   @id @default(cuid())
+  institutionId String
+  key           String
+  value         String   @default("") // string, or JSON for structured values
+  updatedAt     DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, key])
+}
+
+// Per-institution module availability toggle. Module keys come from
+// src/lib/tenant/constants.ts INSTITUTION_MODULE_CATALOGUE (all existing
+// EduCompass student modules are represented). Absence of a row = module
+// available with platform defaults (backward compatible).
+model InstitutionModule {
+  id            String   @id @default(cuid())
+  institutionId String
+  moduleKey     String
+  enabled       Boolean  @default(true)
+  // JSON config overrides for the module (future phases)
+  config        String   @default("{}")
+  updatedAt     DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, moduleKey])
+}
+
+// Tenant-scoped audit trail — every institution-level administrative action.
+// Complements (does not replace) the existing platform AuditLog.
+model TenantAuditLog {
+  id            String   @id @default(cuid())
+  institutionId String
+  actorUserId   String?  // null = system action (scripts, cron)
+  action        String   // e.g. INSTITUTION_CREATED, INSTITUTION_APPROVED, MEMBERSHIP_GRANTED…
+  entityType    String?  // Institution | TenantMembership | InstitutionModule | …
+  entityId      String? // id of the affected row
+  oldValue      String? // JSON
+  newValue      String? // JSON
+  ip            String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  actor       User?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, createdAt])
+  @@index([action])
 }

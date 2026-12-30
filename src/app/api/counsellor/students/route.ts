@@ -19,14 +19,21 @@ export async function GET() {
     const user = await requireCounsellor()
     const cp = await db.counsellorProfile.findUnique({
       where: { userId: user.id },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, institutionId: true },
     })
     if (!cp || !cp.isActive) {
       return NextResponse.json({ error: "Counsellor not active" }, { status: 403 })
     }
 
+    // ---- Phase 2: tenant-scoped student list ---------------------------
+    // Defense in depth on top of the assignment link: when the counsellor is
+    // attached to an institution, ONLY students of that institution are
+    // returned, even if a legacy assignment pointed at an outside student.
     const students = await db.studentProfile.findMany({
-      where: { counsellorId: cp.id },
+      where: {
+        counsellorId: cp.id,
+        ...(cp.institutionId ? { institutionId: cp.institutionId } : {}),
+      },
       orderBy: { createdAt: "desc" },
       include: {
         user: {

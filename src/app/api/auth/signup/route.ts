@@ -3,6 +3,18 @@ import { db } from "@/lib/db"
 import { hashPassword } from "@/lib/password"
 import { defaultPermissionsFor, setUserPermissions } from "@/lib/permissions"
 
+/**
+ * Student signup.
+ *
+ * ---- Phase 2 tenant propagation ----
+ * When the signup happens through a counsellor's referral URL, the new
+ * student inherits that counsellor's INSTITUTION (both the
+ * StudentProfile.institutionId record discriminator and an ACTIVE STUDENT
+ * TenantMembership), provided the institution itself is ACTIVE. Direct
+ * (referral-less) signups stay platform-level (institutionId = null) until an
+ * institution claims/invites them — no data is ever silently attached to a
+ * tenant the user never opted into.
+ */
 export async function POST(req: Request) {
   try {
     const body = await req.json()
@@ -23,14 +35,23 @@ export async function POST(req: Request) {
     // ACTIVE counsellor. Otherwise we still create the student, just unlinked.
     let counsellorProfileId: string | null = null
     let counsellorName: string | null = null
+    // Phase 2: the institution the new student should belong to (only when
+    // the counsellor is attached to an ACTIVE institution).
+    let studentInstitutionId: string | null = null
     if (typeof counsellorReferralId === "string" && counsellorReferralId.trim()) {
       const cp = await db.counsellorProfile.findUnique({
         where: { urlId: counsellorReferralId.trim() },
-        include: { user: { select: { name: true } } },
+        include: {
+          user: { select: { name: true } },
+          institution: { select: { id: true, status: true } },
+        },
       })
       if (cp && cp.isActive) {
         counsellorProfileId = cp.id
         counsellorName = cp.user.name
+        if (cp.institutionId && cp.institution && cp.institution.status === "ACTIVE") {
+          studentInstitutionId = cp.institutionId
+        }
       }
     }
 
@@ -40,11 +61,29 @@ export async function POST(req: Request) {
         email: email.toLowerCase(),
         password: hashPassword(password),
         role: "STUDENT",
+        // The user's active tenant context starts at their first institution
+        // (null for platform-level students — resolved fresh on every request).
+        activeInstitutionId: studentInstitutionId,
         profile: {
-          create: counsellorProfileId
-            ? { counsellorId: counsellorProfileId }
-            : {},
+          create: {
+            ...(counsellorProfileId ? { counsellorId: counsellorProfileId } : {}),
+            ...(studentInstitutionId ? { institutionId: studentInstitutionId } : {}),
+          },
         },
+        // Phase 2: STUDENT membership in the inherited institution, so the
+        // user-institution mapping exists for future institution-level views.
+        ...(studentInstitutionId
+          ? {
+              tenantMemberships: {
+                create: {
+                  institutionId: studentInstitutionId,
+                  roleKey: "STUDENT",
+                  status: "ACTIVE",
+                  isDefault: true,
+                },
+              },
+            }
+          : {}),
       },
     })
 
@@ -55,6 +94,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: true,
       linkedCounsellor: counsellorName,
+      institutionId: studentInstitutionId,
     })
   } catch (e) {
     console.error("Signup error:", e)
