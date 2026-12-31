@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { tenantErrorResponse } from "@/lib/tenant/guard"
 import { requireBillingAccess } from "@/lib/billing/access"
+import { withUserTransaction } from "@/lib/tenant/client"
 
 /**
  * GET /api/institution/billing/notifications — this institution's
@@ -16,19 +16,23 @@ export async function GET(req: Request) {
     const access = await requireBillingAccess()
     const url = new URL(req.url)
     const id = url.searchParams.get("id")
-    if (id) {
-      const notification = await db.subscriptionNotification.findFirst({
-        where: { id, institutionId: access.institution.id },
+    // PHASE 9 (WP-3b): SubscriptionNotification is an RLS-family table — reads
+    // run on the tenant transaction client.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      if (id) {
+        const notification = await tx.subscriptionNotification.findFirst({
+          where: { id, institutionId: access.institution.id },
+        })
+        if (!notification) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
+        return NextResponse.json({ notification })
+      }
+      const notifications = await tx.subscriptionNotification.findMany({
+        where: { institutionId: access.institution.id },
+        orderBy: { createdAt: "desc" },
+        take: 50,
       })
-      if (!notification) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 })
-      return NextResponse.json({ notification })
-    }
-    const notifications = await db.subscriptionNotification.findMany({
-      where: { institutionId: access.institution.id },
-      orderBy: { createdAt: "desc" },
-      take: 50,
+      return NextResponse.json({ notifications })
     })
-    return NextResponse.json({ notifications })
   } catch (e) {
     return tenantErrorResponse(e)
   }

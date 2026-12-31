@@ -4,6 +4,7 @@ import { tenantErrorResponse } from "@/lib/tenant/guard"
 import { requireBillingAccess } from "@/lib/billing/access"
 import { billingErrorResponse } from "@/lib/billing/errors"
 import { verifyCheckoutPayment } from "@/lib/billing/payments/index"
+import { withUserTransaction } from "@/lib/tenant/client"
 
 /**
  * POST /api/institution/billing/checkout/verify — server-side verification
@@ -33,7 +34,12 @@ export async function POST(req: Request) {
     }
 
     // Anti-IDOR: the payment must belong to the caller's own institution.
-    const payment = await db.payment.findUnique({ where: { id: paymentId } })
+    // PHASE 9 (WP-3b): Payment is an RLS-family table — the ownership check
+    // runs on the tenant transaction client. verifyCheckoutPayment (payments
+    // module, outside this task's ownership) keeps the shared client.
+    const payment = await withUserTransaction(access.user.id, access.institution.id, (tx) =>
+      tx.payment.findUnique({ where: { id: paymentId } }),
+    )
     if (!payment || payment.institutionId !== access.institution.id) {
       return NextResponse.json({ error: "PAYMENT_NOT_FOUND" }, { status: 404 })
     }
