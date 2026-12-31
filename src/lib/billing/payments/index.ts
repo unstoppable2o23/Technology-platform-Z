@@ -26,6 +26,14 @@ import {
 } from "@/lib/billing/invoices"
 import { platformAuditInstitutionId } from "@/lib/billing/plans"
 import type { BillingInterval } from "@/lib/billing/constants"
+// PHASE 9 (WP-5, disclosed exception): shared pending-plan-change resolver +
+// matrix-validated transition so the payment pipeline's renewal path honours
+// scheduled downgrades and the FAILED-webhook dunning hook behave exactly
+// like the offline service paths.
+import {
+  resolvePendingPlanChange,
+  transitionSubscriptionStatus,
+} from "@/lib/billing/subscriptions"
 
 export class PaymentServiceError extends Error {
   code: string
@@ -342,11 +350,52 @@ export async function markPaymentPaidAndFulfil(
 // direct writes so the payment pipeline stays atomic.
 async function renewSubscriptionLocal(tx: any, subscriptionId: string) {
   const sub = await tx.institutionSubscription.findUnique({ where: { id: subscriptionId } })
-  const plan = await tx.subscriptionPlan.findUnique({ where: { id: sub.planId } })
-  const interval = sub.billingInterval === "ANNUAL" ? 12 : 1
+
+  // PHASE 9 (WP-5, disclosed exception): a scheduled downgrade that has come
+  // due is applied at renewal — identical semantics to renewSubscription. The
+  // scheduled amount is the agreed commercial term; if the scheduled plan is
+  // gone/inactive the change is skipped and the envelope cleared.
+  const pending = resolvePendingPlanChange(sub)
+  let effectivePlanId = sub.planId
+  let pendingAmountMinor: number | null = null
+  let pendingInterval: BillingInterval | null = null
+  if (pending) {
+    const pendingPlan = await tx.subscriptionPlan.findUnique({ where: { id: pending.planId } })
+    if (pendingPlan && pendingPlan.status === "ACTIVE") {
+      effectivePlanId = pendingPlan.id
+      pendingAmountMinor = pending.baseAmountMinor
+      pendingInterval = pending.billingInterval
+    } else {
+      await tx.subscriptionHistory.create({
+        data: {
+          subscriptionId,
+          institutionId: sub.institutionId,
+          actorUserId: null,
+          changeType: "PENDING_CHANGE_SKIPPED",
+          details: JSON.stringify({
+            scheduledPlanCode: pending.planCode,
+            reason: !pendingPlan ? "scheduled plan no longer exists" : `scheduled plan is ${pendingPlan.status}`,
+          }),
+        },
+      })
+    }
+  }
+
+  const plan = await tx.subscriptionPlan.findUnique({ where: { id: effectivePlanId } })
+  const intervalMonths = pendingInterval
+    ? pendingInterval === "ANNUAL" ? 12 : 1
+    : sub.billingInterval === "ANNUAL" ? 12 : 1
   const baseFrom = sub.currentPeriodEnd > new Date() ? sub.currentPeriodEnd : new Date()
   const periodEnd = new Date(baseFrom)
-  periodEnd.setMonth(periodEnd.getMonth() + interval)
+  periodEnd.setMonth(periodEnd.getMonth() + intervalMonths)
+
+  let pendingNotesText: string | null = null
+  try {
+    const parsed = sub.notes ? JSON.parse(sub.notes) : null
+    if (parsed && typeof parsed === "object" && typeof parsed.text === "string") pendingNotesText = parsed.text
+  } catch {
+    pendingNotesText = sub.notes
+  }
 
   const updated = await tx.institutionSubscription.update({
     where: { id: subscriptionId },
@@ -354,12 +403,14 @@ async function renewSubscriptionLocal(tx: any, subscriptionId: string) {
       status: "ACTIVE",
       currentPeriodStart: baseFrom,
       currentPeriodEnd: periodEnd,
-      baseAmountMinor: sub.billingInterval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor,
+      baseAmountMinor: pendingAmountMinor ?? (sub.billingInterval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor),
+      planId: plan.id,
       planCode: plan.code,
       planName: plan.name,
       currency: plan.currency,
       expiredAt: null,
       cancelledAt: null,
+      notes: pendingNotesText ?? null, // pending envelope consumed
     },
   })
   await tx.subscriptionHistory.create({
@@ -367,10 +418,22 @@ async function renewSubscriptionLocal(tx: any, subscriptionId: string) {
       subscriptionId,
       institutionId: sub.institutionId,
       actorUserId: null,
-      changeType: "RENEWED",
+      changeType:
+        pendingAmountMinor !== null && pendingAmountMinor < sub.baseAmountMinor
+          ? "DOWNGRADED"
+          : pendingAmountMinor !== null && pendingAmountMinor > sub.baseAmountMinor
+            ? "UPGRADED"
+            : pendingAmountMinor !== null
+              ? "PLAN_CHANGED"
+              : "RENEWED",
       previousStatus: sub.status,
       newStatus: "ACTIVE",
-      details: JSON.stringify({ via: "payment_pipeline" }),
+      previousPlanCode: sub.planCode,
+      newPlanCode: plan.code,
+      details: JSON.stringify({
+        via: "payment_pipeline",
+        ...(pendingAmountMinor !== null ? { scheduledFor: pending!.scheduledAt, appliedAmountMinor: pendingAmountMinor } : {}),
+      }),
     },
   })
   return updated
@@ -672,6 +735,22 @@ export async function processWebhook(provider: string, rawBody: string, signatur
         amountMinor: payment.amountMinor,
         reason: event.failureReason ?? null,
       })
+      // PHASE 9 (WP-5, disclosed exception) — dunning hook: a failed renewal
+      // payment on an ACTIVE subscription starts the dunning clock
+      // (ACTIVE → PAST_DUE; the sweep expires it after PAST_DUE_GRACE_DAYS
+      // without payment; a later successful payment restores ACTIVE).
+      if (payment.subscriptionId) {
+        const sub = await db.institutionSubscription.findUnique({
+          where: { id: payment.subscriptionId },
+          select: { id: true, status: true },
+        })
+        if (sub && sub.status === "ACTIVE") {
+          await transitionSubscriptionStatus(sub.id, "PAST_DUE", {
+            actor: null,
+            reason: `Payment failed (${event.eventType ?? "gateway failure"}) — dunning started`,
+          })
+        }
+      }
     }
   } else if (event.paymentStatus === "REFUNDED" && event.refundId) {
     await recordRefund({
