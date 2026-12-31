@@ -65,6 +65,7 @@
 // emails under @p9-wp8.example, dataset files under a temp DOCUMENT_STORAGE_
 // ROOT removed on exit. No network access, no production credentials.
 // ============================================================================
+import * as fs from "fs"
 import { mkdtempSync, rmSync } from "fs"
 import { tmpdir } from "os"
 import path from "path"
@@ -111,7 +112,12 @@ async function main() {
   // import.meta.url is empty — never use it here), then set BOTH the DB URL
   // and an isolated DOCUMENT_STORAGE_ROOT before the first dynamic import of
   // any module that constructs a PrismaClient (src/lib/db) or touches storage.
-  const dbPath = path.join(process.cwd(), "db", "dev-wp.db")
+  // Prefer the integration dev DB (dev-p9.db) when present; fall back to the
+  // WP-8 worktree dev DB (dev-wp.db) when running inside .wp8-imports.
+  const dbDir = path.join(process.cwd(), "db")
+  const dbPath = fs.existsSync(path.join(dbDir, "dev-p9.db"))
+    ? path.join(dbDir, "dev-p9.db")
+    : path.join(dbDir, "dev-wp.db")
   process.env.DATABASE_URL = `file:${dbPath}`
   const storageRoot = mkdtempSync(path.join(tmpdir(), "wp8-imports-storage-"))
   process.env.DOCUMENT_STORAGE_ROOT = storageRoot
