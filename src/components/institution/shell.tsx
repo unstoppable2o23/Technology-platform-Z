@@ -127,6 +127,12 @@ export function InstitutionShell({
 
   return (
     <SidebarProvider>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-emerald-700 focus:shadow"
+      >
+        Skip to main content
+      </a>
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarMenu>
@@ -252,7 +258,7 @@ export function InstitutionShell({
             </span>
           </div>
         </header>
-        <main className="flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
+        <main id="main-content" className="flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   )

@@ -165,7 +165,13 @@ async function main() {
       "stats contain real database numbers (no hardcoded values)",
       `institutions=${statsJson?.institutions?.total} users=${statsJson?.users?.total}`,
     )
-    assert(statsJson?.subscriptions === null, "subscriptions honestly reported as not-yet-available (null)")
+    // Phase 5 commercialisation shipped subscriptions — the Phase 3-era
+    // "subscriptions not yet available (null)" expectation is superseded:
+    // stats now return live billing aggregates (counts by status + revenue).
+    assert(
+      statsJson?.subscriptions !== null && typeof statsJson?.subscriptions === "object",
+      "subscriptions reported as live billing aggregates (Phase 5 superseded the pre-billing null)",
+    )
 
     const usersDir = await api("GET", "/api/super-admin/users?q=inst-admin-a", superCookie)
     const usersJson = await json(usersDir)
@@ -197,9 +203,11 @@ async function main() {
 
     const mods = await api("GET", "/api/super-admin/modules", superCookie)
     const modsJson = await json(mods)
+    // Phase 6 added the 7 institutional-operations (CRM) modules to the
+    // catalogue: 19 student modules + 7 operations modules = 26.
     assert(
-      mods.status === 200 && modsJson?.modules?.length === 19,
-      "GET /api/super-admin/modules → the 19-module catalogue",
+      mods.status === 200 && modsJson?.modules?.length === 26,
+      "GET /api/super-admin/modules → the 26-module catalogue (19 student + 7 Phase 6 CRM)",
     )
     assert(
       typeof modsJson?.scopeNote === "string" && modsJson.scopeNote.length > 0,

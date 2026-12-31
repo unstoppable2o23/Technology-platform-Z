@@ -69,15 +69,20 @@ export const authOptions: NextAuthOptions = {
     },
   },
   // Phase 8 security hardening: the hardcoded fallback secret is ONLY allowed
-  // outside production. In production a missing NEXTAUTH_SECRET must fail the
-  // deployment loudly instead of silently signing tokens with a public value.
+  // outside production RUNTIME. During `next build` (NEXT_PHASE=phase-production-build)
+  // module evaluation happens without runtime secrets, so a neutral placeholder
+  // keeps the build working — it is never used to sign a real session token.
+  // Serving production traffic without NEXTAUTH_SECRET fails loudly instead of
+  // silently signing tokens with a public development value.
   secret:
     process.env.NEXTAUTH_SECRET ||
-    (process.env.NODE_ENV !== "production"
-      ? "studyabroad-career-dev-secret-key-2024"
-      : (() => {
-          throw new Error(
-            "FATAL: NEXTAUTH_SECRET is not set — refusing to start in production with the development fallback secret. Set NEXTAUTH_SECRET (see docs/phase8-environment-variables.md).",
-          )
-        })()),
+    (process.env.NEXT_PHASE === "phase-production-build"
+      ? "build-time-placeholder-secret-never-used-to-sign-tokens"
+      : process.env.NODE_ENV !== "production"
+        ? "studyabroad-career-dev-secret-key-2024"
+        : (() => {
+            throw new Error(
+              "FATAL: NEXTAUTH_SECRET is not set — refusing to serve production traffic with the development fallback secret. Set NEXTAUTH_SECRET (see docs/phase8-environment-variables.md).",
+            )
+          })()),
 }

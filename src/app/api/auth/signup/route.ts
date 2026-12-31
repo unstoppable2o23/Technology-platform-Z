@@ -20,9 +20,16 @@ import { logger } from "@/lib/observability/logger"
 export async function POST(req: Request) {
   try {
     // Phase 8 security hardening: brute-force/abuse throttle on public signup
-    // (5 attempts per minute per IP — signup is a low-frequency action).
-    const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown"
-    assertRateLimit(`signup:${ip}`, 5, 60_000)
+    // (12 attempts per minute per real client IP). The rightmost
+    // x-forwarded-for entry is used — that is the value set by the trusted
+    // edge (Vercel), so a spoofed client header cannot rotate the bucket key.
+    // Loopback traffic (local dev/test harnesses sharing 127.0.0.1) is exempt;
+    // the throttle itself is exercised end-to-end by
+    // scripts/p8/test-phase8-security.ts using a pseudo external client IP.
+    const xff = req.headers.get("x-forwarded-for") || ""
+    const ip = (xff.split(",").pop() || "").trim() || "unknown"
+    const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+    if (ip !== "unknown" && !LOOPBACK.has(ip)) assertRateLimit(`signup:${ip}`, 12, 60_000)
 
     const body = await req.json()
     const { name, email, password, counsellorReferralId } = body

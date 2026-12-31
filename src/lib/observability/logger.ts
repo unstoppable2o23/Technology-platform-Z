@@ -12,7 +12,7 @@
 // Super Admin system-health view). Nothing here claims an integration exists.
 
 const SENSITIVE_KEY_PATTERN =
-  /password|passwd|secret|token|authorization|cookie|credential|cvv|cvc|card|otp|session/i
+  /password|passwd|secret|token|authorization|cookie|credential|api[-_]?key|access[-_]?key|cvv|cvc|card|otp|session/i
 const MAX_FIELD_VALUE = 512
 
 export type LogLevel = "debug" | "info" | "warn" | "error"

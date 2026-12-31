@@ -179,6 +179,7 @@ export function WebsiteEditor() {
                   variant="ghost"
                   size="icon"
                   className="shrink-0 text-destructive"
+                  aria-label={`Remove paragraph ${i + 1}`}
                   onClick={() => patch({ about: config.about.filter((_, j) => j !== i) })}
                 >
                   <Trash2 className="h-4 w-4" />

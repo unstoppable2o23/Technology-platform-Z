@@ -96,6 +96,12 @@ export function SuperAdminShell({
 
   return (
     <SidebarProvider>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-emerald-700 focus:shadow"
+      >
+        Skip to main content
+      </a>
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarMenu>
@@ -205,7 +211,7 @@ export function SuperAdminShell({
             </Button>
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-6">
+        <main id="main-content" className="flex-1 p-4 md:p-6">
           <div className={cn("mx-auto w-full max-w-7xl")}>{children}</div>
         </main>
       </SidebarInset>

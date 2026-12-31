@@ -147,13 +147,17 @@ async function main() {
     const oldLogin = await loginUser(target.email, "P8-target-old-password!x").catch(() => null)
     assert(oldLogin === null, "old password no longer valid after reset")
 
-    // signup validation + throttle (LAST — rate limit is per-IP and shared)
-    const short = await fetch(`${BASE}/api/auth/signup`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "P8", email: `p8s-${Date.now()}@e2e-phase8.local`, password: "short" }) })
+    // signup validation + throttle (LAST — rate limit is per-IP and shared).
+    // All signup calls below use a dedicated pseudo-IP so the deliberate
+    // throttle hammering never poisons the shared "unknown" bucket used by
+    // other suites' fixture signups.
+    const throttleHeaders = { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.77" }
+    const short = await fetch(`${BASE}/api/auth/signup`, { method: "POST", headers: throttleHeaders, body: JSON.stringify({ name: "P8", email: `p8s-${Date.now()}@e2e-phase8.local`, password: "short" }) })
     assert(short.status === 400, "signup rejects password < 8 chars (400)")
     let throttled = false
     let lastStatus = 0
-    for (let i = 0; i < 7; i++) {
-      const res = await fetch(`${BASE}/api/auth/signup`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "P8 Throttle", email: `p8t-${Date.now()}-${i}@e2e-phase8.local`, password: "P8-throttle-pass!x" }) })
+    for (let i = 0; i < 14; i++) {
+      const res = await fetch(`${BASE}/api/auth/signup`, { method: "POST", headers: throttleHeaders, body: JSON.stringify({ name: "P8 Throttle", email: `p8t-${Date.now()}-${i}@e2e-phase8.local`, password: "P8-throttle-pass!x" }) })
       lastStatus = res.status
       if (res.status === 429) {
         throttled = true
