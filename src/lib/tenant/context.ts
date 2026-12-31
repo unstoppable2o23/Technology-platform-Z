@@ -7,6 +7,7 @@
 // or suspended membership must take effect immediately).
 
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { getSessionUser, type SessionUser } from "@/lib/session"
 import type { InstitutionStatus, TenantMembershipStatus, TenantRole } from "@/lib/tenant/constants"
 
@@ -40,17 +41,26 @@ export function isLiveMembership(m: TenantMembershipView): boolean {
 
 /**
  * Load the user's full tenant context. Cheap: 2 indexed queries.
+ *
+ * PHASE 9 (WP-3c): TenantMembership is RLS-protected — the phase3 policy
+ * grants users their OWN rows via `app.current_user_id`, so the membership
+ * resolution runs inside a user-scoped transaction. This is the login /
+ * session resolution path: no institution is known yet, hence the `null`
+ * tenant. (Institution is policy-free, so the include stays visible.) On
+ * SQLite this is a plain transaction — behaviour identical.
  */
 export async function loadTenantMemberships(userId: string): Promise<TenantMembershipView[]> {
-  const rows = await db.tenantMembership.findMany({
-    where: { userId, status: { not: "REVOKED" } },
-    include: {
-      institution: {
-        select: { id: true, name: true, code: true, type: true, status: true },
+  const rows = await withUserTransaction(userId, null, (tx) =>
+    tx.tenantMembership.findMany({
+      where: { userId, status: { not: "REVOKED" } },
+      include: {
+        institution: {
+          select: { id: true, name: true, code: true, type: true, status: true },
+        },
       },
-    },
-    orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
-  })
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+    }),
+  )
   return rows.map((r) => ({
     id: r.id,
     institutionId: r.institution.id,
