@@ -64,6 +64,7 @@ const NAV = [
       { title: "Plans", href: "/super-admin/plans", icon: BadgeIndianRupee, exact: false },
       { title: "Subscriptions", href: "/super-admin/subscriptions", icon: CreditCard, exact: false },
       { title: "Revenue", href: "/super-admin/revenue", icon: TrendingUp, exact: false },
+      { title: "CRM Adoption", href: "/super-admin/crm-metrics", icon: GraduationCap, exact: false },
     ],
   },
   {

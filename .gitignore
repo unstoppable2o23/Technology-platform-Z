@@ -72,3 +72,6 @@ upload/
 dev.log
 agent-ctx/
 db/backups/
+
+# Phase 6: private document storage (never web-served, never committed)
+.private-docs/
