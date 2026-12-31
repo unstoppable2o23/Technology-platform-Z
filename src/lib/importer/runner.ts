@@ -214,6 +214,28 @@ export type CreateImportJobInput = {
 }
 
 /**
+ * Extract the create payload THE EXACT WAY the route does. The institutionId
+ * comes ONLY from the caller (the session-resolved institution) — a forged
+ * institutionId inside the raw JSON body is structurally impossible to read
+ * here: it is never copied into the result.
+ */
+export function extractCreateInput(body: unknown, institutionId: string, actorId: string): CreateImportJobInput {
+  const b = (body ?? {}) as Record<string, unknown>
+  return {
+    institutionId, // session scope — body.institutionId is deliberately ignored
+    actorId,
+    entityType: typeof b.entityType === "string" ? b.entityType : "",
+    fileName: typeof b.fileName === "string" ? b.fileName : "upload",
+    fileSize: typeof b.fileSize === "number" && Number.isFinite(b.fileSize) ? Math.floor(b.fileSize) : null,
+    format: typeof b.format === "string" ? b.format : "",
+    columnMapping: b.columnMapping,
+    dryRun: b.dryRun === true,
+    headers: Array.isArray(b.headers) ? (b.headers as string[]) : [],
+    dataRows: Array.isArray(b.dataRows) ? (b.dataRows as string[][]) : [],
+  }
+}
+
+/**
  * Create + validate an import job. The job is born VALIDATED (validation is
  * part of creation) with honest counters; nothing has been imported yet —
  * execution happens through executeImport().

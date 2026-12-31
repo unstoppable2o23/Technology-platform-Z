@@ -193,9 +193,12 @@ export function validateRows(entityType: ImportEntityType, mapped: MappedRow[]):
     // StudentProfile.parentEmail is free text by schema.
 
     // ---- within-file duplicate emails ----
+    // Kind "validation" (data problem — the row could never be imported);
+    // kind "duplicate" is reserved for the DATABASE skip policy (row was
+    // valid but the person already exists in this institution).
     if (email && EMAIL_RE.test(email) && !rowErrors.some((e) => e.field === "email")) {
       if (seenEmails.has(email)) {
-        addError("email", `Duplicate email within the file: ${email}`, "duplicate")
+        addError("email", `Duplicate email within the file: ${email}`)
       } else {
         seenEmails.add(email)
       }
