@@ -18,6 +18,7 @@ import { requireActiveInstitution } from "@/lib/tenant/guard"
 import { assertRateLimit } from "@/lib/rate-limit"
 import { requestMeta } from "@/lib/tenant/audit"
 import { executeImport, getImportJobForInstitution } from "@/lib/importer/runner"
+import { withTenantTransaction } from "@/lib/tenant/client"
 import { IMPORT_RATE_LIMITS, importApiErrorResponse } from "@/lib/importer/api-helpers"
 
 export const dynamic = "force-dynamic"
@@ -32,12 +33,21 @@ export async function POST(req: Request, ctx: Ctx) {
     const { id } = await ctx.params
 
     // Foreign job -> 404 BEFORE executing (the runner re-checks membership).
-    const job = await getImportJobForInstitution(id, access.institution.id)
+    // PHASE 9 (WP-3b): ImportJob is an RLS-family table — the pre-check read
+    // runs on the tenant transaction client.
+    const job = await withTenantTransaction(access.institution.id, (tx) =>
+      getImportJobForInstitution(id, access.institution.id, tx),
+    )
     if (!job) {
       return NextResponse.json({ error: "NOT_FOUND", message: "Import job not found" }, { status: 404 })
     }
 
-    const result = await executeImport(job.id, { id: access.user.id }, requestMeta(req))
+    // PHASE 9 (WP-3b): executeImport receives the session institution so its
+    // job-row bookkeeping and classification run inside tenant transactions
+    // (RLS-safe); the per-chunk creation keeps its withUserTransaction wrapper.
+    const result = await executeImport(job.id, { id: access.user.id }, requestMeta(req), {
+      institutionId: access.institution.id,
+    })
     return NextResponse.json(result)
   } catch (e) {
     return importApiErrorResponse(e)

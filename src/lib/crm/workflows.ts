@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit } from "@/lib/tenant/audit"
 import {
   isWorkflowTrigger,
@@ -48,8 +49,8 @@ function validateConfig(
 }
 
 /** The active counsellors of an institution (ACTIVE memberships, role COUNSELLOR). */
-async function activeCounsellorIds(institutionId: string): Promise<string[]> {
-  const rows = await db.tenantMembership.findMany({
+async function activeCounsellorIds(institutionId: string, dbc: Prisma.TransactionClient): Promise<string[]> {
+  const rows = await dbc.tenantMembership.findMany({
     where: { institutionId, status: "ACTIVE", roleKey: "COUNSELLOR" },
     select: { userId: true },
   })
@@ -57,10 +58,10 @@ async function activeCounsellorIds(institutionId: string): Promise<string[]> {
 }
 
 /** Least-loaded open-lead counsellor (round-robin by workload). */
-async function pickRoundRobinCounsellor(institutionId: string): Promise<string | null> {
-  const counsellors = await activeCounsellorIds(institutionId)
+async function pickRoundRobinCounsellor(institutionId: string, dbc: Prisma.TransactionClient): Promise<string | null> {
+  const counsellors = await activeCounsellorIds(institutionId, dbc)
   if (counsellors.length === 0) return null
-  const counts = await db.cRMLead.groupBy({
+  const counts = await dbc.cRMLead.groupBy({
     by: ["assignedToUserId"],
     where: {
       institutionId,
@@ -94,10 +95,11 @@ async function createAutomationTask(
     relatedStudentUserId?: string | null
     relatedApplicationId?: string | null
   },
+  dbc: Prisma.TransactionClient,
 ): Promise<string> {
   const dueAt = new Date()
   dueAt.setDate(dueAt.getDate() + Math.max(0, Math.min(60, Math.round(input.dueInDays))))
-  const task = await db.institutionTask.create({
+  const task = await dbc.institutionTask.create({
     data: {
       institutionId,
       title: input.title.slice(0, 160),
@@ -109,7 +111,7 @@ async function createAutomationTask(
       // is impossible, so automations attribute to the institution's admin
       // context via the special value below is avoided: instead the creating
       // workflow run is referenced in the description and the actor audit.
-      createdByUserId: input.assignedToUserId ?? (await firstAdminId(institutionId)),
+      createdByUserId: input.assignedToUserId ?? (await firstAdminId(institutionId, dbc)),
       dueAt,
       relatedLeadId: input.relatedLeadId ?? null,
       relatedStudentUserId: input.relatedStudentUserId ?? null,
@@ -120,13 +122,13 @@ async function createAutomationTask(
   return task.id
 }
 
-async function firstAdminId(institutionId: string): Promise<string> {
-  const admin = await db.tenantMembership.findFirst({
+async function firstAdminId(institutionId: string, dbc: Prisma.TransactionClient): Promise<string> {
+  const admin = await dbc.tenantMembership.findFirst({
     where: { institutionId, status: "ACTIVE", roleKey: "INSTITUTION_ADMIN" },
     select: { userId: true },
   })
   if (!admin) {
-    const any = await db.tenantMembership.findFirst({
+    const any = await dbc.tenantMembership.findFirst({
       where: { institutionId, status: "ACTIVE" },
       select: { userId: true },
     })
@@ -145,8 +147,9 @@ async function firstAdminId(institutionId: string): Promise<string> {
 async function recordInPlatformNotification(
   institutionId: string,
   input: { subject: string; body: string; recipientUserId: string | null; recipientEmail?: string | null },
+  dbc: Prisma.TransactionClient,
 ): Promise<string> {
-  const rec = await db.communicationRecord.create({
+  const rec = await dbc.communicationRecord.create({
     data: {
       institutionId,
       channel: "IN_PLATFORM",
@@ -179,6 +182,11 @@ export type WorkflowRunResult = {
  * Fire a business trigger. Loads every ENABLED WorkflowDefinition for the
  * trigger in this institution, validates the stored config, performs the
  * allowed actions and writes a WorkflowExecution row per workflow.
+ *
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter)
+ * propagates the transaction-scoped tenant GUC; callers inside a
+ * withUserTransaction pass their transaction client, all other call sites
+ * keep the shared-client default (behaviour identical).
  */
 export async function fireWorkflowTrigger(
   institutionId: string,
@@ -186,11 +194,12 @@ export async function fireWorkflowTrigger(
   entityType: string,
   entityId: string,
   snapshot: AnyRecord,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<WorkflowRunResult> {
   const result: WorkflowRunResult = { trigger, runs: [] }
   if (!isWorkflowTrigger(trigger)) return result
 
-  const definitions = await db.workflowDefinition.findMany({
+  const definitions = await dbc.workflowDefinition.findMany({
     where: { institutionId, trigger, enabled: true },
   })
   if (definitions.length === 0) return result
@@ -212,13 +221,13 @@ export async function fireWorkflowTrigger(
         const cfg = config as AnyRecord
         if (trigger === "LEAD_CREATED") {
           if (cfg.assignRoundRobin === true) {
-            const counsellorId = await pickRoundRobinCounsellor(institutionId)
+            const counsellorId = await pickRoundRobinCounsellor(institutionId, dbc)
             if (counsellorId) {
-              await db.cRMLead.update({
+              await dbc.cRMLead.update({
                 where: { id: entityId },
                 data: { assignedToUserId: counsellorId, assignedAt: new Date() },
               })
-              await db.leadActivity.create({
+              await dbc.leadActivity.create({
                 data: {
                   institutionId,
                   leadId: entityId,
@@ -232,7 +241,7 @@ export async function fireWorkflowTrigger(
             }
           }
           if (cfg.createFollowUpTask === true) {
-            const lead = await db.cRMLead.findUnique({
+            const lead = await dbc.cRMLead.findUnique({
               where: { id: entityId },
               select: { assignedToUserId: true, fullName: true },
             })
@@ -243,11 +252,11 @@ export async function fireWorkflowTrigger(
               dueInDays: Number(cfg.followUpDueInDays ?? 2),
               priority: "HIGH",
               relatedLeadId: entityId,
-            })
+            }, dbc)
             actions.push(`create_follow_up_task:${taskId}`)
           }
         } else if (trigger === "APPLICATION_SUBMITTED") {
-          const app = await db.admissionApplication.findUnique({
+          const app = await dbc.admissionApplication.findUnique({
             where: { id: entityId },
             select: { applicationNumber: true, counsellorUserId: true, studentUserId: true },
           })
@@ -256,7 +265,7 @@ export async function fireWorkflowTrigger(
               subject: `Application ${app.applicationNumber} submitted`,
               body: `Admission application ${app.applicationNumber} was submitted and awaits review.`,
               recipientUserId: app.counsellorUserId,
-            })
+            }, dbc)
             actions.push(`notify_counsellor:${nid}`)
           }
           if (cfg.createReviewTask === true) {
@@ -268,11 +277,11 @@ export async function fireWorkflowTrigger(
               priority: "HIGH",
               relatedApplicationId: entityId,
               relatedStudentUserId: app?.studentUserId ?? null,
-            })
+            }, dbc)
             actions.push(`create_review_task:${taskId}`)
           }
         } else if (trigger === "DOCUMENT_MISSING") {
-          const app = await db.admissionApplication.findUnique({
+          const app = await dbc.admissionApplication.findUnique({
             where: { id: entityId },
             select: { applicationNumber: true, counsellorUserId: true, studentUserId: true },
           })
@@ -285,22 +294,22 @@ export async function fireWorkflowTrigger(
               priority: "URGENT",
               relatedApplicationId: entityId,
               relatedStudentUserId: app?.studentUserId ?? null,
-            })
+            }, dbc)
             actions.push(`create_reminder_task:${taskId}`)
           }
         } else if (trigger === "ADMISSION_OFFERED") {
-          const app = await db.admissionApplication.findUnique({
+          const app = await dbc.admissionApplication.findUnique({
             where: { id: entityId },
             select: { applicationNumber: true, leadId: true, counsellorUserId: true, studentUserId: true },
           })
           if (cfg.syncLeadStage === true && app?.leadId) {
-            const lead = await db.cRMLead.findUnique({
+            const lead = await dbc.cRMLead.findUnique({
               where: { id: app.leadId },
               select: { stage: true },
             })
             if (lead && lead.stage !== "ADMISSION_OFFERED" && lead.stage !== "ENROLLED") {
-              await db.cRMLead.update({ where: { id: app.leadId }, data: { stage: "ADMISSION_OFFERED" } })
-              await db.leadActivity.create({
+              await dbc.cRMLead.update({ where: { id: app.leadId }, data: { stage: "ADMISSION_OFFERED" } })
+              await dbc.leadActivity.create({
                 data: {
                   institutionId,
                   leadId: app.leadId,
@@ -320,7 +329,7 @@ export async function fireWorkflowTrigger(
               priority: "MEDIUM",
               relatedApplicationId: entityId,
               relatedStudentUserId: app?.studentUserId ?? null,
-            })
+            }, dbc)
             actions.push(`create_enrolment_task:${taskId}`)
           }
         } else if (trigger === "APPOINTMENT_APPROACHING") {
@@ -332,7 +341,7 @@ export async function fireWorkflowTrigger(
       }
     }
 
-    await db.workflowExecution.create({
+    await dbc.workflowExecution.create({
       data: {
         institutionId,
         workflowId: def.id,
@@ -346,7 +355,7 @@ export async function fireWorkflowTrigger(
         actorUserId: null,
       },
     })
-    await db.workflowDefinition.update({
+    await dbc.workflowDefinition.update({
       where: { id: def.id },
       data: { lastTriggeredAt: new Date() },
     })
@@ -365,7 +374,7 @@ export async function fireWorkflowTrigger(
     action: "WORKFLOW_TRIGGERED",
     entityType: "WorkflowDefinition",
     newValue: { trigger, runs: result.runs.length },
-  }).catch(() => null)
+  }, dbc).catch(() => null)
 
   return result
 }
@@ -376,8 +385,8 @@ export async function fireWorkflowTrigger(
  * (+ optional student) reminders. Dedup via WorkflowExecution rows — an
  * appointment is reminded at most once per 20 hours.
  */
-export async function runAppointmentSweeps(institutionId: string) {
-  const definitions = await db.workflowDefinition.findMany({
+export async function runAppointmentSweeps(institutionId: string, dbc: Prisma.TransactionClient = db) {
+  const definitions = await dbc.workflowDefinition.findMany({
     where: { institutionId, trigger: "APPOINTMENT_APPROACHING", enabled: true },
   })
   const results: Array<{ appointmentId: string; reminded: boolean; note: string }> = []
@@ -392,7 +401,7 @@ export async function runAppointmentSweeps(institutionId: string) {
     const now = new Date()
     const until = new Date(now.getTime() + hours * 3600_000)
 
-    const appointments = await db.counsellingAppointment.findMany({
+    const appointments = await dbc.counsellingAppointment.findMany({
       where: {
         institutionId,
         status: "CONFIRMED",
@@ -410,7 +419,7 @@ export async function runAppointmentSweeps(institutionId: string) {
 
     for (const appt of appointments) {
       // dedup: reminded within the last 20h?
-      const recent = await db.workflowExecution.findFirst({
+      const recent = await dbc.workflowExecution.findFirst({
         where: {
           workflowId: def.id,
           entityId: appt.id,
@@ -432,10 +441,10 @@ export async function runAppointmentSweeps(institutionId: string) {
           subject: `Upcoming appointment: ${appt.title}`,
           body: `Appointment "${appt.title}" starts at ${appt.scheduledStart.toISOString()} (${hours}h window reminder).`,
           recipientUserId: appt.counsellorUserId,
-        })
+        }, dbc)
         actions.push(`notify_counsellor:${nid}`)
         if (cfg.notifyStudent === true && appt.studentUserId) {
-          const student = await db.user.findUnique({
+          const student = await dbc.user.findUnique({
             where: { id: appt.studentUserId },
             select: { email: true },
           })
@@ -444,10 +453,10 @@ export async function runAppointmentSweeps(institutionId: string) {
             body: `Your counselling appointment "${appt.title}" starts at ${appt.scheduledStart.toISOString()}.`,
             recipientUserId: appt.studentUserId,
             recipientEmail: student?.email ?? null,
-          })
+          }, dbc)
           actions.push(`notify_student:${sid}`)
         }
-        await db.workflowDefinition.update({
+        await dbc.workflowDefinition.update({
           where: { id: def.id },
           data: { lastTriggeredAt: new Date() },
         })
@@ -455,7 +464,7 @@ export async function runAppointmentSweeps(institutionId: string) {
         error = e instanceof Error ? e.message : "sweep action failed"
       }
 
-      await db.workflowExecution.create({
+      await dbc.workflowExecution.create({
         data: {
           institutionId,
           workflowId: def.id,
@@ -478,8 +487,8 @@ export async function runAppointmentSweeps(institutionId: string) {
 
 // ---- Definition management (guarded callers only) ----------------------------------
 
-export async function listWorkflowDefinitions(institutionId: string) {
-  const rows = await db.workflowDefinition.findMany({
+export async function listWorkflowDefinitions(institutionId: string, dbc: Prisma.TransactionClient = db) {
+  const rows = await dbc.workflowDefinition.findMany({
     where: { institutionId },
     orderBy: [{ trigger: "asc" }],
   })
@@ -514,6 +523,7 @@ export async function saveWorkflowDefinition(
   trigger: WorkflowTriggerKey,
   input: { name: string; enabled: boolean; config: AnyRecord },
   actorUserId: string,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const spec = workflowTriggerSpec(trigger)
   if (!spec) return { ok: false, error: "Unknown trigger" }
@@ -523,12 +533,12 @@ export async function saveWorkflowDefinition(
   if (!synthetic.ok) return { ok: false, error: synthetic.error }
   const mergedConfig = { ...spec.configDefaults, ...synthetic.config }
 
-  const existing = await db.workflowDefinition.findUnique({
+  const existing = await dbc.workflowDefinition.findUnique({
     where: { institutionId_trigger: { institutionId, trigger } },
   })
 
   if (existing) {
-    await db.workflowDefinition.update({
+    await dbc.workflowDefinition.update({
       where: { id: existing.id },
       data: {
         name: input.name.slice(0, 120),
@@ -537,7 +547,7 @@ export async function saveWorkflowDefinition(
       },
     })
   } else {
-    await db.workflowDefinition.create({
+    await dbc.workflowDefinition.create({
       data: {
         institutionId,
         trigger,
@@ -556,7 +566,7 @@ export async function saveWorkflowDefinition(
     entityId: trigger,
     oldValue: existing ? { enabled: existing.enabled, config: existing.config } : null,
     newValue: { trigger, enabled: input.enabled === true, config: JSON.stringify(mergedConfig) },
-  })
+  }, dbc)
 
   return { ok: true }
 }

@@ -48,7 +48,8 @@ import { randomBytes } from "crypto"
 import { db } from "@/lib/db"
 import { hashPassword } from "@/lib/password"
 import { generateCounsellorUrlId, defaultPermissionsFor } from "@/lib/permissions"
-import { withUserTransaction } from "@/lib/tenant/client"
+import { withTenantTransaction, withUserTransaction } from "@/lib/tenant/client"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 import { inviteParent } from "@/lib/crm/parents"
@@ -283,33 +284,43 @@ export async function createImportJob(input: CreateImportJobInput): Promise<{ jo
   }
 
   // ---- persist the job first (id needed for the storage key), then the dataset ----
-  const job = await db.importJob.create({
-    data: {
-      institutionId: input.institutionId,
-      entityType,
-      fileName: (input.fileName || "upload").slice(0, 200),
-      fileSize: input.fileSize ?? null,
-      format: input.format,
-      columnMapping: JSON.stringify(mapping),
-      status: "VALIDATED",
-      dryRun: input.dryRun === true,
-      createdById: input.actorId,
-    },
-    select: { id: true },
-  })
+  // PHASE 9 (WP-3b): ImportJob is an RLS-family table — every job-row query
+  // runs inside a short withTenantTransaction so RLS sees the tenant GUC.
+  // The dataset STORAGE call stays outside transactions (filesystem/provider
+  // I/O must not hold a DB transaction open).
+  const job = await withTenantTransaction(input.institutionId, (tx) =>
+    tx.importJob.create({
+      data: {
+        institutionId: input.institutionId,
+        entityType,
+        fileName: (input.fileName || "upload").slice(0, 200),
+        fileSize: input.fileSize ?? null,
+        format: input.format,
+        columnMapping: JSON.stringify(mapping),
+        status: "VALIDATED",
+        dryRun: input.dryRun === true,
+        createdById: input.actorId,
+      },
+      select: { id: true },
+    }),
+  )
 
   try {
     await putDataset(input.institutionId, job.id, input.headers, input.dataRows)
   } catch (e) {
     // Do not leave an unrunnable job behind — honest failure, nothing created.
-    await db.importJob.delete({ where: { id: job.id } }).catch(() => undefined)
+    await withTenantTransaction(input.institutionId, (tx) =>
+      tx.importJob.delete({ where: { id: job.id } }),
+    ).catch(() => undefined)
     throw e
   }
 
   // ---- validate + classify ----
   const mapped = mapRows(entityType, input.headers, input.dataRows, mapping)
   const validation = validateRows(entityType, mapped)
-  const classification = await classifyAgainstDb(entityType, input.institutionId, validation.rows)
+  const classification = await withTenantTransaction(input.institutionId, (tx) =>
+    classifyAgainstDb(entityType, input.institutionId, validation.rows, tx),
+  )
 
   const rowErrors: RowError[] = [...validation.errors]
   let willCreate = 0
@@ -343,15 +354,17 @@ export async function createImportJob(input: CreateImportJobInput): Promise<{ jo
     unmappedHeaders: suggested.unmappedHeaders,
   }
 
-  await db.importJob.update({
-    where: { id: job.id },
-    data: {
-      totalRows: summary.totalRows,
-      validRows: summary.validRows,
-      errorRows: summary.errorRows,
-      errorReport: JSON.stringify(rowErrors),
-    },
-  })
+  await withTenantTransaction(input.institutionId, (tx) =>
+    tx.importJob.update({
+      where: { id: job.id },
+      data: {
+        totalRows: summary.totalRows,
+        validRows: summary.validRows,
+        errorRows: summary.errorRows,
+        errorReport: JSON.stringify(rowErrors),
+      },
+    }),
+  )
 
   return { jobId: job.id, summary, dryRun: input.dryRun === true }
 }
@@ -362,9 +375,9 @@ export async function createImportJob(input: CreateImportJobInput): Promise<{ jo
  * Load a job FOR AN INSTITUTION. A job from another institution returns null
  * -> the route answers 404 (no information leak, not 403).
  */
-export async function getImportJobForInstitution(jobId: string, institutionId: string) {
+export async function getImportJobForInstitution(jobId: string, institutionId: string, dbc: Prisma.TransactionClient = db) {
   if (typeof jobId !== "string" || !jobId) return null
-  return db.importJob.findFirst({
+  return dbc.importJob.findFirst({
     where: { id: jobId, institutionId },
     include: {
       createdBy: { select: { id: true, name: true, email: true } },
@@ -393,8 +406,8 @@ function mergeErrorReports(prev: string | null, next: RowError[]): RowError[] {
 
 type ParentLinkTodo = { row: number; parentUserId: string; parentEmail: string; studentEmail: string }
 
-async function findActiveStudentInInstitution(email: string, institutionId: string) {
-  return db.user.findFirst({
+async function findActiveStudentInInstitution(email: string, institutionId: string, dbc: Prisma.TransactionClient) {
+  return dbc.user.findFirst({
     where: {
       email,
       tenantMemberships: { some: { institutionId, roleKey: "STUDENT", status: "ACTIVE" } },
@@ -413,16 +426,26 @@ export async function executeImport(
   jobId: string,
   actor: { id: string },
   meta: { ip: string | null; userAgent: string | null },
+  opts?: { institutionId?: string | null },
 ): Promise<RunResult> {
-  const job = await db.importJob.findUnique({ where: { id: jobId } })
+  // PHASE 9 (WP-3b): ImportJob is an RLS-family table. The initial job fetch
+  // needs the tenant GUC BEFORE the row is known — institution-scoped callers
+  // (the run route) pass opts.institutionId; other callers keep the historical
+  // shared-client fetch (behaviour identical on SQLite).
+  const job = opts?.institutionId
+    ? await withTenantTransaction(opts.institutionId, (tx) => tx.importJob.findUnique({ where: { id: jobId } }))
+    : await db.importJob.findUnique({ where: { id: jobId } })
   if (!job) throw new ImportError("Import job not found", "NOT_FOUND", 404)
 
   // Defense in depth: the runner re-verifies the actor is an ACTIVE member of
-  // the job's institution (the route already enforced the permission).
-  const actorMembership = await db.tenantMembership.findUnique({
-    where: { userId_institutionId: { userId: actor.id, institutionId: job.institutionId } },
-    select: { status: true },
-  })
+  // the job's institution (the route already enforced the permission). Both
+  // reads run inside a short tenant transaction (GUC set).
+  const actorMembership = await withTenantTransaction(job.institutionId, (tx) =>
+    tx.tenantMembership.findUnique({
+      where: { userId_institutionId: { userId: actor.id, institutionId: job.institutionId } },
+      select: { status: true },
+    }),
+  )
   if (!actorMembership || actorMembership.status !== "ACTIVE") {
     throw new ImportError("You are not an active member of this job's institution", "NOT_A_MEMBER", 403)
   }
@@ -463,7 +486,9 @@ export async function executeImport(
   const { headers, dataRows } = await loadDataset(job.institutionId, job.id)
   const mapped = mapRows(entityType, headers, dataRows, mapping)
   const validation = validateRows(entityType, mapped)
-  const classification = await classifyAgainstDb(entityType, job.institutionId, validation.rows)
+  const classification = await withTenantTransaction(job.institutionId, (tx) =>
+    classifyAgainstDb(entityType, job.institutionId, validation.rows, tx),
+  )
 
   // ---- this run's error report entries (validation + skips) ----
   const runErrors: RowError[] = [...validation.errors]
@@ -485,23 +510,27 @@ export async function executeImport(
   if (dryRun) {
     for (const row of toCreate) {
       if (entityType === "PARENT" && row.values.studentEmail) {
-        const student = await findActiveStudentInInstitution(row.values.studentEmail, job.institutionId)
+        const student = await withTenantTransaction(job.institutionId, (tx) =>
+          findActiveStudentInInstitution(row.values.studentEmail, job.institutionId, tx),
+        )
         if (student) linkInvitesPlanned++
       }
     }
     const merged = mergeErrorReports(job.errorReport, runErrors)
-    await db.importJob.update({
-      where: { id: job.id },
-      data: {
-        status: "COMPLETED",
-        startedAt: job.startedAt ?? new Date(),
-        finishedAt: new Date(),
-        createdCount: 0,
-        skippedCount: skipped,
-        errorRows: validation.errors.length,
-        errorReport: JSON.stringify(merged),
-      },
-    })
+    await withTenantTransaction(job.institutionId, (tx) =>
+      tx.importJob.update({
+        where: { id: job.id },
+        data: {
+          status: "COMPLETED",
+          startedAt: job.startedAt ?? new Date(),
+          finishedAt: new Date(),
+          createdCount: 0,
+          skippedCount: skipped,
+          errorRows: validation.errors.length,
+          errorReport: JSON.stringify(merged),
+        },
+      }),
+    )
     return {
       ok: true,
       jobId: job.id,
@@ -521,10 +550,12 @@ export async function executeImport(
   }
 
   // ---- real run ----
-  await db.importJob.update({
-    where: { id: job.id },
-    data: { status: "RUNNING", startedAt: job.startedAt ?? new Date() },
-  })
+  await withTenantTransaction(job.institutionId, (tx) =>
+    tx.importJob.update({
+      where: { id: job.id },
+      data: { status: "RUNNING", startedAt: job.startedAt ?? new Date() },
+    }),
+  )
 
   let created = 0
   const secrets: SecretReveal[] = []
@@ -633,10 +664,13 @@ export async function executeImport(
         }
       })
 
-      // AFTER commit — inviteParent() reads the committed membership through
-      // the global client; the link lifecycle is NOT modified.
+      // AFTER commit — parent-link resolution + inviteParent run inside a
+      // short tenant transaction (GUC set for the TenantMembership lookup and
+      // the ParentStudentLink write). The link lifecycle itself is NOT modified.
       for (const todo of parentTodos) {
-        const student = await findActiveStudentInInstitution(todo.studentEmail, job.institutionId)
+        const student = await withTenantTransaction(job.institutionId, (tx) =>
+          findActiveStudentInInstitution(todo.studentEmail, job.institutionId, tx),
+        )
         if (!student) {
           linkNotes.push({
             row: todo.row,
@@ -647,16 +681,19 @@ export async function executeImport(
           })
           continue
         }
-        const invite = await inviteParent(
-          {
-            institutionId: job.institutionId,
-            studentUserId: student.id,
-            parentUserId: todo.parentUserId,
-            relationship: "GUARDIAN",
-            accessScope: {},
-            invitedByUserId: actor.id,
-          },
-          meta,
+        const invite = await withTenantTransaction(job.institutionId, (tx) =>
+          inviteParent(
+            {
+              institutionId: job.institutionId,
+              studentUserId: student.id,
+              parentUserId: todo.parentUserId,
+              relationship: "GUARDIAN",
+              accessScope: {},
+              invitedByUserId: actor.id,
+            },
+            meta,
+            tx,
+          ),
         )
         if (invite.ok) {
           secrets.push({
@@ -686,17 +723,19 @@ export async function executeImport(
       ...creationErrors,
       { row: 0, field: "job", message: `Import failed mid-run: ${raw.slice(0, 240)} — re-run this job to create the remaining rows (already-created rows are skipped by the duplicate policy).`, kind: "system" },
     ])
-    await db.importJob.update({
-      where: { id: job.id },
-      data: {
-        status: "FAILED",
-        finishedAt: new Date(),
-        createdCount: created,
-        skippedCount: skipped,
-        errorRows: merged.filter((x) => x.kind === "validation").length,
-        errorReport: JSON.stringify(merged),
-      },
-    })
+    await withTenantTransaction(job.institutionId, (tx) =>
+      tx.importJob.update({
+        where: { id: job.id },
+        data: {
+          status: "FAILED",
+          finishedAt: new Date(),
+          createdCount: created,
+          skippedCount: skipped,
+          errorRows: merged.filter((x) => x.kind === "validation").length,
+          errorReport: JSON.stringify(merged),
+        },
+      }),
+    )
     throw new ImportError(
       `Import failed mid-run after creating ${created} row(s): ${raw.slice(0, 200)} — the job is marked FAILED; re-run it to finish (recovery skips already-created rows).`,
       "IMPORT_FAILED",
@@ -708,17 +747,19 @@ export async function executeImport(
   const merged = mergeErrorReports(job.errorReport, [...runErrors, ...creationErrors, ...linkNotes])
   const hasValidationErrors = merged.some((x) => x.kind === "validation")
   const status = hasValidationErrors ? "COMPLETED_WITH_ERRORS" : "COMPLETED"
-  await db.importJob.update({
-    where: { id: job.id },
-    data: {
-      status,
-      finishedAt: new Date(),
-      createdCount: created,
-      skippedCount: skipped,
-      errorRows: merged.filter((x) => x.kind === "validation").length,
-      errorReport: JSON.stringify(merged),
-    },
-  })
+  await withTenantTransaction(job.institutionId, (tx) =>
+    tx.importJob.update({
+      where: { id: job.id },
+      data: {
+        status,
+        finishedAt: new Date(),
+        createdCount: created,
+        skippedCount: skipped,
+        errorRows: merged.filter((x) => x.kind === "validation").length,
+        errorReport: JSON.stringify(merged),
+      },
+    }),
+  )
 
   const message =
     `Imported ${created} row(s), skipped ${skipped} (duplicates/security policy)` +

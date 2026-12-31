@@ -12,12 +12,12 @@
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { crmErrorResponse } from "@/lib/crm/api"
 import { requireCrmAccess } from "@/lib/crm/access"
 import { bookAppointment } from "@/lib/crm/appointments"
 import { requestMeta } from "@/lib/tenant/audit"
 import { hasTenantPermission } from "@/lib/tenant/permissions"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { assertRateLimit } from "@/lib/rate-limit"
 import { APPOINTMENT_MEETING_MODES } from "@/lib/crm/constants"
 import { z } from "zod"
@@ -70,21 +70,25 @@ export async function GET(req: Request) {
     where.scheduledStart = { gte: from, lt: to }
     where.status = { not: "CANCELLED" }
 
-    const appointments = await db.counsellingAppointment.findMany({
-      where,
-      orderBy: { scheduledStart: "asc" },
-      include: {
-        counsellor: { select: { id: true, name: true } },
-        student: { select: { id: true, name: true } },
-        sessions: { select: { id: true, followUpRequired: true } },
-      },
-    })
+    // PHASE 9 (WP-3b): CounsellingAppointment is RLS-family — read on the
+    // tenant transaction client.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const appointments = await tx.counsellingAppointment.findMany({
+        where,
+        orderBy: { scheduledStart: "asc" },
+        include: {
+          counsellor: { select: { id: true, name: true } },
+          student: { select: { id: true, name: true } },
+          sessions: { select: { id: true, followUpRequired: true } },
+        },
+      })
 
-    return NextResponse.json({
-      appointments,
-      window: { from: from.toISOString(), to: to.toISOString(), view },
-      canSeeAll,
-      timezone: access.institution.status === "ACTIVE" ? undefined : undefined,
+      return NextResponse.json({
+        appointments,
+        window: { from: from.toISOString(), to: to.toISOString(), view },
+        canSeeAll,
+        timezone: access.institution.status === "ACTIVE" ? undefined : undefined,
+      })
     })
   } catch (e) {
     return crmErrorResponse(e)
@@ -122,33 +126,36 @@ export async function POST(req: Request) {
       )
     }
 
-    // students must pick a counsellor FROM THEIR OWN institution
-    const counsellorMembership = await db.tenantMembership.findUnique({
-      where: { userId_institutionId: { userId: body.counsellorUserId, institutionId: access.institution.id } },
-      select: { status: true, roleKey: true },
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      // students must pick a counsellor FROM THEIR OWN institution
+      const counsellorMembership = await tx.tenantMembership.findUnique({
+        where: { userId_institutionId: { userId: body.counsellorUserId, institutionId: access.institution.id } },
+        select: { status: true, roleKey: true },
+      })
+      if (!counsellorMembership || counsellorMembership.status !== "ACTIVE") {
+        return NextResponse.json({ error: "VALIDATION", message: "Selected counsellor is not active in this institution" }, { status: 400 })
+      }
+
+      const appointment = await bookAppointment(
+        access.institution.id,
+        {
+          counsellorUserId: body.counsellorUserId,
+          studentUserId,
+          requestedByUserId: access.user.id,
+          title: body.title,
+          purpose: body.purpose ?? null,
+          scheduledStart: new Date(body.scheduledStart),
+          durationMinutes: body.durationMinutes,
+          meetingMode: body.meetingMode,
+          locationOrLink: body.locationOrLink ?? null,
+          initialStatus: isStaff && body.confirmNow ? "CONFIRMED" : "REQUESTED",
+        },
+        meta,
+        tx,
+      )
+
+      return NextResponse.json({ appointment }, { status: 201 })
     })
-    if (!counsellorMembership || counsellorMembership.status !== "ACTIVE") {
-      return NextResponse.json({ error: "VALIDATION", message: "Selected counsellor is not active in this institution" }, { status: 400 })
-    }
-
-    const appointment = await bookAppointment(
-      access.institution.id,
-      {
-        counsellorUserId: body.counsellorUserId,
-        studentUserId,
-        requestedByUserId: access.user.id,
-        title: body.title,
-        purpose: body.purpose ?? null,
-        scheduledStart: new Date(body.scheduledStart),
-        durationMinutes: body.durationMinutes,
-        meetingMode: body.meetingMode,
-        locationOrLink: body.locationOrLink ?? null,
-        initialStatus: isStaff && body.confirmNow ? "CONFIRMED" : "REQUESTED",
-      },
-      meta,
-    )
-
-    return NextResponse.json({ appointment }, { status: 201 })
   } catch (e) {
     return crmErrorResponse(e)
   }

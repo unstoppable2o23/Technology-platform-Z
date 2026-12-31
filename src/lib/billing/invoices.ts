@@ -12,6 +12,7 @@
 // a universal truth.
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 import {
@@ -112,10 +113,10 @@ export async function setPlatformBillingConfig(
  * Sequential invoice number INV-YYYY-NNNNNN. The count+retry pattern is safe
  * under the unique constraint: a collision re-rolls with the next sequence.
  */
-export async function generateInvoiceNumber(prefix = "INV"): Promise<string> {
+export async function generateInvoiceNumber(prefix = "INV", dbc: Prisma.TransactionClient = db): Promise<string> {
   const year = new Date().getFullYear()
   for (let attempt = 0; attempt < 25; attempt++) {
-    const lastForYear = await db.invoice.findFirst({
+    const lastForYear = await dbc.invoice.findFirst({
       where: { number: { startsWith: `${prefix}-${year}-` } },
       orderBy: { number: "desc" },
       select: { number: true },
@@ -123,7 +124,7 @@ export async function generateInvoiceNumber(prefix = "INV"): Promise<string> {
     const lastSeq = lastForYear ? Number(lastForYear.number.split("-")[2]) : 0
     const seq = lastSeq + 1 + attempt
     const candidate = `${prefix}-${year}-${String(seq).padStart(6, "0")}`
-    const exists = await db.invoice.findUnique({ where: { number: candidate }, select: { id: true } })
+    const exists = await dbc.invoice.findUnique({ where: { number: candidate }, select: { id: true } })
     if (!exists) return candidate
   }
   throw new InvoiceServiceError("INVOICE_NUMBER_EXHAUSTED", "Could not allocate an invoice number", 500)
@@ -160,11 +161,20 @@ export function computeInvoiceTotals(baseAmountMinor: number, discountPercent: n
   return { discountMinor, taxRateBps: rateBps, taxAmountMinor, totalMinor: netMinor + taxAmountMinor }
 }
 
-export async function issueInvoice(input: IssueInvoiceInput) {
+/**
+ * Issue an invoice.
+ *
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter)
+ * propagates the transaction-scoped tenant GUC (Invoice/BillingProfile/Payment
+ * are RLS-family tables). Current callers (payments verification, sweeps) keep
+ * the shared-client default — platform-scoped, wired for the tenant wrapper
+ * when callers move inside transactions.
+ */
+export async function issueInvoice(input: IssueInvoiceInput, dbc: Prisma.TransactionClient = db) {
   const [gst, institution, billingProfile] = await Promise.all([
     getPlatformBillingConfig(),
-    db.institution.findUnique({ where: { id: input.institutionId } }),
-    db.billingProfile.findUnique({ where: { institutionId: input.institutionId } }),
+    dbc.institution.findUnique({ where: { id: input.institutionId } }),
+    dbc.billingProfile.findUnique({ where: { institutionId: input.institutionId } }),
   ])
   if (!institution) {
     throw new InvoiceServiceError("TENANT_NOT_FOUND", "Institution not found", 404)
@@ -172,7 +182,7 @@ export async function issueInvoice(input: IssueInvoiceInput) {
 
   const currency = input.currency ?? "INR"
   const totals = computeInvoiceTotals(baseAmountMinorSafe(input.baseAmountMinor), input.discountPercent ?? 0, gst)
-  const number = await generateInvoiceNumber(gst.invoicePrefix)
+  const number = await generateInvoiceNumber(gst.invoicePrefix, dbc)
 
   const addressSnapshot = billingProfile
     ? {
@@ -193,7 +203,7 @@ export async function issueInvoice(input: IssueInvoiceInput) {
         email: institution.email ?? null,
       }
 
-  const invoice = await db.invoice.create({
+  const invoice = await dbc.invoice.create({
     data: {
       number,
       institutionId: input.institutionId,
@@ -223,7 +233,7 @@ export async function issueInvoice(input: IssueInvoiceInput) {
 
   // Link the payment to its invoice (one invoice per payment).
   if (input.paymentId) {
-    await db.payment.update({ where: { id: input.paymentId }, data: { invoiceId: invoice.id } })
+    await dbc.payment.update({ where: { id: input.paymentId }, data: { invoiceId: invoice.id } })
   }
 
   await logTenantAudit({
@@ -239,7 +249,7 @@ export async function issueInvoice(input: IssueInvoiceInput) {
       currency,
       status: invoice.status,
     },
-  })
+  }, dbc)
 
   return invoice
 }
@@ -250,8 +260,9 @@ function baseAmountMinorSafe(v: number): number {
 
 // ---- queries (tenant-scoped at the API layer) ----------------------------------------
 
-export async function listInvoicesForInstitution(institutionId: string) {
-  return db.invoice.findMany({
+/** PHASE 9 (WP-3b): optional transaction client propagates the tenant GUC. */
+export async function listInvoicesForInstitution(institutionId: string, dbc: Prisma.TransactionClient = db) {
+  return dbc.invoice.findMany({
     where: { institutionId },
     orderBy: { issuedAt: "desc" },
     select: {
@@ -263,8 +274,9 @@ export async function listInvoicesForInstitution(institutionId: string) {
   })
 }
 
-export async function getInvoiceForInstitution(institutionId: string, invoiceId: string) {
-  const invoice = await db.invoice.findUnique({ where: { id: invoiceId } })
+/** PHASE 9 (WP-3b): optional transaction client propagates the tenant GUC. */
+export async function getInvoiceForInstitution(institutionId: string, invoiceId: string, dbc: Prisma.TransactionClient = db) {
+  const invoice = await dbc.invoice.findUnique({ where: { id: invoiceId } })
   if (!invoice || invoice.institutionId !== institutionId) return null
   return invoice
 }

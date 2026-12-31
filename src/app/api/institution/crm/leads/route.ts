@@ -5,12 +5,12 @@
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { crmErrorResponse, paginationParams, parseDate } from "@/lib/crm/api"
 import { requireCrmLeadsAccess, crmLeadScope } from "@/lib/crm/access"
 import { createLead } from "@/lib/crm/leads"
 import { requestMeta } from "@/lib/tenant/audit"
 import { assertRateLimit } from "@/lib/rate-limit"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { CRM_LEAD_STAGES, CRM_LEAD_SOURCES } from "@/lib/crm/constants"
 import { z } from "zod"
 
@@ -58,24 +58,28 @@ export async function GET(req: Request) {
       ]
     }
 
-    const [total, leads] = await Promise.all([
-      db.cRMLead.count({ where }),
-      db.cRMLead.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip,
-        take,
-        include: {
-          assignedTo: { select: { id: true, name: true, email: true } },
-          student: { select: { id: true, name: true } },
-        },
-      }),
-    ])
+    // PHASE 9 (WP-3b): tenant-owned CRMLead reads run on the transaction client
+    // with the tenant GUC set (RLS-safe); guards stay outside.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const [total, leads] = await Promise.all([
+        tx.cRMLead.count({ where }),
+        tx.cRMLead.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          skip,
+          take,
+          include: {
+            assignedTo: { select: { id: true, name: true, email: true } },
+            student: { select: { id: true, name: true } },
+          },
+        }),
+      ])
 
-    return NextResponse.json({
-      leads,
-      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
-      scope,
+      return NextResponse.json({
+        leads,
+        pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+        scope,
+      })
     })
   } catch (e) {
     return crmErrorResponse(e)
@@ -109,37 +113,42 @@ export async function POST(req: Request) {
       if (scope !== "ALL") assignedToUserId = null
     }
 
-    const result = await createLead(
-      access.institution.id,
-      {
-        fullName: body.fullName,
-        email: body.email ?? null,
-        phone: body.phone ?? null,
-        source: body.source,
-        details: (body.details ?? null) as Record<string, unknown> | null,
-        assignedToUserId,
-        studentUserId: body.studentUserId ?? null,
-        followUpAt: body.followUpAt ? new Date(body.followUpAt) : null,
-        followUpNote: body.followUpNote ?? null,
-        actorUserId: access.user.id,
-      },
-      meta,
-    )
+    // PHASE 9 (WP-3b): lead creation (lead + activities + audit + automations)
+    // runs inside the tenant transaction so RLS sees the GUC.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const result = await createLead(
+        access.institution.id,
+        {
+          fullName: body.fullName,
+          email: body.email ?? null,
+          phone: body.phone ?? null,
+          source: body.source,
+          details: (body.details ?? null) as Record<string, unknown> | null,
+          assignedToUserId,
+          studentUserId: body.studentUserId ?? null,
+          followUpAt: body.followUpAt ? new Date(body.followUpAt) : null,
+          followUpNote: body.followUpNote ?? null,
+          actorUserId: access.user.id,
+        },
+        meta,
+        tx,
+      )
 
-    return NextResponse.json(
-      {
-        lead: result.lead,
-        duplicates: result.duplicates.map((d) => ({
-          leadId: d.lead.id,
-          fullName: d.lead.fullName,
-          email: d.lead.email,
-          phone: d.lead.phone,
-          stage: d.lead.stage,
-          matchedOn: d.matchedOn,
-        })),
-      },
-      { status: 201 },
-    )
+      return NextResponse.json(
+        {
+          lead: result.lead,
+          duplicates: result.duplicates.map((d) => ({
+            leadId: d.lead.id,
+            fullName: d.lead.fullName,
+            email: d.lead.email,
+            phone: d.lead.phone,
+            stage: d.lead.stage,
+            matchedOn: d.matchedOn,
+          })),
+        },
+        { status: 201 },
+      )
+    })
   } catch (e) {
     return crmErrorResponse(e)
   }

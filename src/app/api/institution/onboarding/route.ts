@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireActiveInstitution, tenantErrorResponse } from "@/lib/tenant/guard"
 import { OnboardingError, getOnboardingStatus } from "@/lib/onboarding/service"
+import { withUserTransaction } from "@/lib/tenant/client"
 
 /**
  * GET /api/institution/onboarding — the 9-step onboarding read model for the
@@ -12,7 +13,13 @@ import { OnboardingError, getOnboardingStatus } from "@/lib/onboarding/service"
 export async function GET() {
   try {
     const access = await requireActiveInstitution({ anyOfRoles: ["INSTITUTION_ADMIN"] })
-    const onboarding = await getOnboardingStatus(access.institution.id)
+    // PHASE 9 (WP-3b): the read model walks RLS-family tables
+    // (TenantAuditLog/InstitutionSubscription/TenantMembership/
+    // InstitutionSetting/InstitutionModule/ImportJob/OnboardingProgress) —
+    // every query runs on the tenant transaction client.
+    const onboarding = await withUserTransaction(access.user.id, access.institution.id, (tx) =>
+      getOnboardingStatus(access.institution.id, tx),
+    )
     return NextResponse.json(onboarding)
   } catch (e) {
     if (e instanceof OnboardingError) {

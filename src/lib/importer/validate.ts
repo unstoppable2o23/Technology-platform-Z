@@ -29,6 +29,7 @@
 // ============================================================================
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import {
   IMPORT_ENTITY_COLUMNS,
   normalizeHeaderKey,
@@ -297,6 +298,7 @@ export async function classifyAgainstDb(
   entityType: ImportEntityType,
   institutionId: string,
   rows: ParsedEntityRow[],
+  dbc: Prisma.TransactionClient = db,
 ): Promise<Map<number, RowClassification>> {
   const out = new Map<number, RowClassification>()
   if (rows.length === 0) return out
@@ -305,7 +307,7 @@ export async function classifyAgainstDb(
   const usersByEmail = new Map<string, { id: string; email: string }>()
   for (let i = 0; i < emails.length; i += 500) {
     const chunk = emails.slice(i, i + 500)
-    const found = await db.user.findMany({
+    const found = await dbc.user.findMany({
       where: { email: { in: chunk } },
       select: { id: true, email: true },
     })
@@ -316,7 +318,7 @@ export async function classifyAgainstDb(
   const membershipsByUser = new Map<string, { roleKey: string; status: string }>()
   for (let i = 0; i < memberUserIds.length; i += 500) {
     const chunk = memberUserIds.slice(i, i + 500)
-    const ms = await db.tenantMembership.findMany({
+    const ms = await dbc.tenantMembership.findMany({
       where: { institutionId, userId: { in: chunk } },
       select: { userId: true, roleKey: true, status: true },
     })

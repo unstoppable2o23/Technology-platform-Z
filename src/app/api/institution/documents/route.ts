@@ -5,9 +5,9 @@
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { crmErrorResponse, paginationParams } from "@/lib/crm/api"
 import { requireDocumentsAccess } from "@/lib/crm/access"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { DOCUMENT_CATEGORIES, DOCUMENT_VERIFICATION_STATUSES } from "@/lib/crm/constants"
 
 export const dynamic = "force-dynamic"
@@ -31,26 +31,29 @@ export async function GET(req: Request) {
     if (applicationId) where.applicationId = applicationId
     if (q) where.OR = [{ title: { contains: q } }, { fileName: { contains: q } }]
 
-    const [total, documents] = await Promise.all([
-      db.admissionDocument.count({ where }),
-      db.admissionDocument.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip,
-        take,
-        select: {
-          id: true, applicationId: true, studentProfileId: true, category: true,
-          title: true, fileName: true, mimeType: true, sizeKb: true, version: true,
-          verificationStatus: true, verifiedAt: true, rejectionReason: true,
-          expiresAt: true, createdAt: true,
-          application: { select: { applicationNumber: true, applicantName: true } },
-        },
-      }),
-    ])
+    // PHASE 9 (WP-3b): AdmissionDocument reads run on the tenant transaction client.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const [total, documents] = await Promise.all([
+        tx.admissionDocument.count({ where }),
+        tx.admissionDocument.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          skip,
+          take,
+          select: {
+            id: true, applicationId: true, studentProfileId: true, category: true,
+            title: true, fileName: true, mimeType: true, sizeKb: true, version: true,
+            verificationStatus: true, verifiedAt: true, rejectionReason: true,
+            expiresAt: true, createdAt: true,
+            application: { select: { applicationNumber: true, applicantName: true } },
+          },
+        }),
+      ])
 
-    return NextResponse.json({
-      documents,
-      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      return NextResponse.json({
+        documents,
+        pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+      })
     })
   } catch (e) {
     return crmErrorResponse(e)

@@ -1,19 +1,23 @@
 import { NextResponse } from "next/server"
 import { z } from "zod"
-import { db } from "@/lib/db"
 import { tenantErrorResponse } from "@/lib/tenant/guard"
 import { requireBillingAccess } from "@/lib/billing/access"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
+import { withUserTransaction } from "@/lib/tenant/client"
 
 /** GET /api/institution/billing/profile — the institution's billing/GST details. */
 export async function GET() {
   try {
     const access = await requireBillingAccess()
-    const profile = await db.billingProfile.findUnique({
-      where: { institutionId: access.institution.id },
+    // PHASE 9 (WP-3b): BillingProfile is an RLS-family table — read on the
+    // tenant transaction client.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const profile = await tx.billingProfile.findUnique({
+        where: { institutionId: access.institution.id },
+      })
+      return NextResponse.json({ profile })
     })
-    return NextResponse.json({ profile })
   } catch (e) {
     return tenantErrorResponse(e)
   }
@@ -58,41 +62,42 @@ export async function PUT(req: Request) {
       )
     }
     const d = parsed.data
-    const previous = await db.billingProfile.findUnique({
-      where: { institutionId: access.institution.id },
-    })
-    const profile = await db.billingProfile.upsert({
-      where: { institutionId: access.institution.id },
-      update: {
-        ...(d.billingName !== undefined ? { billingName: d.billingName } : {}),
-        ...(d.billingEmail !== undefined ? { billingEmail: d.billingEmail } : {}),
-        ...(d.phone !== undefined ? { phone: d.phone } : {}),
-        ...(d.addressLine1 !== undefined ? { addressLine1: d.addressLine1 } : {}),
-        ...(d.addressLine2 !== undefined ? { addressLine2: d.addressLine2 } : {}),
-        ...(d.city !== undefined ? { city: d.city } : {}),
-        ...(d.state !== undefined ? { state: d.state } : {}),
-        ...(d.postalCode !== undefined ? { postalCode: d.postalCode } : {}),
-        ...(d.country !== undefined ? { country: d.country } : {}),
-        ...(d.gstin !== undefined ? { gstin: d.gstin } : {}),
-        ...(d.pan !== undefined ? { pan: d.pan } : {}),
-        ...(d.taxExempt !== undefined ? { taxExempt: d.taxExempt } : {}),
-      },
-      create: {
-        institutionId: access.institution.id,
-        billingName: d.billingName ?? null,
-        billingEmail: d.billingEmail ?? null,
-        phone: d.phone ?? null,
-        addressLine1: d.addressLine1 ?? null,
-        addressLine2: d.addressLine2 ?? null,
-        city: d.city ?? null,
-        state: d.state ?? null,
-        postalCode: d.postalCode ?? null,
-        country: d.country ?? "IN",
-        gstin: d.gstin ?? null,
-        pan: d.pan ?? null,
-        taxExempt: d.taxExempt ?? false,
-      },
-    })
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const previous = await tx.billingProfile.findUnique({
+        where: { institutionId: access.institution.id },
+      })
+      const profile = await tx.billingProfile.upsert({
+        where: { institutionId: access.institution.id },
+        update: {
+          ...(d.billingName !== undefined ? { billingName: d.billingName } : {}),
+          ...(d.billingEmail !== undefined ? { billingEmail: d.billingEmail } : {}),
+          ...(d.phone !== undefined ? { phone: d.phone } : {}),
+          ...(d.addressLine1 !== undefined ? { addressLine1: d.addressLine1 } : {}),
+          ...(d.addressLine2 !== undefined ? { addressLine2: d.addressLine2 } : {}),
+          ...(d.city !== undefined ? { city: d.city } : {}),
+          ...(d.state !== undefined ? { state: d.state } : {}),
+          ...(d.postalCode !== undefined ? { postalCode: d.postalCode } : {}),
+          ...(d.country !== undefined ? { country: d.country } : {}),
+          ...(d.gstin !== undefined ? { gstin: d.gstin } : {}),
+          ...(d.pan !== undefined ? { pan: d.pan } : {}),
+          ...(d.taxExempt !== undefined ? { taxExempt: d.taxExempt } : {}),
+        },
+        create: {
+          institutionId: access.institution.id,
+          billingName: d.billingName ?? null,
+          billingEmail: d.billingEmail ?? null,
+          phone: d.phone ?? null,
+          addressLine1: d.addressLine1 ?? null,
+          addressLine2: d.addressLine2 ?? null,
+          city: d.city ?? null,
+          state: d.state ?? null,
+          postalCode: d.postalCode ?? null,
+          country: d.country ?? "IN",
+          gstin: d.gstin ?? null,
+          pan: d.pan ?? null,
+          taxExempt: d.taxExempt ?? false,
+        },
+      })
     await logTenantAudit({
       institutionId: access.institution.id,
       actorUserId: access.user.id,
@@ -104,8 +109,9 @@ export async function PUT(req: Request) {
         : null,
       newValue: { gstin: profile.gstin, taxExempt: profile.taxExempt, billingName: profile.billingName },
       ...requestMeta(req),
-    })
+    }, tx)
     return NextResponse.json({ profile })
+    })
   } catch (e) {
     return tenantErrorResponse(e)
   }

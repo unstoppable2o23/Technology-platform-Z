@@ -12,6 +12,7 @@ import { requireCrmLeadsAccess } from "@/lib/crm/access"
 import { validateLeadImportCsv } from "@/lib/crm/csv"
 import { importLeadRows } from "@/lib/crm/leads"
 import { requestMeta } from "@/lib/tenant/audit"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { assertRateLimit } from "@/lib/rate-limit"
 
 export const dynamic = "force-dynamic"
@@ -41,14 +42,18 @@ export async function POST(req: Request) {
     }
 
     const parsed = validateLeadImportCsv(csv)
-    const outcome = await importLeadRows(access.institution.id, parsed.rows, access.user.id, meta)
+    // PHASE 9 (WP-3b): the whole import (leads + activities + audits) runs
+    // inside the tenant transaction so RLS sees the GUC.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const outcome = await importLeadRows(access.institution.id, parsed.rows, access.user.id, meta, tx)
 
-    return NextResponse.json({
-      created: outcome.created,
-      duplicatesFlagged: outcome.duplicatesFlagged,
-      skipped: outcome.skipped,
-      validationErrors: parsed.errors,
-      importErrors: outcome.errors,
+      return NextResponse.json({
+        created: outcome.created,
+        duplicatesFlagged: outcome.duplicatesFlagged,
+        skipped: outcome.skipped,
+        validationErrors: parsed.errors,
+        importErrors: outcome.errors,
+      })
     })
   } catch (e) {
     return crmErrorResponse(e)

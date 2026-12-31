@@ -8,6 +8,7 @@
 // ============================================================================
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 import {
@@ -32,19 +33,25 @@ export type DuplicateMatch = {
  * Detect duplicate enquiries WITHIN the institution by exact normalised
  * email or phone (active pipeline only — LOST leads do not block a fresh
  * enquiry). Tenant-scoped by construction.
+ *
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter)
+ * lets callers propagate the transaction-scoped tenant GUC. Institution-route
+ * call sites pass the withUserTransaction client; other callers keep the
+ * shared-client default (behaviour identical).
  */
 export async function findLeadDuplicates(
   institutionId: string,
   email: string | null,
   phone: string | null,
   excludeLeadId?: string,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<DuplicateMatch[]> {
   const or: Array<Record<string, unknown>> = []
   if (email) or.push({ email })
   if (phone) or.push({ phone })
   if (or.length === 0) return []
 
-  const candidates = await db.cRMLead.findMany({
+  const candidates = await dbc.cRMLead.findMany({
     where: {
       institutionId,
       stage: { not: "LOST" },
@@ -88,6 +95,7 @@ export async function createLead(
   institutionId: string,
   input: CreateLeadInput,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<CreateLeadResult> {
   const email = normalizeEmail(input.email)
   const phone = normalizePhone(input.phone)
@@ -95,10 +103,10 @@ export async function createLead(
     throw new Error("VALIDATION: a lead needs at least one of email or phone")
   }
 
-  const duplicates = await findLeadDuplicates(institutionId, email, phone)
+  const duplicates = await findLeadDuplicates(institutionId, email, phone, undefined, dbc)
   const duplicateOfId = duplicates[0]?.lead.id ?? null
 
-  const lead = await db.cRMLead.create({
+  const lead = await dbc.cRMLead.create({
     data: {
       institutionId,
       fullName: input.fullName.slice(0, 120),
@@ -117,7 +125,7 @@ export async function createLead(
     },
   })
 
-  await db.leadActivity.create({
+  await dbc.leadActivity.create({
     data: {
       institutionId,
       leadId: lead.id,
@@ -127,7 +135,7 @@ export async function createLead(
     },
   })
   if (duplicateOfId) {
-    await db.leadActivity.create({
+    await dbc.leadActivity.create({
       data: {
         institutionId,
         leadId: lead.id,
@@ -146,13 +154,13 @@ export async function createLead(
     entityId: lead.id,
     newValue: { fullName: lead.fullName, email: lead.email, phone: lead.phone, source: lead.source, duplicateOfId },
     ...meta,
-  })
+  }, dbc)
 
   // Non-decisional automations (never throws into the request path).
   await fireWorkflowTrigger(institutionId, "LEAD_CREATED", "CRMLead", lead.id, {
     leadId: lead.id,
     fullName: lead.fullName,
-  }).catch((e) => console.error("[crm] LEAD_CREATED workflow failed:", e))
+  }, dbc).catch((e) => console.error("[crm] LEAD_CREATED workflow failed:", e))
 
   return { lead, duplicates }
 }
@@ -176,8 +184,9 @@ export async function updateLead(
   input: UpdateLeadInput,
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
-  const existing = await db.cRMLead.findFirst({ where: { id: leadId, institutionId } })
+  const existing = await dbc.cRMLead.findFirst({ where: { id: leadId, institutionId } })
   if (!existing) throw new Error("NOT_FOUND")
 
   const data: Record<string, unknown> = {}
@@ -214,19 +223,19 @@ export async function updateLead(
 
   if (Object.keys(data).length === 0) return existing
 
-  const updated = await db.cRMLead.update({ where: { id: leadId }, data })
+  const updated = await dbc.cRMLead.update({ where: { id: leadId }, data })
 
   // Re-check duplicates when identity fields changed.
   if (data.email !== undefined || data.phone !== undefined) {
-    const dups = await findLeadDuplicates(institutionId, updated.email, updated.phone, leadId)
+    const dups = await findLeadDuplicates(institutionId, updated.email, updated.phone, leadId, dbc)
     const dupId = dups[0]?.lead.id ?? null
     if (dupId !== existing.duplicateOfId) {
-      await db.cRMLead.update({ where: { id: leadId }, data: { duplicateOfId: dupId } })
+      await dbc.cRMLead.update({ where: { id: leadId }, data: { duplicateOfId: dupId } })
     }
   }
 
   if (data.source !== undefined) {
-    await db.leadActivity.create({
+    await dbc.leadActivity.create({
       data: {
         institutionId,
         leadId,
@@ -237,7 +246,7 @@ export async function updateLead(
     })
   }
   if (input.followUpAt !== undefined) {
-    await db.leadActivity.create({
+    await dbc.leadActivity.create({
       data: {
         institutionId,
         leadId,
@@ -259,7 +268,7 @@ export async function updateLead(
     oldValue: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.from])),
     newValue: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, v.to])),
     ...meta,
-  })
+  }, dbc)
 
   return updated
 }
@@ -273,8 +282,9 @@ export async function changeLeadStage(
   actorUserId: string,
   meta: TenantMeta,
   options: { lostReason?: string | null } = {},
+  dbc: Prisma.TransactionClient = db,
 ) {
-  const lead = await db.cRMLead.findFirst({ where: { id: leadId, institutionId } })
+  const lead = await dbc.cRMLead.findFirst({ where: { id: leadId, institutionId } })
   if (!lead) throw new Error("NOT_FOUND")
 
   if (!(CRM_LEAD_STAGES as readonly string[]).includes(toStage)) {
@@ -296,9 +306,9 @@ export async function changeLeadStage(
     data.followUpAt = d
   }
 
-  const updated = await db.cRMLead.update({ where: { id: leadId }, data })
+  const updated = await dbc.cRMLead.update({ where: { id: leadId }, data })
 
-  await db.leadActivity.create({
+  await dbc.leadActivity.create({
     data: {
       institutionId,
       leadId,
@@ -317,7 +327,7 @@ export async function changeLeadStage(
     oldValue: { stage: from },
     newValue: { stage: toStage, lostReason: options.lostReason ?? null },
     ...meta,
-  })
+  }, dbc)
 
   return updated
 }
@@ -330,13 +340,14 @@ export async function assignLead(
   assignedToUserId: string | null,
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
-  const lead = await db.cRMLead.findFirst({ where: { id: leadId, institutionId } })
+  const lead = await dbc.cRMLead.findFirst({ where: { id: leadId, institutionId } })
   if (!lead) throw new Error("NOT_FOUND")
 
   if (assignedToUserId) {
     // The assignee must hold an ACTIVE membership in THIS institution.
-    const membership = await db.tenantMembership.findUnique({
+    const membership = await dbc.tenantMembership.findUnique({
       where: { userId_institutionId: { userId: assignedToUserId, institutionId } },
       select: { status: true, roleKey: true },
     })
@@ -345,12 +356,12 @@ export async function assignLead(
     }
   }
 
-  const updated = await db.cRMLead.update({
+  const updated = await dbc.cRMLead.update({
     where: { id: leadId },
     data: { assignedToUserId, assignedAt: assignedToUserId ? new Date() : null },
   })
 
-  await db.leadActivity.create({
+  await dbc.leadActivity.create({
     data: {
       institutionId,
       leadId,
@@ -369,7 +380,7 @@ export async function assignLead(
     oldValue: { assignedToUserId: lead.assignedToUserId },
     newValue: { assignedToUserId },
     ...meta,
-  })
+  }, dbc)
 
   return updated
 }
@@ -381,11 +392,12 @@ export async function bulkAssignLeads(
   assignedToUserId: string | null,
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
   const results: Array<{ leadId: string; ok: boolean; error?: string }> = []
   // membership verified ONCE — same institution for the whole batch
   if (assignedToUserId) {
-    const membership = await db.tenantMembership.findUnique({
+    const membership = await dbc.tenantMembership.findUnique({
       where: { userId_institutionId: { userId: assignedToUserId, institutionId } },
       select: { status: true },
     })
@@ -395,7 +407,7 @@ export async function bulkAssignLeads(
   }
   for (const leadId of leadIds.slice(0, 200)) {
     try {
-      const lead = await db.cRMLead.findFirst({
+      const lead = await dbc.cRMLead.findFirst({
         where: { id: leadId, institutionId },
         select: { id: true },
       })
@@ -403,11 +415,11 @@ export async function bulkAssignLeads(
         results.push({ leadId, ok: false, error: "NOT_FOUND" })
         continue
       }
-      await db.cRMLead.update({
+      await dbc.cRMLead.update({
         where: { id: leadId },
         data: { assignedToUserId, assignedAt: assignedToUserId ? new Date() : null },
       })
-      await db.leadActivity.create({
+      await dbc.leadActivity.create({
         data: {
           institutionId,
           leadId,
@@ -429,7 +441,7 @@ export async function bulkAssignLeads(
     entityType: "CRMLead",
     newValue: { count: results.filter((r) => r.ok).length, assignedToUserId, total: leadIds.length },
     ...meta,
-  })
+  }, dbc)
 
   return results
 }
@@ -442,11 +454,12 @@ export async function addLeadActivity(
   input: { type: string; content: string; occurredAt?: Date | null; markContacted?: boolean },
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
-  const lead = await db.cRMLead.findFirst({ where: { id: leadId, institutionId }, select: { id: true } })
+  const lead = await dbc.cRMLead.findFirst({ where: { id: leadId, institutionId }, select: { id: true } })
   if (!lead) throw new Error("NOT_FOUND")
 
-  const activity = await db.leadActivity.create({
+  const activity = await dbc.leadActivity.create({
     data: {
       institutionId,
       leadId,
@@ -463,7 +476,7 @@ export async function addLeadActivity(
   }
   if (input.markContacted) data.lastContactedAt = input.occurredAt ?? new Date()
   if (Object.keys(data).length > 0) {
-    await db.cRMLead.update({ where: { id: leadId }, data })
+    await dbc.cRMLead.update({ where: { id: leadId }, data })
   }
 
   await logTenantAudit({
@@ -474,7 +487,7 @@ export async function addLeadActivity(
     entityId: activity.id,
     newValue: { leadId, type: input.type },
     ...meta,
-  })
+  }, dbc)
 
   return activity
 }
@@ -505,6 +518,7 @@ export async function importLeadRows(
   rows: LeadImportRow[],
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<ImportOutcome> {
   const outcome: ImportOutcome = { created: 0, duplicatesFlagged: 0, skipped: 0, errors: [], leadIds: [] }
 
@@ -521,6 +535,7 @@ export async function importLeadRows(
           actorUserId,
         },
         meta,
+        dbc,
       )
       outcome.created += 1
       if (duplicates.length > 0) outcome.duplicatesFlagged += 1
@@ -542,7 +557,7 @@ export async function importLeadRows(
     entityType: "CRMLead",
     newValue: { created: outcome.created, duplicatesFlagged: outcome.duplicatesFlagged, skipped: outcome.skipped },
     ...meta,
-  })
+  }, dbc)
 
   return outcome
 }

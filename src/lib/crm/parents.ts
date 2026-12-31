@@ -17,6 +17,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "crypto"
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { PARENT_ACCESS_SCOPES } from "@/lib/crm/constants"
 
@@ -51,19 +52,25 @@ export type InviteParentResult =
  * in the institution; the parent account must exist and hold a PARENT
  * membership (institution-level parent role from Phase 2). The invitation
  * token is returned ONCE and stored hashed.
+ *
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter)
+ * propagates the transaction-scoped tenant GUC; institution-route call sites
+ * pass the withUserTransaction client, all other callers keep the shared
+ * default (behaviour identical).
  */
 export async function inviteParent(
   input: InviteParentInput,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<InviteParentResult> {
-  const studentMembership = await db.tenantMembership.findUnique({
+  const studentMembership = await dbc.tenantMembership.findUnique({
     where: { userId_institutionId: { userId: input.studentUserId, institutionId: input.institutionId } },
     select: { status: true, roleKey: true },
   })
   if (!studentMembership || studentMembership.status !== "ACTIVE" || studentMembership.roleKey !== "STUDENT") {
     return { ok: false, error: "Student is not an active member of this institution" }
   }
-  const parentMembership = await db.tenantMembership.findUnique({
+  const parentMembership = await dbc.tenantMembership.findUnique({
     where: { userId_institutionId: { userId: input.parentUserId, institutionId: input.institutionId } },
     select: { status: true, roleKey: true },
   })
@@ -71,7 +78,7 @@ export async function inviteParent(
     return { ok: false, error: "The invited account does not hold an active PARENT membership in this institution" }
   }
 
-  const existing = await db.parentStudentLink.findUnique({
+  const existing = await dbc.parentStudentLink.findUnique({
     where: {
       institutionId_parentUserId_studentUserId: {
         institutionId: input.institutionId,
@@ -110,8 +117,8 @@ export async function inviteParent(
   }
 
   const link = existing
-    ? await db.parentStudentLink.update({ where: { id: existing.id }, data })
-    : await db.parentStudentLink.create({
+    ? await dbc.parentStudentLink.update({ where: { id: existing.id }, data })
+    : await dbc.parentStudentLink.create({
         data: {
           institutionId: input.institutionId,
           parentUserId: input.parentUserId,
@@ -129,7 +136,7 @@ export async function inviteParent(
     entityId: link.id,
     newValue: { parentUserId: input.parentUserId, studentUserId: input.studentUserId, scope },
     ...meta,
-  })
+  }, dbc)
 
   return { ok: true, linkId: link.id, invitationToken: token, expiresAt }
 }
@@ -140,8 +147,9 @@ export async function acceptParentInvitation(
   institutionId: string,
   token: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<{ ok: true; linkId: string } | { ok: false; error: string }> {
-  const link = await db.parentStudentLink.findFirst({
+  const link = await dbc.parentStudentLink.findFirst({
     where: { parentUserId, institutionId, status: "PENDING_INVITE" },
     select: { id: true, invitationTokenHash: true, tokenExpiresAt: true },
   })
@@ -153,7 +161,7 @@ export async function acceptParentInvitation(
     return { ok: false, error: "Invitation expired — ask the institution to resend" }
   }
 
-  await db.parentStudentLink.update({
+  await dbc.parentStudentLink.update({
     where: { id: link.id },
     data: { status: "PENDING_CONSENT", invitationTokenHash: null },
   })
@@ -165,7 +173,7 @@ export async function acceptParentInvitation(
     entityType: "ParentStudentLink",
     entityId: link.id,
     ...meta,
-  })
+  }, dbc)
 
   return { ok: true, linkId: link.id }
 }
@@ -177,14 +185,15 @@ export async function setStudentConsent(
   grant: boolean,
   method: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const link = await db.parentStudentLink.findFirst({
+  const link = await dbc.parentStudentLink.findFirst({
     where: { id: linkId, studentUserId, status: { in: ["PENDING_INVITE", "PENDING_CONSENT"] } },
     select: { id: true, institutionId: true, status: true },
   })
   if (!link) return { ok: false, error: "No link awaiting your consent" }
 
-  await db.parentStudentLink.update({
+  await dbc.parentStudentLink.update({
     where: { id: link.id },
     data: {
       consentStatus: grant ? "GRANTED" : "DECLINED",
@@ -203,7 +212,7 @@ export async function setStudentConsent(
     entityId: link.id,
     newValue: { method },
     ...meta,
-  })
+  }, dbc)
 
   return { ok: true }
 }
@@ -217,8 +226,9 @@ export async function verifyParentLink(
   linkId: string,
   verifierUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const link = await db.parentStudentLink.findFirst({
+  const link = await dbc.parentStudentLink.findFirst({
     where: { id: linkId, institutionId },
     select: { id: true, status: true, consentStatus: true },
   })
@@ -227,7 +237,7 @@ export async function verifyParentLink(
     return { ok: false, error: "Student consent is required before the link can be verified" }
   }
 
-  await db.parentStudentLink.update({
+  await dbc.parentStudentLink.update({
     where: { id: link.id },
     data: { status: "ACTIVE", verifiedByUserId: verifierUserId, verifiedAt: new Date() },
   })
@@ -241,7 +251,7 @@ export async function verifyParentLink(
     oldValue: { status: link.status },
     newValue: { status: "ACTIVE" },
     ...meta,
-  })
+  }, dbc)
 
   return { ok: true }
 }
@@ -251,13 +261,14 @@ export async function revokeParentLink(
   linkId: string,
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<void> {
-  const link = await db.parentStudentLink.findFirst({
+  const link = await dbc.parentStudentLink.findFirst({
     where: { id: linkId, institutionId },
     select: { id: true, status: true },
   })
   if (!link) throw new Error("NOT_FOUND")
-  await db.parentStudentLink.update({
+  await dbc.parentStudentLink.update({
     where: { id: link.id },
     data: { status: "REVOKED", invitationTokenHash: null },
   })
@@ -270,7 +281,7 @@ export async function revokeParentLink(
     oldValue: { status: link.status },
     newValue: { status: "REVOKED" },
     ...meta,
-  })
+  }, dbc)
 }
 
 // ---- Parent-facing access resolution (the ONLY sanctioned path) --------------
@@ -288,8 +299,8 @@ export type LinkedChild = {
  * Resolve the parent's ACTIVE links. status=ACTIVE means consent GRANTED and
  * institution verification completed — anything else returns nothing.
  */
-export async function listActiveParentLinks(parentUserId: string): Promise<LinkedChild[]> {
-  const links = await db.parentStudentLink.findMany({
+export async function listActiveParentLinks(parentUserId: string, dbc: Prisma.TransactionClient = db): Promise<LinkedChild[]> {
+  const links = await dbc.parentStudentLink.findMany({
     where: { parentUserId, status: "ACTIVE" },
     include: { student: { select: { id: true, name: true } } },
   })
@@ -311,8 +322,9 @@ export async function assertParentCanReadStudent(
   parentUserId: string,
   studentUserId: string,
   requiredScope?: (typeof PARENT_ACCESS_SCOPES)[number],
+  dbc: Prisma.TransactionClient = db,
 ): Promise<{ ok: true; linkId: string; scope: Record<string, boolean> } | { ok: false }> {
-  const link = await db.parentStudentLink.findFirst({
+  const link = await dbc.parentStudentLink.findFirst({
     where: { parentUserId, studentUserId, status: "ACTIVE" },
     select: { id: true, accessScope: true },
   })

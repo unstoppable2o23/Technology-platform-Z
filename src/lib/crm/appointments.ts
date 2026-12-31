@@ -8,13 +8,14 @@
 // ============================================================================
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { DEFAULT_INSTITUTION_TIMEZONE } from "@/lib/crm/constants"
 
 export type TenantMeta = { ip: string | null; userAgent: string | null }
 
-export async function getInstitutionTimezone(institutionId: string): Promise<string> {
-  const row = await db.institutionSetting.findUnique({
+export async function getInstitutionTimezone(institutionId: string, dbc: Prisma.TransactionClient = db): Promise<string> {
+  const row = await dbc.institutionSetting.findUnique({
     where: { institutionId_key: { institutionId, key: "timezone" } },
     select: { value: true },
   })
@@ -23,7 +24,7 @@ export async function getInstitutionTimezone(institutionId: string): Promise<str
 
 /** Overlapping booking check — shared by create and reschedule. */
 async function hasConflictingBooking(
-  tx: Parameters<Parameters<typeof db.$transaction>[0]>[0],
+  tx: Prisma.TransactionClient,
   institutionId: string,
   counsellorUserId: string,
   start: Date,
@@ -63,13 +64,14 @@ export async function bookAppointment(
   institutionId: string,
   input: BookAppointmentInput,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
   const duration = Math.max(5, Math.min(480, Math.round(input.durationMinutes)))
   const end = new Date(input.scheduledStart.getTime() + duration * 60_000)
-  const timezone = await getInstitutionTimezone(institutionId)
+  const timezone = await getInstitutionTimezone(institutionId, dbc)
 
   // counsellor must be an ACTIVE member of THIS institution
-  const membership = await db.tenantMembership.findUnique({
+  const membership = await dbc.tenantMembership.findUnique({
     where: { userId_institutionId: { userId: input.counsellorUserId, institutionId } },
     select: { status: true, roleKey: true },
   })
@@ -77,7 +79,7 @@ export async function bookAppointment(
     throw new Error("VALIDATION: counsellor is not an active member of this institution")
   }
   if (input.studentUserId) {
-    const studentMembership = await db.tenantMembership.findUnique({
+    const studentMembership = await dbc.tenantMembership.findUnique({
       where: { userId_institutionId: { userId: input.studentUserId, institutionId } },
       select: { status: true },
     })
@@ -89,9 +91,13 @@ export async function bookAppointment(
     throw new Error("VALIDATION: appointment cannot be scheduled in the past")
   }
 
-  const appointment = await db.$transaction(async (tx) => {
+  // PHASE 9 (WP-3b): when the caller already provides a transaction client
+  // (withUserTransaction), the conflict-check + create run on THAT client — the
+  // outer transaction provides the atomicity. Standalone callers keep the
+  // original dedicated db.$transaction (behaviour identical).
+  const createInClient = async (client: Prisma.TransactionClient) => {
     const conflict = await hasConflictingBooking(
-      tx,
+      client,
       institutionId,
       input.counsellorUserId,
       input.scheduledStart,
@@ -100,7 +106,7 @@ export async function bookAppointment(
     if (conflict) {
       throw new Error("CONFLICT: the counsellor already has a booking overlapping this time slot")
     }
-    return tx.counsellingAppointment.create({
+    return client.counsellingAppointment.create({
       data: {
         institutionId,
         counsellorUserId: input.counsellorUserId,
@@ -116,7 +122,8 @@ export async function bookAppointment(
         timezone,
       },
     })
-  })
+  }
+  const appointment = dbc === db ? await db.$transaction((tx) => createInClient(tx)) : await createInClient(dbc)
 
   await logTenantAudit({
     institutionId,
@@ -132,7 +139,7 @@ export async function bookAppointment(
       status: appointment.status,
     },
     ...meta,
-  })
+  }, dbc)
 
   return appointment
 }
@@ -153,8 +160,9 @@ export async function rescheduleAppointment(
   input: RescheduleAppointmentInput,
   actorUserId: string,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
-  const original = await db.counsellingAppointment.findFirst({
+  const original = await dbc.counsellingAppointment.findFirst({
     where: { id: appointmentId, institutionId },
   })
   if (!original) throw new Error("NOT_FOUND")
@@ -165,9 +173,13 @@ export async function rescheduleAppointment(
   const duration = Math.max(5, Math.min(480, Math.round(input.durationMinutes)))
   const newEnd = new Date(input.newStart.getTime() + duration * 60_000)
 
-  const successor = await db.$transaction(async (tx) => {
+  // PHASE 9 (WP-3b): identical transaction-client strategy to bookAppointment —
+  // conflict-check + successor create run on the caller's transaction client
+  // when provided (the outer transaction is the atomicity boundary), else the
+  // original dedicated db.$transaction.
+  const rescheduleInClient = async (client: Prisma.TransactionClient) => {
     const conflict = await hasConflictingBooking(
-      tx,
+      client,
       institutionId,
       original.counsellorUserId,
       input.newStart,
@@ -177,11 +189,11 @@ export async function rescheduleAppointment(
     if (conflict) {
       throw new Error("CONFLICT: the counsellor already has a booking overlapping the new time slot")
     }
-    await tx.counsellingAppointment.update({
+    await client.counsellingAppointment.update({
       where: { id: original.id },
       data: { status: "RESCHEDULED" },
     })
-    return tx.counsellingAppointment.create({
+    return client.counsellingAppointment.create({
       data: {
         institutionId,
         counsellorUserId: original.counsellorUserId,
@@ -198,7 +210,8 @@ export async function rescheduleAppointment(
         rescheduledFromId: original.id,
       },
     })
-  })
+  }
+  const successor = dbc === db ? await db.$transaction((tx) => rescheduleInClient(tx)) : await rescheduleInClient(dbc)
 
   await logTenantAudit({
     institutionId,
@@ -209,7 +222,7 @@ export async function rescheduleAppointment(
     oldValue: { appointmentId: original.id, start: original.scheduledStart.toISOString() },
     newValue: { start: input.newStart.toISOString(), end: newEnd.toISOString(), note: input.note ?? null },
     ...meta,
-  })
+  }, dbc)
 
   return successor
 }
@@ -221,8 +234,9 @@ export async function changeAppointmentStatus(
   actorUserId: string,
   meta: TenantMeta,
   options: { cancelledReason?: string | null; followUpAt?: Date | null } = {},
+  dbc: Prisma.TransactionClient = db,
 ) {
-  const appointment = await db.counsellingAppointment.findFirst({
+  const appointment = await dbc.counsellingAppointment.findFirst({
     where: { id: appointmentId, institutionId },
   })
   if (!appointment) throw new Error("NOT_FOUND")
@@ -235,7 +249,7 @@ export async function changeAppointmentStatus(
     throw new Error(`VALIDATION: cannot move appointment from ${appointment.status} to ${toStatus}`)
   }
 
-  const updated = await db.counsellingAppointment.update({
+  const updated = await dbc.counsellingAppointment.update({
     where: { id: appointmentId },
     data: {
       status: toStatus,
@@ -253,7 +267,7 @@ export async function changeAppointmentStatus(
     oldValue: { status: appointment.status },
     newValue: { status: toStatus, cancelledReason: options.cancelledReason ?? null },
     ...meta,
-  })
+  }, dbc)
 
   return updated
 }
@@ -274,9 +288,10 @@ export async function recordCounsellingSession(
     durationMinutes?: number | null
   },
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ) {
   if (input.appointmentId) {
-    const appt = await db.counsellingAppointment.findFirst({
+    const appt = await dbc.counsellingAppointment.findFirst({
       where: { id: input.appointmentId, institutionId },
       select: { id: true, status: true, counsellorUserId: true },
     })
@@ -286,7 +301,7 @@ export async function recordCounsellingSession(
     }
   }
 
-  const session = await db.counsellingSession.create({
+  const session = await dbc.counsellingSession.create({
     data: {
       institutionId,
       appointmentId: input.appointmentId ?? null,
@@ -303,7 +318,7 @@ export async function recordCounsellingSession(
   })
 
   if (input.followUpRequired) {
-    await db.institutionTask.create({
+    await dbc.institutionTask.create({
       data: {
         institutionId,
         title: `Counselling follow-up: session ${session.id.slice(-6)}`,
@@ -326,7 +341,7 @@ export async function recordCounsellingSession(
     entityId: session.id,
     newValue: { appointmentId: input.appointmentId ?? null, followUpRequired: input.followUpRequired },
     ...meta,
-  })
+  }, dbc)
 
   return session
 }
