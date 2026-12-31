@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { hashPassword } from "@/lib/password"
 import { defaultPermissionsFor, setUserPermissions } from "@/lib/permissions"
+import { assertRateLimit, RateLimitExceeded } from "@/lib/rate-limit"
+import { logger } from "@/lib/observability/logger"
 
 /**
  * Student signup.
@@ -17,13 +19,22 @@ import { defaultPermissionsFor, setUserPermissions } from "@/lib/permissions"
  */
 export async function POST(req: Request) {
   try {
+    // Phase 8 security hardening: brute-force/abuse throttle on public signup
+    // (5 attempts per minute per IP — signup is a low-frequency action).
+    const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown"
+    assertRateLimit(`signup:${ip}`, 5, 60_000)
+
     const body = await req.json()
     const { name, email, password, counsellorReferralId } = body
     if (!name || !email || !password) {
       return NextResponse.json({ error: "All fields are required" }, { status: 400 })
     }
-    if (password.length < 6) {
-      return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 })
+    if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return NextResponse.json({ error: "A valid email address is required" }, { status: 400 })
+    }
+    // Phase 8 security audit: raised from 6 to 8 characters (OWASP guidance).
+    if (typeof password !== "string" || password.length < 8) {
+      return NextResponse.json({ error: "Password must be at least 8 characters" }, { status: 400 })
     }
     const existing = await db.user.findUnique({ where: { email: email.toLowerCase() } })
     if (existing) {
@@ -97,7 +108,10 @@ export async function POST(req: Request) {
       institutionId: studentInstitutionId,
     })
   } catch (e) {
-    console.error("Signup error:", e)
+    if (e instanceof RateLimitExceeded) {
+      return NextResponse.json({ error: "Too many signup attempts — please try again shortly" }, { status: 429 })
+    }
+    logger.error("signup.error", { error: e instanceof Error ? e.message : String(e) })
     return NextResponse.json({ error: "Server error" }, { status: 500 })
   }
 }

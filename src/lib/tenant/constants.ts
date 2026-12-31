@@ -329,12 +329,20 @@ export const INSTITUTION_SETTING_KEYS = {
   BRANDING_FAVICON: "branding.favicon",
   EMAIL_TEMPLATES: "emailTemplates",
   PUBLIC_SITE: "publicSite",
+  // Phase 8 — privacy operations. Integer number of days after which
+  // TenantAuditLog rows for this institution are pruned by the
+  // audit_retention_prune job. Unset = keep forever (default, honest).
+  PRIVACY_AUDIT_RETENTION_DAYS: "privacy.audit_retention_days",
 } as const
 export type InstitutionSettingKey = (typeof INSTITUTION_SETTING_KEYS)[keyof typeof INSTITUTION_SETTING_KEYS]
 
 // ---- Audit action vocabulary ------------------------------------------------
 
 export const TENANT_AUDIT_ACTIONS = {
+  // Phase 8 — privacy operations
+  PRIVACY_RETENTION_UPDATED: "PRIVACY_RETENTION_UPDATED",
+  PRIVACY_DATA_EXPORTED: "PRIVACY_DATA_EXPORTED",
+  PASSWORD_RESET_BY_ADMIN: "PASSWORD_RESET_BY_ADMIN",
   INSTITUTION_REGISTERED: "INSTITUTION_REGISTERED",
   INSTITUTION_CREATED: "INSTITUTION_CREATED",
   INSTITUTION_UPDATED: "INSTITUTION_UPDATED",

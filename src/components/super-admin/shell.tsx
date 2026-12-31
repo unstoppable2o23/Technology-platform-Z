@@ -18,6 +18,8 @@ import {
   TrendingUp,
   Users,
   GraduationCap,
+  Activity,
+  HeartPulse,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -71,6 +73,13 @@ const NAV = [
   {
     group: "Compliance",
     items: [{ title: "Audit Logs", href: "/super-admin/audit-logs", icon: ScrollText, exact: false }],
+  },
+  {
+    group: "Production",
+    items: [
+      { title: "System Health", href: "/super-admin/system-health", icon: HeartPulse, exact: false },
+      { title: "Tenant Health", href: "/super-admin/tenant-health", icon: Activity, exact: false },
+    ],
   },
 ]
 

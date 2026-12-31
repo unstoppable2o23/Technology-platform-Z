@@ -959,6 +959,7 @@ model Institution {
   modules                   InstitutionModule[]
   domains                   InstitutionDomain[]
   tenantAuditLogs           TenantAuditLog[]
+  platformJobs              PlatformJob[]
   // ---- Phase 5: commercialisation relations ----
   subscription              InstitutionSubscription?
   billingProfile            BillingProfile?
@@ -1906,4 +1907,40 @@ model WorkflowExecution {
 
   @@index([workflowId, executedAt])
   @@index([institutionId, trigger, executedAt])
+}
+
+// ============================================================================
+// Phase 8 — persistent background job queue
+// ============================================================================
+// Reliable, DB-backed job-processing foundation (never browser timers).
+// Jobs are enqueued by application code or operators and processed by the
+// runner (scripts/jobs-tick.ts or POST /api/jobs/tick protected by
+// JOBS_TICK_SECRET). Idempotency: (name, idempotencyKey) is unique — a
+// repeated enqueue with the same key is a no-op, and handlers must tolerate
+// re-execution. Retry: FAILED attempts with attempts < maxAttempts return to
+// PENDING with exponential backoff on runAt; otherwise FAILED (terminal).
+model PlatformJob {
+  id             String    @id @default(cuid())
+  name           String    // registry key in src/lib/jobs/handlers.ts
+  institutionId  String?   // tenant-scoped job (null = platform-level job)
+  // PENDING | RUNNING | SUCCEEDED | FAILED | CANCELLED
+  status         String    @default("PENDING")
+  payload        String    @default("{}") // JSON handler arguments
+  idempotencyKey String?   // caller-supplied dedup key (unique per name)
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(3)
+  runAt          DateTime  @default(now()) // next eligible run time
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  lastError      String?
+  result         String?   // JSON summary of the last successful run
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  institution Institution? @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@unique([name, idempotencyKey])
+  @@index([status, runAt])
+  @@index([institutionId, name, status])
+  @@map("platform_jobs")
 }

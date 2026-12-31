@@ -27,6 +27,10 @@
     "seed:plans": "tsx scripts/phase5-seed-plans.ts",
     "test:phase5": "tsx scripts/test-phase5-billing.ts",
     "test:phase5:e2e": "tsx scripts/test-phase5-security-e2e.ts",
+    "test:phase8:jobs": "tsx scripts/p8/test-phase8-jobs.ts",
+    "test:phase8:security": "tsx scripts/p8/test-phase8-security.ts",
+    "jobs:tick": "tsx scripts/jobs-tick.ts",
+    "db:restore:verify": "tsx scripts/phase8-restore-db.ts",
     "admin:promote": "tsx scripts/promote-super-admin.ts"
   },
   "dependencies": {

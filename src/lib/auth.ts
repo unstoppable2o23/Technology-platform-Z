@@ -68,5 +68,16 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
   },
-  secret: process.env.NEXTAUTH_SECRET || "studyabroad-career-dev-secret-key-2024",
+  // Phase 8 security hardening: the hardcoded fallback secret is ONLY allowed
+  // outside production. In production a missing NEXTAUTH_SECRET must fail the
+  // deployment loudly instead of silently signing tokens with a public value.
+  secret:
+    process.env.NEXTAUTH_SECRET ||
+    (process.env.NODE_ENV !== "production"
+      ? "studyabroad-career-dev-secret-key-2024"
+      : (() => {
+          throw new Error(
+            "FATAL: NEXTAUTH_SECRET is not set — refusing to start in production with the development fallback secret. Set NEXTAUTH_SECRET (see docs/phase8-environment-variables.md).",
+          )
+        })()),
 }
