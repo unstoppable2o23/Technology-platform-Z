@@ -2,6 +2,16 @@ import type { NextAuthOptions } from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import { db } from "@/lib/db"
 import { verifyPassword } from "@/lib/password"
+// Phase 9 (WP-2): per-account login throttle. The lock check returns the SAME
+// generic null as unknown-account/wrong-password, so lock state is never
+// revealed; failures are recorded only for bad passwords and cleared on
+// success. See src/lib/security/login-throttle.ts for the design.
+import {
+  getAccountLockState,
+  recordLoginFailure,
+  clearLoginFailures,
+  logLoginFailure,
+} from "@/lib/security/login-throttle"
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -13,13 +23,24 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null
+        const email = credentials.email.toLowerCase()
+        // Phase 9: per-account lockout (8 failures / 15 min) — generic null,
+        // identical to "unknown account" / "wrong password".
+        const lock = await getAccountLockState(email)
+        if (lock.locked) return null
         const user = await db.user.findUnique({
-          where: { email: credentials.email.toLowerCase() },
+          where: { email },
           include: { counsellorProfile: { select: { isActive: true } } },
         })
         if (!user) return null
         const valid = verifyPassword(credentials.password, user.password)
-        if (!valid) return null
+        if (!valid) {
+          // Phase 9: record the failure on the ACCOUNT bucket, then generic null.
+          logLoginFailure(email)
+          await recordLoginFailure(email)
+          return null
+        }
+        await clearLoginFailures(email)
         // Deactivated counsellors cannot log in.
         if (user.role === "COUNSELLOR" && user.counsellorProfile && !user.counsellorProfile.isActive) {
           return null
