@@ -146,6 +146,7 @@ model SubscriptionHistory {
   createdAt        DateTime @default(now())
 
   subscription     InstitutionSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  institution      Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 
   @@index([subscriptionId, createdAt])
   @@index([institutionId, createdAt])
