@@ -43,7 +43,7 @@ export async function GET() {
           }),
           link.accessScope.appointments
             ? db.counsellingAppointment.findMany({
-                where: { institutionId: "", studentUserId: link.studentUserId, status: { in: ["CONFIRMED", "COMPLETED"] } },
+                where: { institutionId: link.institutionId, studentUserId: link.studentUserId, status: { in: ["CONFIRMED", "COMPLETED"] } },
                 orderBy: { scheduledStart: "desc" },
                 take: 10,
                 select: { id: true, title: true, scheduledStart: true, status: true },
@@ -51,14 +51,14 @@ export async function GET() {
             : Promise.resolve([]),
           link.accessScope.progress
             ? db.counsellingSession.findMany({
-                where: { studentUserId: link.studentUserId },
+                where: { institutionId: link.institutionId, studentUserId: link.studentUserId },
                 orderBy: { createdAt: "desc" },
                 take: 5,
                 select: { id: true, summary: true, createdAt: true, counsellorUserId: true },
               }).catch(() => [])
             : Promise.resolve([]),
           db.institutionTask.count({
-            where: { relatedStudentUserId: link.studentUserId, status: "OPEN" },
+            where: { institutionId: link.institutionId, relatedStudentUserId: link.studentUserId, status: "OPEN" },
           }).catch(() => 0),
         ])
 
