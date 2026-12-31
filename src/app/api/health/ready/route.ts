@@ -2,9 +2,13 @@
 // database connectivity, private document storage writability, and whether
 // external integrations have credentials configured. Unverifiable or absent
 // integrations are reported honestly (NOT_CONFIGURED / UNKNOWN) — never as OK.
+// PHASE 9 (WP-4) — additive fields only: integrationStatus (names + booleans),
+// storage (active provider + honest detail) and env (runtime env validation
+// summary). ALL Phase 8 checks and shapes are unchanged.
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { isExternalMonitoringConfigured, type HealthStatus } from "@/lib/observability/logger"
+import { validateRuntimeEnv } from "@/lib/env"
 
 export async function GET() {
   const checks: Record<string, { status: HealthStatus; detail?: string }> = {}
@@ -54,8 +58,34 @@ export async function GET() {
     checks.backups = { status: "UNKNOWN", detail: "backup directory not accessible" }
   }
 
+  // PHASE 9 (additive) — honest integration groups (names + booleans, never
+  // values), the active storage provider decision, and the runtime env
+  // validation summary. These fields do NOT alter the Phase 8 `checks` shape
+  // or the readiness semantics below.
+  const runtimeEnv = validateRuntimeEnv()
+  const integrationStatus = Object.fromEntries(
+    runtimeEnv.integrations.map((integration) => [
+      integration.group,
+      { configured: integration.configured, vars: integration.vars, note: integration.note },
+    ]),
+  )
+
   const ready = checks.database.status === "OK"
-  return NextResponse.json({ ready, checks }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } })
+  return NextResponse.json(
+    {
+      ready,
+      checks,
+      integrationStatus,
+      storage: runtimeEnv.storage,
+      env: {
+        ok: runtimeEnv.ok,
+        productionRuntime: runtimeEnv.productionRuntime,
+        missing: runtimeEnv.missing,
+        warnings: runtimeEnv.warnings,
+      },
+    },
+    { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } },
+  )
 }
 
 export const dynamic = "force-dynamic"

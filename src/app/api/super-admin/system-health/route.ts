@@ -4,10 +4,15 @@
 // that lack credentials are NOT CONFIGURED; anything unverifiable is UNKNOWN.
 // Platform administration aggregates only — never student records, counselling
 // notes or other tenant-confidential content.
+// PHASE 9 (WP-4) — READ-ONLY ADDITIONS: objectStorage (active provider status)
+// and runtimeEnv (validation summary) are additive payload keys; every Phase 8
+// field, check and shape is untouched.
 import { NextResponse } from "next/server"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
 import { withPlatformTransaction } from "@/lib/tenant/client"
 import { isExternalMonitoringConfigured } from "@/lib/observability/logger"
+import { storageStatus } from "@/lib/storage"
+import { validateRuntimeEnv } from "@/lib/env"
 import { listRegisteredHandlers } from "@/lib/jobs/runner"
 import "@/lib/jobs/handlers"
 
@@ -106,6 +111,19 @@ export async function GET() {
       },
       domains: data.domains,
       storage: { ...data.storage, root: process.env.DOCUMENT_STORAGE_ROOT ? "CONFIGURED" : "DEFAULT (.private-docs)" },
+      // PHASE 9 (additive) — active storage provider + runtime env validation
+      // summary (names/booleans only; variable values are never exposed).
+      objectStorage: storageStatus(),
+      runtimeEnv: (() => {
+        const env = validateRuntimeEnv()
+        return {
+          ok: env.ok,
+          productionRuntime: env.productionRuntime,
+          missing: env.missing,
+          warnings: env.warnings,
+          integrations: Object.fromEntries(env.integrations.map((i) => [i.group, i.configured])),
+        }
+      })(),
       backups,
       monitoring: {
         external: isExternalMonitoringConfigured() ? "CONFIGURED" : "NOT_CONFIGURED",
