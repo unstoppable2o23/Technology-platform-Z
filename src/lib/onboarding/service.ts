@@ -50,6 +50,7 @@
 // ============================================================================
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit } from "@/lib/tenant/audit"
 import { INSTITUTION_SETTING_KEYS, TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 
@@ -227,9 +228,18 @@ function earlier(a: Date | undefined, b: Date | undefined): Date | undefined {
  * checklist can never lie or go stale. Throws INSTITUTION_NOT_FOUND (404)
  * when the institution does not exist.
  */
-export async function computeInstitutionOnboarding(institutionId: string): Promise<OnboardingStatus> {
+/**
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter)
+ * lets callers propagate the transaction-scoped tenant GUC. The institution
+ * routes pass the withUserTransaction client; page/super-admin callers keep
+ * the shared-client default (behaviour identical on SQLite).
+ */
+export async function computeInstitutionOnboarding(
+  institutionId: string,
+  dbc: Prisma.TransactionClient = db,
+): Promise<OnboardingStatus> {
   // 1) The institution row anchors everything (also proves existence).
-  const institution = await db.institution.findUnique({
+  const institution = await dbc.institution.findUnique({
     where: { id: institutionId },
     select: { id: true, name: true, code: true, status: true, logoUrl: true, createdAt: true, updatedAt: true },
   })
@@ -255,7 +265,7 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
   let approvalAt: Date | undefined
   let approvalDetail = `Status is ${institution.status}`
   if (institution.status === "ACTIVE") {
-    const approvalAudit = await db.tenantAuditLog.findFirst({
+    const approvalAudit = await dbc.tenantAuditLog.findFirst({
       where: {
         institutionId,
         action: TENANT_AUDIT_ACTIONS.INSTITUTION_STATUS_CHANGED,
@@ -281,7 +291,7 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
   }
 
   // Step 3 — subscription: any InstitutionSubscription row (incl. TRIALING).
-  const subscriptionRow = await db.institutionSubscription.findUnique({
+  const subscriptionRow = await dbc.institutionSubscription.findUnique({
     where: { institutionId },
     select: { planName: true, planCode: true, status: true, startedAt: true },
   })
@@ -294,12 +304,12 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
   }
 
   // Step 4 — admin_invite: an ACTIVE INSTITUTION_ADMIN membership.
-  const adminMembership = await db.tenantMembership.findFirst({
+  const adminMembership = await dbc.tenantMembership.findFirst({
     where: { institutionId, roleKey: "INSTITUTION_ADMIN", status: "ACTIVE" },
     orderBy: { createdAt: "asc" },
     select: { createdAt: true, user: { select: { name: true, email: true } } },
   })
-  const adminCount = await db.tenantMembership.count({
+  const adminCount = await dbc.tenantMembership.count({
     where: { institutionId, roleKey: "INSTITUTION_ADMIN", status: "ACTIVE" },
   })
   const adminInvite: OnboardingStep = {
@@ -314,7 +324,7 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
 
   // Step 5 — branding: logoUrl OR any of the exact branding.* keys the Phase 4
   // service writes. Earliest matching setting updatedAt = "since when".
-  const brandingSettings = await db.institutionSetting.findMany({
+  const brandingSettings = await dbc.institutionSetting.findMany({
     where: { institutionId, key: { in: BRANDING_SETTING_KEYS } },
     select: { key: true, updatedAt: true },
     orderBy: { updatedAt: "asc" },
@@ -341,7 +351,7 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
   // Step 6 — domain: REAL Phase 4 semantics — only verifiedAt != null counts.
   // `active` domains are shown as evidence but activation alone never counts
   // (unverified domains do not route, matching src/lib/tenant/host.ts).
-  const domains = await db.institutionDomain.findMany({
+  const domains = await dbc.institutionDomain.findMany({
     where: { institutionId },
     select: { domain: true, verifiedAt: true, active: true },
     orderBy: { verifiedAt: "asc" },
@@ -360,7 +370,7 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
   }
 
   // Step 7 — modules: >=1 InstitutionModule row with enabled=true.
-  const moduleRows = await db.institutionModule.findMany({
+  const moduleRows = await dbc.institutionModule.findMany({
     where: { institutionId },
     select: { enabled: true, updatedAt: true },
     orderBy: { updatedAt: "asc" },
@@ -378,15 +388,15 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
   // INSTITUTION_ADMIN alone never counts (the admin is the operator, not the
   // imported population); DRAFT/VALIDATED/RUNNING/FAILED/CANCELLED imports
   // never count — only COMPLETED / COMPLETED_WITH_ERRORS are real outcomes.
-  const nonAdminMember = await db.tenantMembership.findFirst({
+  const nonAdminMember = await dbc.tenantMembership.findFirst({
     where: { institutionId, status: "ACTIVE", roleKey: { not: "INSTITUTION_ADMIN" } },
     orderBy: { createdAt: "asc" },
     select: { createdAt: true },
   })
-  const nonAdminCount = await db.tenantMembership.count({
+  const nonAdminCount = await dbc.tenantMembership.count({
     where: { institutionId, status: "ACTIVE", roleKey: { not: "INSTITUTION_ADMIN" } },
   })
-  const completedImport = await db.importJob.findFirst({
+  const completedImport = await dbc.importJob.findFirst({
     where: { institutionId, status: { in: IMPORT_SUCCESS_STATUSES } },
     orderBy: { finishedAt: "asc" },
     select: { finishedAt: true, entityType: true, createdCount: true },
@@ -410,7 +420,7 @@ export async function computeInstitutionOnboarding(institutionId: string): Promi
 
   // Step 9 — launch: the PERSISTED launchedAt. Only launchInstitution writes
   // it — the checklist never infers launch from other signals.
-  const progress = await db.onboardingProgress.findUnique({
+  const progress = await dbc.onboardingProgress.findUnique({
     where: { institutionId },
     select: { launchedAt: true, isComplete: true },
   })
@@ -471,12 +481,13 @@ export type OnboardingSnapshotStep = { key: OnboardingStepKey; done: boolean }
 export async function ensureAndPersistSnapshot(
   institutionId: string,
   computed: OnboardingStatus,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<void> {
   const snapshotSteps: OnboardingSnapshotStep[] = ONBOARDING_STEP_KEYS.map((key) => ({
     key,
     done: computed.steps.find((s) => s.key === key)?.done ?? false,
   }))
-  await db.onboardingProgress.upsert({
+  await dbc.onboardingProgress.upsert({
     where: { institutionId },
     update: {
       steps: JSON.stringify(snapshotSteps),
@@ -497,10 +508,13 @@ export async function ensureAndPersistSnapshot(
  * always the computed truth; the snapshot row is a side-effect for cheap
  * dashboards and never feeds back into the answer.
  */
-export async function getOnboardingStatus(institutionId: string): Promise<OnboardingStatus> {
-  const computed = await computeInstitutionOnboarding(institutionId)
+export async function getOnboardingStatus(
+  institutionId: string,
+  dbc: Prisma.TransactionClient = db,
+): Promise<OnboardingStatus> {
+  const computed = await computeInstitutionOnboarding(institutionId, dbc)
   try {
-    await ensureAndPersistSnapshot(institutionId, computed)
+    await ensureAndPersistSnapshot(institutionId, computed, dbc)
   } catch (e) {
     console.error("[onboarding] snapshot persistence failed (read stays honest):", e)
   }
@@ -527,14 +541,15 @@ export async function launchInstitution(
   institutionId: string,
   actor: OnboardingActor,
   meta?: { ip?: string | null; userAgent?: string | null },
+  dbc: Prisma.TransactionClient = db,
 ): Promise<OnboardingStatus> {
   // Fresh truth (also 404s unknown institutions).
-  const computed = await computeInstitutionOnboarding(institutionId)
+  const computed = await computeInstitutionOnboarding(institutionId, dbc)
 
   // Idempotent re-launch: a persisted launch is a database fact — return it
   // unchanged (before validation, so a post-launch data regression cannot
   // make an already-launched institution re-launchable or error out).
-  const existing = await db.onboardingProgress.findUnique({
+  const existing = await dbc.onboardingProgress.findUnique({
     where: { institutionId },
     select: { id: true, launchedAt: true },
   })
@@ -563,7 +578,7 @@ export async function launchInstitution(
 
   if (existing) {
     // Guarded write: only a caller that flips launchedAt null -> value wins.
-    const res = await db.onboardingProgress.updateMany({
+    const res = await dbc.onboardingProgress.updateMany({
       where: { id: existing.id, launchedAt: null },
       data: {
         launchedAt: now,
@@ -576,7 +591,7 @@ export async function launchInstitution(
       winnerWritten = true
     } else {
       // Concurrent winner — adopt their launchedAt, skip the audit.
-      const winner = await db.onboardingProgress.findUnique({
+      const winner = await dbc.onboardingProgress.findUnique({
         where: { institutionId },
         select: { launchedAt: true },
       })
@@ -585,7 +600,7 @@ export async function launchInstitution(
   } else {
     // Create-path (no row yet).
     try {
-      await db.onboardingProgress.create({
+      await dbc.onboardingProgress.create({
         data: {
           institutionId,
           steps: launchedStepsJson,
@@ -598,7 +613,7 @@ export async function launchInstitution(
     } catch (e) {
       // Unique race — another caller created the row first. If they hold a
       // launchedAt, adopt it and skip the audit; otherwise surface the error.
-      const winner = await db.onboardingProgress.findUnique({
+      const winner = await dbc.onboardingProgress.findUnique({
         where: { institutionId },
         select: { launchedAt: true },
       })
@@ -619,13 +634,13 @@ export async function launchInstitution(
       newValue: { launchedAt: now.toISOString(), completedCount: ONBOARDING_STEP_KEYS.length },
       ip: meta?.ip ?? null,
       userAgent: meta?.userAgent ?? null,
-    })
+    }, dbc)
   }
 
   // Return fresh truth (launch step now done) + refresh the snapshot cache.
-  const status = await computeInstitutionOnboarding(institutionId)
+  const status = await computeInstitutionOnboarding(institutionId, dbc)
   try {
-    await ensureAndPersistSnapshot(institutionId, status)
+    await ensureAndPersistSnapshot(institutionId, status, dbc)
   } catch (e) {
     console.error("[onboarding] post-launch snapshot refresh failed:", e)
   }
