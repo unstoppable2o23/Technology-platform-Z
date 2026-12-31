@@ -767,10 +767,14 @@ async function main() {
       )
     }
 
-    await app.end()
-  try {
-    await su.end()
-  } catch {}
+  } finally {
+    // ---- Teardown ----------------------------------------------------------
+    try {
+      await app.end()
+    } catch {}
+    try {
+      await su.end()
+    } catch {}
     await pg.dropDatabase(DB).catch(() => {})
     await pg.stop().catch(() => {})
     rmSync(WORK, { recursive: true, force: true })
