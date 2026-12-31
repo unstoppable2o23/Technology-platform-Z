@@ -29,6 +29,14 @@ export const VIEW_MODULE_MAP: Record<string, InstitutionModuleKey> = {
   opportunities: "opportunities",
   roadmap: "learning_roadmap",
   portfolio: "student_portfolio",
+  // ---- Phase 6: institutional operations (institution dashboard routes) ----
+  "institution-crm": "education_crm",
+  "institution-admissions": "admission_management",
+  "institution-analytics": "advanced_analytics",
+  "institution-communications": "communication_centre",
+  "institution-workflows": "workflow_automation",
+  "institution-parents": "parent_engagement",
+  "institution-documents": "advanced_documents",
 }
 
 /** Module key → default navigation label (for the unavailable page). */
@@ -52,6 +60,13 @@ export const MODULE_LABELS: Record<string, string> = {
   achievements: "Achievements & Certifications",
   opportunities: "Opportunities",
   unified_profile: "Unified Student Profile",
+  education_crm: "Education CRM",
+  admission_management: "Admission Management",
+  advanced_analytics: "Advanced Analytics",
+  communication_centre: "Communication Centre",
+  workflow_automation: "Workflow Automation",
+  parent_engagement: "Parent Engagement",
+  advanced_documents: "Advanced Document Management",
 }
 
 /**

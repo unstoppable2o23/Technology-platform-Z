@@ -149,40 +149,43 @@ export const TENANT_PERMISSION_KEYS = [
   "external_student_grants", // external consultant: access only explicitly granted students
   // ---- Phase 5: commercialisation ----
   "manage_institution_billing", // billing dashboard, invoices, billing profile (institution admins)
+  // ---- Phase 6: Education CRM & institutional operations ----
+  "crm_manage_all", // full lead pipeline control: create/edit/delete/bulk/import/export/assign
+  "crm_manage_assigned", // work only the leads explicitly assigned to the caller (counsellors)
+  "admissions_manage_all", // full admissions control INCLUDING approve/reject/offer decisions
+  "admissions_view_assigned", // counsellor: view + progress only their assigned applications
+  "documents_verify", // verify/reject student & admission documents
+  "communications_send", // prepare/schedule/cancel institution communications
+  "tasks_manage", // create/assign tasks to anyone + team workload view
+  "appointments_manage_any", // manage any appointment in the institution (counsellors always manage their own)
+  "parent_links_manage", // manage parent-student links, invitations and verification
+  "workflow_manage", // enable/disable/configure institution workflow automations
 ] as const
 export type TenantPermissionKey = (typeof TENANT_PERMISSION_KEYS)[number]
 
 /** Default permission map per role — the seed for InstitutionRole.defaultPermissions. */
 export const TENANT_ROLE_DEFAULT_PERMISSIONS: Record<TenantRole, TenantPermissionKey[]> = {
-  INSTITUTION_ADMIN: [
-    "manage_institution_users",
+  INSTITUTION_ADMIN: ["manage_institution_users",
     "manage_institution_settings",
     "manage_institution_billing",
     "view_institution_analytics",
     "view_all_students",
     "view_student_profiles",
     "view_student_academic_records",
-    "view_student_assessments",
-  ],
-  PRINCIPAL_DIRECTOR: [
-    "view_institution_analytics",
+    "view_student_assessments",, "crm_manage_all", "admissions_manage_all", "admissions_view_assigned", "documents_verify", "communications_send", "tasks_manage", "appointments_manage_any", "parent_links_manage", "workflow_manage"],
+  PRINCIPAL_DIRECTOR: ["view_institution_analytics",
     "view_all_students",
     "view_student_profiles",
     "view_student_academic_records",
-    "view_student_assessments",
-  ],
-  ACADEMIC_COORDINATOR: [
-    "view_all_students",
+    "view_student_assessments",, "crm_manage_all", "admissions_manage_all", "admissions_view_assigned", "documents_verify", "communications_send", "tasks_manage", "appointments_manage_any"],
+  ACADEMIC_COORDINATOR: ["view_all_students",
     "view_student_profiles",
-    "view_student_academic_records",
-  ],
-  COUNSELLOR: [
-    "view_assigned_students",
+    "view_student_academic_records",, "crm_manage_all", "admissions_manage_all", "admissions_view_assigned", "documents_verify", "communications_send", "tasks_manage", "appointments_manage_any"],
+  COUNSELLOR: ["view_assigned_students",
     "view_student_profiles",
     "view_student_academic_records",
     "view_student_assessments",
-    "counsellor_tools",
-  ],
+    "counsellor_tools",, "crm_manage_assigned", "admissions_view_assigned"],
   TEACHER: ["view_assigned_students", "view_student_profiles", "view_student_academic_records"],
   STUDENT: ["self_profile"],
   // Parents get NOTHING by default in Phase 2 — "view_child_progress" only
@@ -218,6 +221,19 @@ export const INSTITUTION_MODULE_CATALOGUE = [
   { key: "achievements", label: "Achievements & Certifications", defaultEnabled: true },
   { key: "opportunities", label: "Opportunities", defaultEnabled: true },
   { key: "unified_profile", label: "Unified Student Profile", defaultEnabled: true },
+  // ---- Phase 6: institutional operations modules ----
+  // Entitled per subscription plan via the SAME plan.enabledModules JSON as
+  // the student modules above (Phase 5 engine — no duplicate logic). The
+  // three seeded example plans do NOT include these keys, so Super Admins
+  // must explicitly add them to a plan before subscribed institutions see
+  // the CRM surfaces (deny-by-default for paid plans is intentional).
+  { key: "education_crm", label: "Education CRM", defaultEnabled: true },
+  { key: "admission_management", label: "Admission Management", defaultEnabled: true },
+  { key: "advanced_analytics", label: "Advanced Analytics", defaultEnabled: true },
+  { key: "communication_centre", label: "Communication Centre", defaultEnabled: true },
+  { key: "workflow_automation", label: "Workflow Automation", defaultEnabled: true },
+  { key: "parent_engagement", label: "Parent Engagement", defaultEnabled: true },
+  { key: "advanced_documents", label: "Advanced Document Management", defaultEnabled: true },
 ] as const
 
 export const INSTITUTION_MODULE_KEYS = INSTITUTION_MODULE_CATALOGUE.map((m) => m.key)
