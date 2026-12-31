@@ -22,6 +22,7 @@ import {
 import { apiFetch, formatDate, formatDateTime, auditActionLabel, INSTITUTION_TYPE_LABELS, type StatsResponse } from "@/components/super-admin/api"
 import { StatusBadge } from "@/components/super-admin/status-badge"
 import { CardsSkeleton, EmptyState, StatCard } from "@/components/super-admin/widgets"
+import { formatMoney } from "@/components/super-admin/billing-bits"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -93,7 +94,7 @@ export function SuperAdminDashboard() {
             value={data.subscriptions ? data.subscriptions.active : null}
             hint={
               data.subscriptions
-                ? `${data.subscriptions.trialing} trialing · collected ${data.subscriptions.collectedRevenueMinor !== undefined ? data.subscriptions.collectedRevenueMinor : 0} paise`
+                ? `${data.subscriptions.trialing} trialing · ${formatMoney(data.subscriptions.collectedRevenueMinor ?? 0)} collected`
                 : "No billing data yet — shows once subscriptions exist"
             }
             icon={CreditCard}
