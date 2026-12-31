@@ -18,6 +18,7 @@ import { execSync } from "child_process"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { join } from "path"
 import EmbeddedPostgres from "embedded-postgres"
+import type { Prisma } from "@prisma/client"
 
 const WORK = "/tmp/phase3-rls"
 const PORT = 5433
@@ -80,7 +81,7 @@ async function main() {
     })
 
     // The generated client is plain JS — require it from the temp output dir.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { PrismaClient } = require(join(WORK, "client")) as typeof import("@prisma/client")
     // SUPERUSER client — seeding only (superusers bypass RLS by definition).
     const prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } })
@@ -139,26 +140,26 @@ async function main() {
     assert(forced.rows.length === 6 && forced.rows.every((r) => r.relrowsecurity && r.relforcerowsecurity), "all 6 tables have ENABLE + FORCE ROW LEVEL SECURITY")
 
     // Helpers replicating the app's transaction wrappers (src/lib/tenant/client.ts)
-    async function asTenant<T>(institutionId: string | null, fn: (tx: any) => Promise<T>) {
+    async function asTenant<T>(institutionId: string | null, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
       return app.$transaction(async (tx) => {
         if (institutionId) {
-          await (tx as any).$executeRawUnsafe(`SELECT set_config('app.current_institution_id', '${institutionId}', true)`)
+          await tx.$executeRawUnsafe(`SELECT set_config('app.current_institution_id', '${institutionId}', true)`)
         }
         return fn(tx)
       })
     }
-    async function asUser<T>(userId: string, institutionId: string | null, fn: (tx: any) => Promise<T>) {
+    async function asUser<T>(userId: string, institutionId: string | null, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
       return app.$transaction(async (tx) => {
-        await (tx as any).$executeRawUnsafe(`SELECT set_config('app.current_user_id', '${userId}', true)`)
+        await tx.$executeRawUnsafe(`SELECT set_config('app.current_user_id', '${userId}', true)`)
         if (institutionId) {
-          await (tx as any).$executeRawUnsafe(`SELECT set_config('app.current_institution_id', '${institutionId}', true)`)
+          await tx.$executeRawUnsafe(`SELECT set_config('app.current_institution_id', '${institutionId}', true)`)
         }
         return fn(tx)
       })
     }
-    async function asPlatform<T>(fn: (tx: any) => Promise<T>) {
+    async function asPlatform<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) {
       return app.$transaction(async (tx) => {
-        await (tx as any).$executeRawUnsafe(`SELECT set_config('app.platform_role', 'super_admin', true)`)
+        await tx.$executeRawUnsafe(`SELECT set_config('app.platform_role', 'super_admin', true)`)
         return fn(tx)
       })
     }
@@ -184,13 +185,13 @@ async function main() {
     {
       const aStudents = await asTenant(instA.id, (tx) => tx.studentProfile.findMany())
       assert(
-        aStudents.length === 2 && aStudents.some((s: any) => s.id === studentA.id) && aStudents.some((s: any) => s.id === studentP.id),
+        aStudents.length === 2 && aStudents.some((s) => s.id === studentA.id) && aStudents.some((s) => s.id === studentP.id),
         "tenant A sees its own students + platform-level students, NOT tenant B",
         `saw ${aStudents.length}`,
       )
       const aCouns = await asTenant(instA.id, (tx) => tx.counsellorProfile.findMany())
       assert(
-        aCouns.length === 2 && aCouns.some((c: any) => c.id === counsellorA.id) && aCouns.some((c: any) => c.id === counsellorP.id),
+        aCouns.length === 2 && aCouns.some((c) => c.id === counsellorA.id) && aCouns.some((c) => c.id === counsellorP.id),
         "tenant A sees its own + platform counsellors only",
       )
       const aMembers = await asTenant(instA.id, (tx) => tx.tenantMembership.count())
