@@ -79,7 +79,7 @@ type TableSpec = {
   label: string
   family: "billing" | "crm" | "phase9" | "jobs"
   updateField: string
-  updateValue: string
+  updateValue: string | number
   /** Rows visible to a tenant with the matching GUC (platform_jobs also sees NULL rows). */
   expectedOwn?: number
   /** Rows visible to the platform role (platform_jobs has a NULL row too). */
@@ -92,6 +92,12 @@ type TableSpec = {
    * WITH CHECK policy rejection being tested.
    */
   crossTarget?: "B" | "C"
+  /**
+   * Rows visible to a GUC-less connection. Every family is fully hidden
+   * EXCEPT platform_jobs, whose NULL-institution rows are legacy-parity
+   * visible (phase3 parity rule).
+   */
+  expectedPlain?: number
 }
 
 const EXTENDED_TABLES: TableSpec[] = [
@@ -116,7 +122,7 @@ const EXTENDED_TABLES: TableSpec[] = [
   { table: "WorkflowDefinition", label: "workflowDefinition", family: "crm", updateField: "name", updateValue: "rls-probe flow", crossTarget: "C" },
   { table: "WorkflowExecution", label: "workflowExecution", family: "crm", updateField: "status", updateValue: "SKIPPED" },
   { table: "ImportJob", label: "importJob", family: "phase9", updateField: "status", updateValue: "VALIDATED" },
-  { table: "OnboardingProgress", label: "onboardingProgress", family: "phase9", updateField: "completedCount", updateValue: "3", crossTarget: "C" },
+  { table: "OnboardingProgress", label: "onboardingProgress", family: "phase9", updateField: "completedCount", updateValue: 3, crossTarget: "C" },
   { table: "platform_jobs", label: "platformJob", family: "jobs", updateField: "lastError", updateValue: "rls-probe", expectedOwn: 2, expectedAll: 3 },
 ]
 
@@ -160,7 +166,9 @@ async function runProbe(kind: "jobs" | "resolve", env: Record<string, string>): 
   try {
     stdout = execSync(cmd, {
       cwd: process.cwd(),
-      env: { ...process.env, ...env },
+      // P9_RLS_PROBE selects the child mode — without it the child would
+      // re-run main() and boot a second embedded cluster on the same port.
+      env: { ...process.env, P9_RLS_PROBE: kind, ...env },
       stdio: ["ignore", "pipe", "pipe"],
       timeout: 120_000,
     }).toString()
@@ -348,6 +356,10 @@ async function main() {
     const counsB = await prisma.user.create({ data: { email: "couns-b@rls9.local", name: "Counsellor B", password: "x", role: "COUNSELLOR" } })
     const studB = await prisma.user.create({ data: { email: "stud-b@rls9.local", name: "Student B", password: "x", role: "STUDENT" } })
     const parB = await prisma.user.create({ data: { email: "par-b@rls9.local", name: "Parent B", password: "x", role: "STUDENT" } })
+    // Institution C dependency users (see the deps.C note below) — no profiles,
+    // no memberships: C owns no business rows.
+    const studC = await prisma.user.create({ data: { email: "stud-c@rls9.local", name: "Student C", password: "x", role: "STUDENT" } })
+    const parC = await prisma.user.create({ data: { email: "par-c@rls9.local", name: "Parent C", password: "x", role: "STUDENT" } })
 
     // Phase 2 family (phase3 policies — kept green by this suite as regression).
     await prisma.studentProfile.create({ data: { userId: studA.id, institutionId: instA.id } })
@@ -364,7 +376,7 @@ async function main() {
     })
     // An InstitutionSetting row for A — without a GUC the phase3 policy makes
     // it invisible, which is exactly what the §E3 branding fallback proves.
-    await prisma.institutionSetting.create({ data: { institutionId: instA.id, key: "branding_text", value: JSON.stringify({ displayName: "Branded A Display", tagline: "Branded tagline" }) } })
+    await prisma.institutionSetting.create({ data: { institutionId: instA.id, key: "branding.text", value: JSON.stringify({ displayName: "Branded A Display", tagline: "Branded tagline" }) } })
 
     // Platform catalogue (policy-free).
     const plan = await prisma.subscriptionPlan.create({ data: { code: "RLS-PRO", name: "RLS Pro Plan", monthlyPriceMinor: 99900, status: "ACTIVE" } })
@@ -372,6 +384,14 @@ async function main() {
     // ---- Per-family rows for institutions A and B --------------------------
     const deps: Record<"A" | "B" | "C", Record<string, string>> = { A: {}, B: {}, C: {} }
     const seedIds: Record<string, { A: string; B: string }> = {}
+    for (const spec of EXTENDED_TABLES) seedIds[spec.table] = { A: "", B: "" }
+    // Institution C has NO business rows (it is only a cross-create target),
+    // but the cross-create payloads for the per-institution-UNIQUE tables must
+    // reference VALID dependencies — otherwise a Prisma validation error would
+    // mask the WITH CHECK policy rejection the probe is testing.
+    deps.C.planId = plan.id
+    deps.C.parentId = parC.id
+    deps.C.studentId = studC.id
     const periodEnd = new Date(Date.now() + 30 * 24 * 3600 * 1000)
     for (const [key, instId, adminId, counsId, studId, parId] of [
       ["A", instA.id, adminA.id, counsA.id, studA.id, parA.id],
@@ -527,8 +547,12 @@ async function main() {
       const rowB = seedIds[spec.table].B
       const famTag = `[${spec.family}] ${spec.table}`
 
+      // platform_jobs NULL-institution rows are legacy-parity VISIBLE to a
+      // GUC-less connection (phase3 parity rule) — every other family is
+      // fully hidden without any GUC.
+      const expectedPlain = spec.expectedPlain ?? (spec.family === "jobs" ? 1 : 0)
       const plain = await m.count()
-      assert(plain === 0, `${famTag}: zero rows without any GUC`, `saw ${plain}`)
+      assert(plain === expectedPlain, `${famTag}: exactly ${expectedPlain} row(s) visible without any GUC`, `saw ${plain}`)
 
       const own = await asTenant(instA.id, (tx) => model(txFn(tx), spec.label).count())
       assert(own === expectedOwn, `${famTag}: tenant A sees exactly its own scope (=${expectedOwn})`, `saw ${own}`)
@@ -623,6 +647,19 @@ async function main() {
       assert(!after[0]?.v || after[0].v === "", "transaction-scoped GUC does NOT leak to the next pooled query", `GUC=${JSON.stringify(after[0]?.v)}`)
       const leaked = await app.cRMLead.count()
       assert(leaked === 0, "plain queries after a tenant transaction still see zero tenant rows")
+
+      // Two SEQUENTIAL $transactions borrowing the same pooled client: tx B
+      // must observe ONLY its own GUC (set_config(..., true) is_local
+      // semantics) — tx A's institution scope must not bleed into tx B.
+      const bGuc = await asTenant(instB.id, async (tx) => {
+        const rows = (await tx.$queryRawUnsafe(`SELECT current_setting('app.current_institution_id', true) AS v`)) as Array<{ v: string }>
+        return rows[0]?.v ?? ""
+      })
+      assert(bGuc === instB.id, "second sequential transaction sees ONLY its own institution GUC (no A-to-B leak)", `GUC=${JSON.stringify(bGuc)}`)
+      const bScope = await asTenant(instB.id, (tx) => txFn(tx).cRMLead.count())
+      // B's scope = its seeded lead + the Super-Admin-bypass lead created in
+      // section D (both institution B) — but NEVER tenant A's lead.
+      assert(bScope === 2, "second sequential transaction resolves exactly tenant B's scope (A's rows stay hidden)", `saw ${bScope}`)
     }
 
     // ---- 11. Jobs (real runner, child process) -------------------------------
@@ -814,7 +851,13 @@ function probeTsconfig(): Record<string, unknown> {
     compilerOptions = { esModuleInterop: true, skipLibCheck: true, module: "commonjs" }
     paths = { "@/lib/*": ["./src/lib/*"] }
   }
-  return { compilerOptions: { ...compilerOptions, paths: { "@/lib/db": ["./.tmp-phase9-rls-db-shim.ts"], ...paths } } }
+  return {
+    compilerOptions: {
+      ...compilerOptions,
+      baseUrl: ".", // unambiguous paths resolution for tsx (shim + @/* mapping)
+      paths: { "@/lib/db": ["./scripts/p9/.tmp-phase9-rls-db-shim.ts"], ...paths },
+    },
+  }
 }
 
 // ============================================================================
