@@ -216,6 +216,67 @@ export function validateRows(entityType: ImportEntityType, mapped: MappedRow[]):
   return { rows, errors }
 }
 
+// ---- preview (parse endpoint) ---------------------------------------------------
+
+export type PreviewRow = {
+  row: number
+  /** Field values; the password value is NEVER included (hasPassword only). */
+  values: Record<string, string>
+  hasPassword: boolean
+  errors: Array<{ field: string; message: string }>
+}
+
+/**
+ * Validate a mapping against the first `limit` data rows for the parse-time
+ * preview. PURE validation only — duplicate/security policy against the
+ * database runs when the job is created (stated honestly in the response).
+ */
+export function buildPreviewRows(
+  entityType: ImportEntityType,
+  headers: string[],
+  dataRows: string[][],
+  mapping: Record<string, { column: string }>,
+  limit = 8,
+): PreviewRow[] {
+  const mapped = mapRows(entityType, headers, dataRows, mapping)
+  const validation = validateRows(entityType, mapped.slice(0, limit))
+  const errorsByRow = new Map<number, Array<{ field: string; message: string }>>()
+  for (const e of validation.errors) {
+    const list = errorsByRow.get(e.row) ?? []
+    list.push({ field: e.field, message: e.message })
+    errorsByRow.set(e.row, list)
+  }
+  const preview: PreviewRow[] = []
+  for (const row of validation.rows) {
+    const { password: _pw, ...safeValues } = row.values
+    void _pw
+    preview.push({
+      row: row.row,
+      values: safeValues,
+      hasPassword: Boolean(mapped[row.row - 1]?.values.password),
+      errors: errorsByRow.get(row.row) ?? [],
+    })
+  }
+  // Rows that failed validation entirely are still shown (with reasons) so
+  // the operator can fix the file before creating a job.
+  const validRows = new Set(validation.rows.map((r) => r.row))
+  for (const m of mapped.slice(0, limit)) {
+    if (validRows.has(m.row)) continue
+    const { password: _pw, ...safeValues } = m.values
+    void _pw
+    preview.push({
+      row: m.row,
+      values: safeValues,
+      hasPassword: Boolean(m.values.password),
+      errors: (errorsByRow.get(m.row) ?? []).filter(
+        // dedupe: validateRows may report the same problem twice for skipped rows
+        (e, i, arr) => arr.findIndex((x) => x.field === e.field && x.message === e.message) === i,
+      ),
+    })
+  }
+  return preview.sort((a, b) => a.row - b.row)
+}
+
 // ---- database classification ------------------------------------------------------
 
 export type RowClassification = {
