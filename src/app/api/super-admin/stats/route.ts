@@ -17,8 +17,8 @@ import { INSTITUTION_MODULE_CATALOGUE } from "@/lib/tenant/constants"
  *   users:        { total, students, counsellors, admins (legacy), superAdmins }
  *   tenant:       { activeInstitutionAdmins, activeMemberships }
  *   modules:      { enabledToggles, totalToggles, catalogueSize }
- *   subscriptions: null — no billing data exists yet; the dashboard must
- *                  render "not yet available" instead of a fake number.
+ *   subscriptions: PHASE 5 — live counts by status + collected revenue
+ *                  (paid payments minus refunds; zeros when no data yet).
  *   recentInstitutions: last 5 created (for the dashboard table)
  *   recentAudit:       last 6 tenant audit entries (for the activity feed)
  */
@@ -38,6 +38,8 @@ export async function GET() {
         moduleRows,
         recentInstitutions,
         recentAuditRaw,
+        subscriptionStatusRows,
+        collectedPayments,
       ] = await Promise.all([
         tx.institution.groupBy({ by: ["status"], _count: { _all: true } }),
         tx.institution.count(),
@@ -66,10 +68,22 @@ export async function GET() {
             actor: { select: { name: true, email: true } },
           },
         }),
+        // PHASE 5 — live billing aggregates (paid payments minus refunds)
+        tx.institutionSubscription.groupBy({ by: ["status"], _count: { _all: true } }),
+        tx.payment.aggregate({
+          _sum: { amountMinor: true, refundedMinor: true },
+          where: { status: { in: ["PAID", "REFUNDED", "PARTIALLY_REFUNDED"] } },
+        }),
       ])
 
       const statusCount = (s: string) =>
         institutionsByStatus.find((r) => r.status === s)?._count._all ?? 0
+      const subByStatus = (s: string) =>
+        subscriptionStatusRows.find((r) => r.status === s)?._count._all ?? 0
+      const collectedRevenueMinor = Math.max(
+        0,
+        (collectedPayments._sum.amountMinor ?? 0) - (collectedPayments._sum.refundedMinor ?? 0),
+      )
       const roleCount = (r: string) => usersByRole.find((u) => u.role === r)?._count._all ?? 0
 
       return {
@@ -96,9 +110,17 @@ export async function GET() {
           totalToggles: moduleRows.length,
           catalogueSize: INSTITUTION_MODULE_CATALOGUE.length,
         },
-        // No subscription/billing model exists in the platform yet — return
-        // null explicitly so the UI shows "Not yet available" (never a fake number).
-        subscriptions: null,
+        // PHASE 5 — real subscription figures from live billing records
+        // (never fabricated). Zeros mean "no billing data yet".
+        subscriptions: {
+          active: subByStatus("ACTIVE"),
+          trialing: subByStatus("TRIALING"),
+          pastDue: subByStatus("PAST_DUE"),
+          suspended: subByStatus("SUSPENDED"),
+          cancelled: subByStatus("CANCELLED"),
+          expired: subByStatus("EXPIRED"),
+          collectedRevenueMinor: collectedRevenueMinor,
+        },
         recentInstitutions: recentInstitutions.map((i) => ({
           id: i.id,
           code: i.code,
