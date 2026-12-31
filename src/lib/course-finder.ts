@@ -1002,7 +1002,9 @@ function scoreInterest(
   const matchedInterests = answers.interests.filter((i) => {
     const exp = INTEREST_SEMANTICS[i]
     if (!exp) return false
-    const fieldMatch = course.field && exp.fields.some((f) => fuzzyMatch(course.field, f))
+    // Hoist the nullable field into a local so narrowing survives inside the closure.
+    const field = course.field
+    const fieldMatch = field !== null && field.length > 0 && exp.fields.some((f) => fuzzyMatch(field, f))
  const kwMatch = countKeywordHits(course, new Set(exp.keywords)).length > 0
     return fieldMatch || kwMatch
   })
