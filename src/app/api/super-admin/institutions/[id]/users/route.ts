@@ -140,7 +140,7 @@ export async function POST(req: Request, ctx: Ctx) {
         const kind = USAGE_LIMIT_KIND_FOR_ROLE[roleKey]
         if (kind) {
           try {
-            await assertWithinLimit(id, kind, admin.id)
+            await assertWithinLimit(id, kind, admin)
           } catch (e) {
             if (e instanceof UsageLimitError) {
               return NextResponse.json(

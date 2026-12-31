@@ -111,7 +111,7 @@ export async function POST(req: Request) {
     // never blocked.
     if (profile.institutionId) {
       try {
-        await assertStorageWithinLimit(profile.institutionId, file.size / 1024, user.id)
+        await assertStorageWithinLimit(profile.institutionId, file.size / 1024, user)
       } catch (e) {
         if (e instanceof UsageLimitError) {
           return NextResponse.json(

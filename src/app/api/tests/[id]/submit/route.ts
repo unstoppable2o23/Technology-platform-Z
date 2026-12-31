@@ -176,7 +176,7 @@ export async function POST(
       const { resolveTenantContextFor } = await import("@/lib/tenant/context")
       const ctx = await resolveTenantContextFor(user)
       if (ctx.activeInstitutionId) {
-        await assertWithinLimit(ctx.activeInstitutionId, "monthlyAssessments", user.id)
+        await assertWithinLimit(ctx.activeInstitutionId, "monthlyAssessments", user)
       }
     } catch (e) {
       if (e instanceof UsageLimitError) {
