@@ -1,19 +1,26 @@
 // ============================================================================
 // PHASE 5 — Subscription notification event records
+// PHASE 9 (WP-7) — honest EMAIL hooks at the single choke point
 // ============================================================================
-// HONEST DELIVERY STATUS: EduCompass has NO operational email provider (same
-// posture as the Phase 4 template system — see src/lib/tenant/email-
-// templates.ts). This module therefore:
-//   1. records every notification as a SubscriptionNotification row with a
-//      fully rendered, institution-branded subject + text + html snapshot,
-//   2. marks it NO_PROVIDER_CONFIGURED (never "SENT"),
-//   3. exposes a delivery abstraction (deliverNotification) that a future
-//      provider plugs into WITHOUT touching any call site.
+// Delivery posture (upgraded in Phase 9, honesty never relaxed):
+//   1. recordSubscriptionNotification is the SINGLE choke point for payment
+//      captured/failed/status-change notifications. It renders the branded
+//      subject + text + html snapshot into a SubscriptionNotification row,
+//      then attempts ONE real transactional email through
+//      sendTransactionalEmail (PAYMENT_SUCCESSFUL → PAYMENT_RECEIPT, every
+//      other type → SUBSCRIPTION_ALERT) and writes the HONEST outcome back
+//      onto the row (SENT only when a provider really delivered).
+//   2. No provider configured → the row stays NO_PROVIDER_CONFIGURED with the
+//      documented reason; the commercial mutation that triggered the
+//      notification is NEVER blocked by delivery failures (non-blocking).
+//   3. Exactly one email attempt per recordSubscriptionNotification call — no
+//      double-send by construction.
 //
 // Nothing in this file pretends an email was delivered.
 
 import { db } from "@/lib/db"
 import { getInstitutionBrand, type InstitutionBrand } from "@/lib/tenant/host"
+import { sendTransactionalEmail } from "@/lib/crm/transactional"
 import {
   SUBSCRIPTION_NOTIFICATION_TYPES,
   type SubscriptionNotificationType,
@@ -131,9 +138,10 @@ function renderHtml(brand: InstitutionBrand, subject: string, bodyText: string):
 
 /**
  * Record a notification event for an institution. Renders the branded
- * snapshot NOW (so later branding changes never rewrite history) and stores
- * it with status NO_PROVIDER_CONFIGURED — honest, previewable, deliverable
- * by a future provider integration.
+ * snapshot NOW (so later branding changes never rewrite history), stores it,
+ * then attempts exactly ONE real transactional email (Phase 9 WP-7) and
+ * writes the honest delivery outcome onto the row. Never throws — delivery
+ * problems must not block the commercial mutation that triggered this.
  */
 export async function recordSubscriptionNotification(
   institutionId: string,
@@ -157,7 +165,7 @@ export async function recordSubscriptionNotification(
       (await db.institution.findUnique({ where: { id: institutionId }, select: { email: true } }))?.email ||
       null
 
-    await db.subscriptionNotification.create({
+    const row = await db.subscriptionNotification.create({
       data: {
         institutionId,
         subscriptionId,
@@ -165,9 +173,49 @@ export async function recordSubscriptionNotification(
         subject,
         text,
         html: renderHtml(brand, subject, text),
-        status: "NO_PROVIDER_CONFIGURED",
+        status: "PENDING",
         recipientEmail: recipient,
-        failureReason: "No operational email delivery provider is configured on this platform yet.",
+      },
+    })
+
+    // ---- Phase 9 (WP-7): ONE honest email attempt at the choke point -------
+    const send = recipient
+      ? await sendTransactionalEmail({
+          institutionId,
+          to: recipient,
+          toLabel: `${brand.displayName} billing contact`,
+          subject,
+          body: text,
+          templateKey: type === "PAYMENT_SUCCESSFUL" ? "PAYMENT_RECEIPT" : "SUBSCRIPTION_ALERT",
+          audienceType: "STAFF",
+        })
+      : ({
+          ok: false,
+          status: "NO_PROVIDER_CONFIGURED",
+          provider: null,
+          recordId: null,
+          note: "No billing recipient email on file — nothing was sent.",
+        } as const)
+
+    // Write the honest outcome onto the row. providerMessageId comes from the
+    // underlying CommunicationRecord (the TransactionalSendResult type is
+    // deliberately untouched — additive-read via recordId instead).
+    let providerMessageId: string | null = null
+    if (send.recordId) {
+      const rec = await db.communicationRecord.findUnique({
+        where: { id: send.recordId },
+        select: { providerMessageId: true },
+      })
+      providerMessageId = rec?.providerMessageId ?? null
+    }
+    await db.subscriptionNotification.update({
+      where: { id: row.id },
+      data: {
+        status: send.status,
+        provider: send.provider,
+        providerMessageId,
+        failureReason: send.ok ? null : send.note,
+        sentAt: send.ok ? new Date() : null,
       },
     })
   } catch (e) {
@@ -185,10 +233,11 @@ export type DeliveryResult = {
 }
 
 /**
- * THE delivery seam. Today it ALWAYS reports "no provider configured" — by
- * design, so no code path can claim a send that never happened. When an
- * email provider is integrated (SMTP / SES / Resend / Postmark), implement
- * the call here and flip the stored status of PENDING records.
+ * THE delivery seam, kept for Phase 5 callers. Since Phase 9 (WP-7) the REAL
+ * send happens inside recordSubscriptionNotification via sendTransactionalEmail
+ * (the single choke point), so records are created with their honest final
+ * status. This stub stays an honest no-op — by design, so no code path can
+ * claim a send that never happened.
  */
 export async function deliverNotification(): Promise<DeliveryResult> {
   return {
@@ -248,7 +297,8 @@ export async function runRenewalReminderScan() {
     created,
     horizon,
     details,
-    note: "Notification records created with NO_PROVIDER_CONFIGURED status — no email has been sent (no provider is integrated).",
+    note:
+      "Notification records carry the REAL email-delivery outcome (SENT only when a configured provider actually delivered; NO_PROVIDER_CONFIGURED when it did not).",
   }
 }
 
