@@ -16,6 +16,16 @@ import {
   Puzzle,
   Monitor,
   Settings,
+  Users,
+  ClipboardList,
+  CalendarDays,
+  MessageSquare,
+  CheckSquare,
+  FolderLock,
+  UserRound,
+  BarChart3,
+  Workflow,
+  LifeBuoy,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -47,6 +57,21 @@ import { StatusBadge } from "@/components/super-admin/status-badge"
 
 const NAV = [
   {
+    group: "Operations (Phase 6)",
+    items: [
+      { title: "Education CRM", href: "/institution/crm", icon: Users, exact: true, permission: "crm_any" },
+      { title: "Admissions", href: "/institution/admissions", icon: ClipboardList, exact: true, permission: "admissions_any" },
+      { title: "Student Lifecycle", href: "/institution/lifecycle", icon: LifeBuoy, exact: true, permission: "view_all_students" },
+      { title: "Appointments", href: "/institution/appointments", icon: CalendarDays, exact: true },
+      { title: "Communications", href: "/institution/communications", icon: MessageSquare, exact: true, permission: "communications_send" },
+      { title: "Tasks", href: "/institution/tasks", icon: CheckSquare, exact: true },
+      { title: "Documents", href: "/institution/documents", icon: FolderLock, exact: true, permission: "documents_any" },
+      { title: "Parents", href: "/institution/parents", icon: UserRound, exact: true, permission: "parent_links_manage" },
+      { title: "Analytics", href: "/institution/analytics", icon: BarChart3, exact: true, permission: "view_institution_analytics" },
+      { title: "Workflows", href: "/institution/workflows", icon: Workflow, exact: true, permission: "workflow_manage" },
+    ],
+  },
+  {
     group: "White-label",
     items: [
       { title: "Branding", href: "/institution/settings/branding", icon: Palette, exact: true },
@@ -75,14 +100,30 @@ export function InstitutionShell({
   institution,
   roleLabel,
   children,
+  permissions,
 }: {
   adminName: string
   adminEmail: string
   institution: { id: string; name: string; code: string; status: string } | null
   roleLabel: string
   children: React.ReactNode
+  /** Effective tenant permissions — filters the nav as a CONVENIENCE only.
+   *  Every page and API re-enforces permissions server-side. */
+  permissions?: Record<string, boolean>
 }) {
   const pathname = usePathname()
+
+  const navVisible = NAV.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => {
+      if (!item.permission || !permissions) return true
+      if (item.permission.endsWith("_any")) {
+        const base = item.permission.replace(/_any$/, "")
+        return permissions[base] === true || permissions[`${base}_assigned`] === true || permissions[base] === undefined
+      }
+      return permissions[item.permission] === true
+    }),
+  })).filter((group) => group.items.length > 0)
 
   return (
     <SidebarProvider>
@@ -126,7 +167,7 @@ export function InstitutionShell({
             </SidebarGroupContent>
           </SidebarGroup>
 
-          {NAV.map((group) => (
+          {navVisible.map((group) => (
             <SidebarGroup key={group.group}>
               <SidebarGroupLabel>{group.group}</SidebarGroupLabel>
               <SidebarGroupContent>
@@ -203,7 +244,7 @@ export function InstitutionShell({
           <Separator orientation="vertical" className="h-5" />
           <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <Settings className="h-4 w-4" />
-            Institution Settings
+            Institution Workspace
           </div>
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden text-xs text-muted-foreground sm:inline">
