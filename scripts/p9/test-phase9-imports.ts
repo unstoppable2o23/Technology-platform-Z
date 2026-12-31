@@ -495,7 +495,7 @@ async function main() {
       const res = await executeImport(jobId, { id: admin!.id }, meta)
       assert(res.created === 2 && res.skipped === 0 && res.status === "COMPLETED_WITH_ERRORS", "run: 2 created, invalid rows reported, COMPLETED_WITH_ERRORS")
       const job = await db.importJob.findUnique({ where: { id: jobId } })
-      const report = JSON.parse(job?.errorReport || "[]") as Array<{ row: number; kind: string; field: string }>
+      const report = JSON.parse(job?.errorReport || "[]") as Array<{ row: number; kind: string; field: string; message: string }>
       assert(job?.createdCount === 2 && job?.skippedCount === 0 && job?.validRows === 2 && job?.errorRows === 3, "persisted counters accurate (latest-run semantics)")
       assert(report.some((e) => e.row === 2 && e.field === "email") && report.some((e) => e.row === 3 && e.field === "fullName") && report.some((e) => e.row === 4 && e.message.includes("within the file")), "errorReport has row 2 (email), row 3 (required name), row 4 (in-file duplicate)")
       assert(!report.some((e) => e.row === 1 || e.row === 5), "clean rows are NOT in the error report")

@@ -19,7 +19,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireActiveInstitution } from "@/lib/tenant/guard"
 import { assertRateLimit } from "@/lib/rate-limit"
-import { createImportJob } from "@/lib/importer/runner"
+import { createImportJob, extractCreateInput } from "@/lib/importer/runner"
 import { IMPORT_RATE_LIMITS, importApiErrorResponse } from "@/lib/importer/api-helpers"
 
 export const dynamic = "force-dynamic"
@@ -30,33 +30,15 @@ export async function POST(req: Request) {
     const access = await requireActiveInstitution({ permissions: ["manage_institution_users"] })
     assertRateLimit(`imports-create:${access.user.id}`, IMPORT_RATE_LIMITS.create.limit, IMPORT_RATE_LIMITS.create.windowMs)
 
-    const body = (await req.json().catch(() => null)) as {
-      entityType?: unknown
-      fileName?: unknown
-      fileSize?: unknown
-      format?: unknown
-      columnMapping?: unknown
-      dryRun?: unknown
-      headers?: unknown
-      dataRows?: unknown
-    } | null
+    const body: unknown = await req.json().catch(() => null)
     if (!body) {
       return NextResponse.json({ error: "VALIDATION", message: "A JSON body is required" }, { status: 400 })
     }
 
-    // NOTE: any `institutionId` in the body is deliberately NOT read.
-    const { jobId, summary, dryRun } = await createImportJob({
-      institutionId: access.institution.id, // session institution — the ONLY scope
-      actorId: access.user.id,
-      entityType: typeof body.entityType === "string" ? body.entityType : "",
-      fileName: typeof body.fileName === "string" ? body.fileName : "upload",
-      fileSize: typeof body.fileSize === "number" && Number.isFinite(body.fileSize) ? Math.floor(body.fileSize) : null,
-      format: typeof body.format === "string" ? body.format : "",
-      columnMapping: body.columnMapping,
-      dryRun: body.dryRun === true,
-      headers: Array.isArray(body.headers) ? (body.headers as string[]) : [],
-      dataRows: Array.isArray(body.dataRows) ? (body.dataRows as string[][]) : [],
-    })
+    // NOTE: any `institutionId` in the body is deliberately NOT read —
+    // extractCreateInput copies ONLY the session institution.
+    const input = extractCreateInput(body, access.institution.id, access.user.id)
+    const { jobId, summary, dryRun } = await createImportJob(input)
 
     return NextResponse.json(
       {
