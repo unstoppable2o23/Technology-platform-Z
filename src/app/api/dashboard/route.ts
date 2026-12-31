@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 function safeParse<T = any>(value: string | null | undefined): T | null {
@@ -18,22 +19,28 @@ export async function GET() {
   try {
     const user = await requireUser()
 
+    // PHASE 9 (WP-3c): the user's OWN StudentProfile is read under user
+    // scope; the linked CounsellorProfile (another user's row) is resolved
+    // in a second read under the student's institution scope so it stays
+    // visible under RLS. On SQLite these are plain transactions.
     const dbUser = await db.user.findUnique({
       where: { id: user.id },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        phone: true,
-        profile: {
-          include: {
-            counsellor: { include: { user: { select: { name: true } } } },
-          },
-        },
-      },
+      select: { id: true, name: true, email: true, role: true, phone: true },
     })
+    const profile = await withUserTransaction(user.id, null, (tx) =>
+      tx.studentProfile.findUnique({ where: { userId: user.id } }),
+    )
+    const counsellor = profile?.counsellorId
+      ? await withUserTransaction(user.id, profile.institutionId, (tx) =>
+          tx.counsellorProfile.findUnique({
+            where: { id: profile.counsellorId! },
+            include: { user: { select: { name: true } } },
+          }),
+        )
+      : null
 
+    // SavedItem / TestPurchase / TestAttempt / StudentActivity /
+    // CourseRecommendation / CareerRecommendation are policy-free tables.
     const [savedItems, purchases, attempts, recentActivity, courseRecs, careerRecs] = await Promise.all([
       db.savedItem.findMany({
         where: { userId: user.id },
@@ -52,30 +59,28 @@ export async function GET() {
         include: { test: true },
         orderBy: { startedAt: "desc" },
       }),
-      dbUser?.profile
+      profile
         ? db.studentActivity.findMany({
-            where: { studentProfileId: dbUser.profile.id },
+            where: { studentProfileId: profile.id },
             orderBy: { createdAt: "desc" },
             take: 8,
           })
         : Promise.resolve([]),
-      dbUser?.profile
+      profile
         ? db.courseRecommendation.findMany({
-            where: { studentProfileId: dbUser.profile.id },
+            where: { studentProfileId: profile.id },
             orderBy: { recommendationDate: "desc" },
             take: 3,
           })
         : Promise.resolve([]),
-      dbUser?.profile
+      profile
         ? db.careerRecommendation.findMany({
-            where: { studentProfileId: dbUser.profile.id },
+            where: { studentProfileId: profile.id },
             orderBy: { recommendationDate: "desc" },
             take: 3,
           })
         : Promise.resolve([]),
     ])
-
-    const profile = dbUser?.profile ?? null
 
     const parsedAttempts = attempts.map((a) => ({
       ...a,
@@ -149,11 +154,11 @@ export async function GET() {
       purchases: parsedPurchases,
       attempts: parsedAttempts,
       // ---- Guidance extras (next steps / continue where you left off) ----
-      counsellor: profile?.counsellor
+      counsellor: counsellor
         ? {
-            name: profile.counsellor.user.name,
-            organisation: profile.counsellor.organisation,
-            specialisation: profile.counsellor.specialisation,
+            name: counsellor.user.name,
+            organisation: counsellor.organisation,
+            specialisation: counsellor.specialisation,
           }
         : null,
       recentActivity: recentActivity.map((a) => ({

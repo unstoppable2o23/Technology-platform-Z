@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor, verifyCounsellorStudentAccess } from "@/lib/session"
 import { hasFeature } from "@/lib/permissions"
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
@@ -25,11 +26,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const student = await verifyCounsellorStudentAccess(user.id, id)
     if (!student) return NextResponse.json({ error: "Student not assigned to you" }, { status: 404 })
 
-    const notes = await db.counsellingNote.findMany({
-      where: { studentProfileId: id },
-      orderBy: { meetingDate: "desc" },
-      take: 100,
-    })
+    // PHASE 9 (WP-3c): read inside the verified student's scope (CounsellingNote
+    // has no policy yet — future-proofed; behaviour identical on SQLite).
+    const notes = await withUserTransaction(student.user.id, student.institutionId, (tx) =>
+      tx.counsellingNote.findMany({
+        where: { studentProfileId: id },
+        orderBy: { meetingDate: "desc" },
+        take: 100,
+      }),
+    )
 
     return NextResponse.json({ notes })
   } catch (e) {
@@ -52,10 +57,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const student = await verifyCounsellorStudentAccess(user.id, id)
     if (!student) return NextResponse.json({ error: "Student not assigned to you" }, { status: 404 })
 
-    const cp = await db.counsellorProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true },
-    })
+    const cp = await withUserTransaction(user.id, null, (tx) =>
+      tx.counsellorProfile.findUnique({
+        where: { userId: user.id },
+        select: { id: true },
+      }),
+    )
     if (!cp) return NextResponse.json({ error: "No counsellor profile" }, { status: 400 })
 
     const body = await req.json()

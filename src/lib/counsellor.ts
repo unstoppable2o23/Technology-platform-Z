@@ -1,5 +1,7 @@
 import { db } from "@/lib/db"
 
+type DbClient = typeof db | Parameters<Parameters<typeof db.$transaction>[0]>[0]
+
 /**
  * Counsellor shared helpers
  * =========================
@@ -75,9 +77,14 @@ export const DEFAULT_CONSENT: ConsentMap = {
 /**
  * Resolve the student's share consent. If no record exists, sharing is
  * ON by default (counsellors can guide effectively; students may opt out).
+ *
+ * PHASE 9 (WP-3c): `client` is optional — pass the transaction client when
+ * the read must run inside a user/tenant transaction. ProfileShareConsent
+ * has no RLS policy today, but routing it through the caller's transaction
+ * keeps it consistent with the student-profile scope it belongs to.
  */
-export async function getShareConsent(studentProfileId: string): Promise<ConsentMap> {
-  const row = await db.profileShareConsent.findUnique({
+export async function getShareConsent(studentProfileId: string, client: DbClient = db): Promise<ConsentMap> {
+  const row = await client.profileShareConsent.findUnique({
     where: { studentProfileId },
   })
   if (!row) return { ...DEFAULT_CONSENT }

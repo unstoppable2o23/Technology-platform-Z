@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireCounsellor } from "@/lib/session"
-import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { getUserPermissions } from "@/lib/permissions"
 import { computeProfileCompletion, missingProfileSections } from "@/lib/counsellor"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
@@ -14,16 +14,24 @@ import { guardModuleApi } from "@/lib/tenant/module-guard"
  * Each row returns a summary (no sensitive parent contact details) plus
  * completion %, notes count and pending follow-ups so the dashboard can
  * render progress at a glance.
+ *
+ * PHASE 9 (WP-3c): CounsellorProfile + StudentProfile are RLS-protected —
+ * the own counsellor profile is read under user scope, then the assigned
+ * student list under the counsellor's institution scope (platform-level
+ * counsellors keep the NULL-tenant legacy parity). On SQLite these are
+ * plain transactions — behaviour identical.
  */
 export async function GET() {
   const denied = await guardModuleApi("counsellor_dashboard")
   if (denied) return denied
   try {
     const user = await requireCounsellor()
-    const cp = await db.counsellorProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true, isActive: true, institutionId: true },
-    })
+    const cp = await withUserTransaction(user.id, null, (tx) =>
+      tx.counsellorProfile.findUnique({
+        where: { userId: user.id },
+        select: { id: true, isActive: true, institutionId: true },
+      }),
+    )
     if (!cp || !cp.isActive) {
       return NextResponse.json({ error: "Counsellor not active" }, { status: 403 })
     }
@@ -32,39 +40,41 @@ export async function GET() {
     // Defense in depth on top of the assignment link: when the counsellor is
     // attached to an institution, ONLY students of that institution are
     // returned, even if a legacy assignment pointed at an outside student.
-    const students = await db.studentProfile.findMany({
-      where: {
-        counsellorId: cp.id,
-        ...(cp.institutionId ? { institutionId: cp.institutionId } : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            phone: true,
-            createdAt: true,
-            _count: { select: { testPurchases: true, testAttempts: true } },
+    const students = await withUserTransaction(user.id, cp.institutionId, (tx) =>
+      tx.studentProfile.findMany({
+        where: {
+          counsellorId: cp.id,
+          ...(cp.institutionId ? { institutionId: cp.institutionId } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              createdAt: true,
+              _count: { select: { testPurchases: true, testAttempts: true } },
+            },
+          },
+          counsellingNotes: { select: { followUpStatus: true } },
+          academicRecords: {
+            orderBy: { sortOrder: "asc" },
+            select: {
+              id: true,
+              level: true,
+              qualification: true,
+              institution: true,
+              country: true,
+              standardizedStage: true,
+              verificationStatus: true,
+              status: true,
+            },
           },
         },
-        counsellingNotes: { select: { followUpStatus: true } },
-        academicRecords: {
-          orderBy: { sortOrder: "asc" },
-          select: {
-            id: true,
-            level: true,
-            qualification: true,
-            institution: true,
-            country: true,
-            standardizedStage: true,
-            verificationStatus: true,
-            status: true,
-          },
-        },
-      },
-    })
+      }),
+    )
 
     const permissions = await getUserPermissions(user.id, user.role as "COUNSELLOR")
 

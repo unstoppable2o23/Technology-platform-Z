@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor, verifyCounsellorStudentAccess } from "@/lib/session"
 import { getUserPermissions, hasFeature } from "@/lib/permissions"
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import {
   computeProfileCompletion,
   missingProfileSections,
@@ -48,7 +49,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const studentPerms = await getUserPermissions(student.user.id, "STUDENT")
 
     // 4. Student privacy consent (what the student agreed to share)
-    const consent = await getShareConsent(id)
+    // PHASE 9 (WP-3c): read inside the student's own scope — the assignment
+    // was verified above, so the caller may use the student's user + tenant
+    // GUCs for this student-owned read.
+    const consent = await withUserTransaction(student.user.id, student.institutionId, (tx) =>
+      getShareConsent(id, tx),
+    )
 
     const response: Record<string, unknown> = {
       id: student.id,
@@ -279,11 +285,17 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     // Counselling notes — private to this counsellor
     const canNotes = await hasFeature(user.id, user.role as "COUNSELLOR", "counsellor_tools")
     if (canNotes) {
-      const notes = await db.counsellingNote.findMany({
-        where: { studentProfileId: id },
-        orderBy: { meetingDate: "desc" },
-        take: 100,
-      })
+      // PHASE 9 (WP-3c): routed through the verified student's scope so the
+      // note list follows the same tenant/user context as the profile above
+      // (CounsellingNote has no policy yet — future-proofed, behaviour
+      // identical on SQLite).
+      const notes = await withUserTransaction(student.user.id, student.institutionId, (tx) =>
+        tx.counsellingNote.findMany({
+          where: { studentProfileId: id },
+          orderBy: { meetingDate: "desc" },
+          take: 100,
+        }),
+      )
       response.notes = notes
     }
 

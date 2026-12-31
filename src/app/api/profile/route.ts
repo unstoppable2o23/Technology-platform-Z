@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { withUserTransaction } from "@/lib/tenant/client"
 import {
   getUnifiedProfile,
   updateUnifiedProfile,
@@ -45,14 +45,17 @@ export async function GET() {
     let preferredModePrefs: Record<string, string[]> | null = null
     try {
       const user = await requireUser()
-      const raw = await db.studentProfile.findUnique({
-        where: { userId: user.id },
-        select: {
-          preferredEmploymentTypes: true,
-          preferredWorkArrangements: true,
-          preferredLearningModes: true,
-        },
-      })
+      // PHASE 9 (WP-3c): own StudentProfile read under user scope.
+      const raw = await withUserTransaction(user.id, null, (tx) =>
+        tx.studentProfile.findUnique({
+          where: { userId: user.id },
+          select: {
+            preferredEmploymentTypes: true,
+            preferredWorkArrangements: true,
+            preferredLearningModes: true,
+          },
+        }),
+      )
       if (raw) {
         preferredModePrefs = {
           preferredEmploymentTypes: parsePreferredModeValues(raw.preferredEmploymentTypes),
@@ -197,11 +200,15 @@ export async function PUT(req: Request) {
     // If legacy fields are present, update them directly on the model
     if (Object.keys(legacyData).length > 0) {
       const user = await requireUser()
-      await db.studentProfile.upsert({
-        where: { userId: user.id },
-        create: { userId: user.id, ...legacyData },
-        update: legacyData,
-      })
+      // PHASE 9 (WP-3c): own-row upsert under user scope (RLS phase3 WITH
+      // CHECK passes for the caller's own StudentProfile rows).
+      await withUserTransaction(user.id, null, (tx) =>
+        tx.studentProfile.upsert({
+          where: { userId: user.id },
+          create: { userId: user.id, ...legacyData },
+          update: legacyData,
+        }),
+      )
     }
 
     // Update unified fields via the service

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { requireCounsellor } from "@/lib/session"
 import { hasFeature } from "@/lib/permissions"
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
 
 /**
@@ -23,18 +24,30 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const ok = await hasFeature(user.id, user.role as "COUNSELLOR", "counsellor_tools")
     if (!ok) return NextResponse.json({ error: "Counsellor tools disabled" }, { status: 403 })
 
-    const note = await db.counsellingNote.findUnique({
-      where: { id },
-      include: { studentProfile: { select: { id: true, counsellorId: true } } },
-    })
+    // PHASE 9 (WP-3c): own CounsellorProfile under user scope first, then the
+    // note + its StudentProfile under the counsellor's institution scope (the
+    // note's student is a row of ANOTHER user — RLS needs the tenant GUC to
+    // keep the include visible; platform-level counsellors keep NULL-tenant
+    // parity). On SQLite this is a plain transaction.
+    const cp = await withUserTransaction(user.id, null, (tx) =>
+      tx.counsellorProfile.findUnique({
+        where: { userId: user.id },
+        select: { id: true, isActive: true, institutionId: true },
+      }),
+    )
+    if (!cp || !cp.isActive) {
+      return NextResponse.json({ error: "Counsellor not active" }, { status: 403 })
+    }
+    const note = await withUserTransaction(user.id, cp.institutionId, (tx) =>
+      tx.counsellingNote.findUnique({
+        where: { id },
+        include: { studentProfile: { select: { id: true, counsellorId: true } } },
+      }),
+    )
     if (!note) return NextResponse.json({ error: "Note not found" }, { status: 404 })
 
     // Verify the note's student is assigned to this counsellor
-    const cp = await db.counsellorProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true, isActive: true },
-    })
-    if (!cp || !cp.isActive || note.studentProfile.counsellorId !== cp.id) {
+    if (note.studentProfile.counsellorId !== cp.id) {
       return NextResponse.json({ error: "Student not assigned to you" }, { status: 404 })
     }
 
@@ -85,17 +98,26 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
     const ok = await hasFeature(user.id, user.role as "COUNSELLOR", "counsellor_tools")
     if (!ok) return NextResponse.json({ error: "Counsellor tools disabled" }, { status: 403 })
 
-    const note = await db.counsellingNote.findUnique({
-      where: { id },
-      include: { studentProfile: { select: { counsellorId: true } } },
-    })
+    // PHASE 9 (WP-3c): same scoping as PATCH (own profile, then tenant-scoped
+    // note + student include).
+    const cp = await withUserTransaction(user.id, null, (tx) =>
+      tx.counsellorProfile.findUnique({
+        where: { userId: user.id },
+        select: { id: true, isActive: true, institutionId: true },
+      }),
+    )
+    if (!cp || !cp.isActive) {
+      return NextResponse.json({ error: "Counsellor not active" }, { status: 403 })
+    }
+    const note = await withUserTransaction(user.id, cp.institutionId, (tx) =>
+      tx.counsellingNote.findUnique({
+        where: { id },
+        include: { studentProfile: { select: { counsellorId: true } } },
+      }),
+    )
     if (!note) return NextResponse.json({ error: "Note not found" }, { status: 404 })
 
-    const cp = await db.counsellorProfile.findUnique({
-      where: { userId: user.id },
-      select: { id: true, isActive: true },
-    })
-    if (!cp || !cp.isActive || note.studentProfile.counsellorId !== cp.id) {
+    if (note.studentProfile.counsellorId !== cp.id) {
       return NextResponse.json({ error: "Student not assigned to you" }, { status: 404 })
     }
 

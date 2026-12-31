@@ -6,9 +6,9 @@
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
-import { crmErrorResponse } from "@/lib/crm/api"
 import { requireUser } from "@/lib/session"
+import { withUserTransaction } from "@/lib/tenant/client"
+import { crmErrorResponse } from "@/lib/crm/api"
 import { acceptParentInvitation } from "@/lib/crm/parents"
 import { requestMeta } from "@/lib/tenant/audit"
 import { assertRateLimit } from "@/lib/rate-limit"
@@ -26,11 +26,17 @@ export async function POST(req: Request) {
 
     const body = schema.parse(await req.json())
 
-    // find pending invitations for THIS parent (any of their institutions)
-    const memberships = await db.tenantMembership.findMany({
-      where: { userId: user.id, status: "ACTIVE", roleKey: "PARENT" },
-      select: { institutionId: true },
-    })
+    // PHASE 9 (WP-3c): the parent's OWN memberships are resolved inside a
+    // user-scoped transaction (RLS phase3 grants users their own rows via
+    // app.current_user_id). NOTE (report): acceptParentInvitation is a CRM
+    // service without an optional-tx parameter yet — its ParentStudentLink
+    // writes are tracked for the parallel billing/CRM service rewiring.
+    const memberships = await withUserTransaction(user.id, null, (tx) =>
+      tx.tenantMembership.findMany({
+        where: { userId: user.id, status: "ACTIVE", roleKey: "PARENT" },
+        select: { institutionId: true },
+      }),
+    )
     if (memberships.length === 0) {
       return NextResponse.json(
         { error: "FORBIDDEN", message: "You do not hold an active parent membership in any institution" },

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireCounsellor, verifyCounsellorStudentAccess } from "@/lib/session"
 import { getUserPermissions } from "@/lib/permissions"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import { logAudit } from "@/lib/audit"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
 
@@ -43,9 +44,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     }
 
     // Assignment verification — server-side source of truth
+    // PHASE 9 (WP-3c): the legacy ADMIN branch reads ANY student (cross-tenant
+    // by design) — it runs inside withPlatformTransaction, the documented
+    // legitimate bypass for platform-level administration. Counsellors go
+    // through verifyCounsellorStudentAccess (user + tenant scope inside).
     const student =
       user.role === "ADMIN"
-        ? await db.studentProfile.findUnique({ where: { id } })
+        ? await withPlatformTransaction((tx) =>
+            tx.studentProfile.findUnique({ where: { id } }),
+          )
         : await verifyCounsellorStudentAccess(user.id, id)
     if (!student) {
       return NextResponse.json({ error: "Student not assigned to you" }, { status: 404 })
@@ -93,9 +100,12 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       return NextResponse.json({ error: "Student management disabled" }, { status: 403 })
     }
 
+    // PHASE 9 (WP-3c): same ADMIN bypass as GET (see above).
     const student =
       user.role === "ADMIN"
-        ? await db.studentProfile.findUnique({ where: { id } })
+        ? await withPlatformTransaction((tx) =>
+            tx.studentProfile.findUnique({ where: { id } }),
+          )
         : await verifyCounsellorStudentAccess(user.id, id)
     if (!student) {
       return NextResponse.json({ error: "Student not assigned to you" }, { status: 404 })
