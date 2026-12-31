@@ -93,7 +93,10 @@ export async function createCheckoutOrder(input: CreateCheckoutInput) {
   }
 
   let amountMinor: number
-  let plan: { id: string; code: string; name: string; monthlyPriceMinor: number; annualPriceMinor: number; currency: string } | null = null
+  let plan: {
+    id: string; code: string; name: string; status: string
+    monthlyPriceMinor: number; annualPriceMinor: number; currency: string
+  } | null = null
   let subscriptionId: string | null = null
   let discountPercent = 0
   let billingInterval: BillingInterval = input.billingInterval ?? "MONTHLY"

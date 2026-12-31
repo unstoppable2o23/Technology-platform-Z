@@ -113,7 +113,7 @@ export class PlanServiceError extends Error {
   }
 }
 
-function planToApi(plan: {
+export function planToApi(plan: {
   id: string
   code: string
   name: string
