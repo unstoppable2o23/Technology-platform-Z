@@ -34,6 +34,7 @@ import {
   previousQualToRecord,
   SLOT_KEY_TO_LEVEL,
   resolveAcademicBackground,
+  type AcademicRecordInput,
   type PrevQualForm,
 } from "../src/lib/unified-profile-config"
 
@@ -393,7 +394,7 @@ function partC() {
       )
     }
     // Every record carries its country + verification status defaults
-    for (const r of records) {
+    for (const r of records as Array<AcademicRecordInput & { verificationStatus?: string | null }>) {
       assert(!!r.country, `${sc.name}: record "${r.qualification}" carries a country`)
       assert(r.verificationStatus === undefined || r.verificationStatus === null, `${sc.name}: student-built records are not pre-verified`)
     }
@@ -404,11 +405,11 @@ function partC() {
   const in10 = levelOptionsForCountry("IN").find((l) => l.id === "school-10")
   assert(in10?.label === "Class 10", "Indian students see 'Class 10'")
   const uk10 = levelOptionsForCountry("GB").find((l) => l.id === "school-10")
-  assert(uk10?.label.includes("GCSE"), "UK students see GCSE terminology", uk10?.label)
+  assert(uk10?.label.includes("GCSE") === true, "UK students see GCSE terminology", uk10?.label)
   const us11 = levelOptionsForCountry("US").find((l) => l.id === "school-11-12")
-  assert(us11?.label.includes("High School"), "US students see High School terminology", us11?.label)
+  assert(us11?.label.includes("High School") === true, "US students see High School terminology", us11?.label)
   const au11 = levelOptionsForCountry("AU").find((l) => l.id === "school-11-12")
-  assert(au11?.label.includes("Year 11–12"), "Australian students see Year 11–12 terminology", au11?.label)
+  assert(au11?.label.includes("Year 11–12") === true, "Australian students see Year 11–12 terminology", au11?.label)
 
   const inBoards = boardOptionsForCountry("IN")
   assert(inBoards.includes("CBSE") && inBoards.includes("CISCE / ICSE / ISC"), "Indian boards listed")
