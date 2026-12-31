@@ -160,7 +160,11 @@ async function main() {
     method: "POST",
     body: JSON.stringify({ code: `P5E2E-${NOW}`, name: "Dup", monthlyPrice: "1" }),
   })
-  assert(dup.status === 409 && dup.body.error === "PLAN_CODE_TAKEN", "duplicate code rejected (409)")
+  assert(
+    dup.status === 409 && dup.body.error === "PLAN_CODE_TAKEN",
+    "duplicate code rejected (409)",
+    `got ${dup.status} ${JSON.stringify(dup.body).slice(0, 160)}`,
+  )
 
   const activated = await api(ownerCookie, `/api/super-admin/plans/${planId}`, {
     method: "PATCH", body: JSON.stringify({ status: "ACTIVE" }),
@@ -254,9 +258,18 @@ async function main() {
   )
 
   // institution WITHOUT a subscription keeps the default environment
-  const studentB = await api(adminBCookie, "/api/institution/billing/plans") // adminB has no sub
+  // NOTE Phase 4 semantics: enforced=true means the institution's module
+  // config applies. Without a subscription there is NO PLAN layer — every
+  // module follows the institution/platform configuration as before.
   const modulesNoSub = await api(adminBCookie, "/api/modules/me")
-  assert(modulesNoSub.status === 200 && modulesNoSub.body.enforced === false, "no subscription → default environment (regression)")
+  assert(
+    modulesNoSub.status === 200 &&
+      modulesNoSub.body.enforced === true &&
+      modulesNoSub.body.modules["career_match"] === true &&
+      modulesNoSub.body.plan === null,
+    "no subscription → no plan restriction (Phase 4 default preserved)",
+    `got ${modulesNoSub.status} ${JSON.stringify(modulesNoSub.body).slice(0, 200)}`,
+  )
 
   // ==========================================================================
   section("F. Usage-limit enforcement over HTTP")
@@ -272,6 +285,7 @@ async function main() {
       grantBlocked.body.kind === "students" &&
       grantBlocked.body.usage?.students === 1,
     "2nd student grant blocked (402 + usage payload + upgrade hint)",
+    `got ${grantBlocked.status} ${JSON.stringify(grantBlocked.body).slice(0, 220)}`,
   )
 
   // ==========================================================================

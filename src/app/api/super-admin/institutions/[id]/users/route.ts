@@ -106,6 +106,44 @@ export async function POST(req: Request, ctx: Ctx) {
       return NextResponse.json({ error: "No account exists with that email" }, { status: 404 })
     }
 
+    // PHASE 5 — server-side usage-limit enforcement: granting a NEW or
+    // newly-ACTIVE membership must stay inside the institution's plan limits.
+    // Runs BEFORE the platform transaction on purpose: the enforcement
+    // queries are read-only and use the global client (interactive
+    // transactions must stay short). Existing members NEVER lose access to
+    // their data — this only blocks the CREATION/ACTIVATION of accounts.
+    const preExisting = await db.tenantMembership.findUnique({
+      where: { userId_institutionId: { userId: user.id, institutionId: id } },
+      select: { status: true },
+    })
+    const requestedActivation = !preExisting
+      ? status !== "PENDING" // creating an ACTIVE membership
+      : status === "ACTIVE" && preExisting.status !== "ACTIVE"
+    if (requestedActivation) {
+      const kind = USAGE_LIMIT_KIND_FOR_ROLE[roleKey]
+      if (kind) {
+        try {
+          await assertWithinLimit(id, kind, admin)
+        } catch (e) {
+          if (e instanceof UsageLimitError) {
+            return NextResponse.json(
+              {
+                error: e.code,
+                message: e.message,
+                kind: e.kind,
+                planCode: e.planCode,
+                usage: e.usage,
+                upgradeHint:
+                  "Assign a plan with higher limits or adjust the institution's subscription to add more accounts.",
+              },
+              { status: e.status },
+            )
+          }
+          throw e
+        }
+      }
+    }
+
     // PHASE 3: everything below touches RLS-protected tables
     // (CounsellorProfile, TenantMembership, TenantAuditLog) — one platform
     // transaction keeps the whole grant atomic and RLS-ready.
@@ -128,38 +166,6 @@ export async function POST(req: Request, ctx: Ctx) {
       const existing = await tx.tenantMembership.findUnique({
         where: { userId_institutionId: { userId: user.id, institutionId: id } },
       })
-
-      // PHASE 5 — server-side usage-limit enforcement: granting a NEW or
-      // newly-ACTIVE membership must stay inside the institution's plan
-      // limits. Existing members NEVER lose access to their data — this
-      // only blocks the CREATION/ACTIVATION of additional accounts.
-      const requestedActivation = !existing
-        ? status !== "PENDING" // creating an ACTIVE membership
-        : status === "ACTIVE" && existing.status !== "ACTIVE"
-      if (requestedActivation) {
-        const kind = USAGE_LIMIT_KIND_FOR_ROLE[roleKey]
-        if (kind) {
-          try {
-            await assertWithinLimit(id, kind, admin)
-          } catch (e) {
-            if (e instanceof UsageLimitError) {
-              return NextResponse.json(
-                {
-                  error: e.code,
-                  message: e.message,
-                  kind: e.kind,
-                  planCode: e.planCode,
-                  usage: e.usage,
-                  upgradeHint:
-                    "Assign a plan with higher limits or adjust the institution's subscription to add more accounts.",
-                },
-                { status: e.status },
-              )
-            }
-            throw e
-          }
-        }
-      }
 
       if (existing) {
         // PHASE 3 fix: the original duplicate guard rejected ANY request whose

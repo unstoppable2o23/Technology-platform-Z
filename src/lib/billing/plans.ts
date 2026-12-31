@@ -58,7 +58,8 @@ export const subscriptionPlanInputSchema = z.object({
     .trim()
     .length(3)
     .transform((v) => v.toUpperCase())
-    .refine((v) => /^[A-Z]{3}$/.test(v), "Currency must be a 3-letter ISO code (INR initially)"),
+    .refine((v) => /^[A-Z]{3}$/.test(v), "Currency must be a 3-letter ISO code (INR initially)")
+    .default("INR"), // INR is the initial default; other currencies supported
   trialDays: z
     .number()
     .int()
