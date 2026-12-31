@@ -9,7 +9,8 @@
 import { NextResponse } from "next/server"
 import { crmErrorResponse } from "@/lib/crm/api"
 import { requireCrmLeadsAccess } from "@/lib/crm/access"
-import { validateLeadImportCsv, importLeadRows } from "@/lib/crm/csv"
+import { validateLeadImportCsv } from "@/lib/crm/csv"
+import { importLeadRows } from "@/lib/crm/leads"
 import { requestMeta } from "@/lib/tenant/audit"
 import { assertRateLimit } from "@/lib/rate-limit"
 

@@ -427,7 +427,6 @@ export async function bulkAssignLeads(
     actorUserId,
     action: "CRM_LEADS_BULK_ASSIGNED",
     entityType: "CRMLead",
-    entityId: null,
     newValue: { count: results.filter((r) => r.ok).length, assignedToUserId, total: leadIds.length },
     ...meta,
   })
@@ -541,7 +540,6 @@ export async function importLeadRows(
     actorUserId,
     action: "CRM_LEADS_IMPORTED",
     entityType: "CRMLead",
-    entityId: null,
     newValue: { created: outcome.created, duplicatesFlagged: outcome.duplicatesFlagged, skipped: outcome.skipped },
     ...meta,
   })

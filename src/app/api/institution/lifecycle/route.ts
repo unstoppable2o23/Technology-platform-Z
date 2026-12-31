@@ -27,6 +27,17 @@ export async function GET() {
       )
     }
 
+    const studentMembersRows = await db.tenantMembership.findMany({
+      where: { institutionId, status: "ACTIVE", roleKey: "STUDENT" },
+      select: { userId: true },
+    })
+    const studentUserIds = studentMembersRows.map((m) => m.userId)
+    const studentProfileRows = await db.studentProfile.findMany({
+      where: { institutionId, userId: { in: studentUserIds } },
+      select: { id: true },
+    })
+    const profileIds = studentProfileRows.map((r) => r.id)
+
     const [
       studentMembers,
       linkedStudentUserIds,
@@ -49,9 +60,7 @@ export async function GET() {
       }),
       db.cRMLead.count({ where: { institutionId, stage: { not: "LOST" } } }),
       db.studentProfile.count({ where: { institutionId, onboardingComplete: true } }),
-      db.careerAssessment.count({
-        where: { user: { tenantMemberships: { some: { institutionId, status: "ACTIVE", roleKey: "STUDENT" } } } },
-      }),
+      db.careerAssessment.count({ where: { studentProfileId: { in: profileIds } } }),
       db.counsellingSession.count({ where: { institutionId } }),
       db.counsellingSession.count({
         where: { institutionId, outcome: { not: null } },
@@ -61,16 +70,13 @@ export async function GET() {
       db.admissionApplication.count({ where: { institutionId, status: "ENROLLED" } }),
       db.counsellingAppointment.count({ where: { institutionId } }),
       db.academicRecord.count({
-        where: {
-          profile: { institutionId },
-          status: { in: ["COMPLETED", "GRADUATED"] },
-        },
+        where: { studentProfileId: { in: profileIds }, status: { in: ["COMPLETED", "GRADUATED"] } },
       }).catch(() => 0),
     ])
 
     // university exploration engagement from the SavedItem table (existing data)
     const universityExplorers = await db.savedItem.count({
-      where: { user: { tenantMemberships: { some: { institutionId, status: "ACTIVE", roleKey: "STUDENT" } } } },
+      where: { userId: { in: studentUserIds } },
     }).catch(() => 0)
 
     return NextResponse.json({

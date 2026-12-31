@@ -364,7 +364,6 @@ export async function fireWorkflowTrigger(
     actorUserId: null,
     action: "WORKFLOW_TRIGGERED",
     entityType: "WorkflowDefinition",
-    entityId: null,
     newValue: { trigger, runs: result.runs.length },
   }).catch(() => null)
 

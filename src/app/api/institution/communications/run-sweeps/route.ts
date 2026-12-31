@@ -37,8 +37,6 @@ export async function POST(req: Request) {
       institutionId: access.institution.id,
       actorUserId: access.user.id,
       action: "CRM_SWEEPS_RUN",
-      entityType: null,
-      entityId: null,
       newValue: { dispatched: dispatched.length, reminders: reminders.length },
       ...meta,
     })

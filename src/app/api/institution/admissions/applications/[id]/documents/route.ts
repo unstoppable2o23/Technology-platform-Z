@@ -57,7 +57,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const meta = requestMeta(req)
     assertRateLimit(`doc-upload:${access.user.id}`, 20, 60_000)
 
-    const app = await db.admissionApplication.findUnique({ where: { id }, select: { institutionId: true, counsellorUserId: true, applicationNumber: true } })
+    const app = await db.admissionApplication.findUnique({ where: { id }, select: { id: true, institutionId: true, counsellorUserId: true, applicationNumber: true } })
     if (!app) throw new Error("NOT_FOUND")
     assertRecordTenant(app.institutionId, access.institution.id, "AdmissionApplication")
 

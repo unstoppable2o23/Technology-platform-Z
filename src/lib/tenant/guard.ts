@@ -31,6 +31,7 @@ export type TenantErrorCode =
   | "NOT_A_MEMBER"
   | "ROLE_TOO_LOW"
   | "MISSING_PERMISSION"
+  | "MODULE_DISABLED"
   | "CROSS_TENANT_ACCESS"
 
 export class TenantError extends Error {
@@ -51,6 +52,7 @@ const TENANT_ERROR_STATUS: Record<TenantErrorCode, number> = {
   NOT_A_MEMBER: 403,
   ROLE_TOO_LOW: 403,
   MISSING_PERMISSION: 403,
+  MODULE_DISABLED: 403,
   CROSS_TENANT_ACCESS: 403,
 }
 

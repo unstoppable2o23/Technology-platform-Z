@@ -28,7 +28,7 @@ export async function GET() {
 
     const children = await Promise.all(
       links.map(async (link) => {
-        const [student, appointments, sessions, tasks] = await Promise.all([
+        const [student, appointments, sessions, tasks, engagementCounts] = await Promise.all([
           db.user.findUnique({
             where: { id: link.studentUserId },
             select: {
@@ -60,13 +60,20 @@ export async function GET() {
           db.institutionTask.count({
             where: { institutionId: link.institutionId, relatedStudentUserId: link.studentUserId, status: "OPEN" },
           }).catch(() => 0),
+          (async () => {
+            const sp = await db.studentProfile.findUnique({
+              where: { userId: link.studentUserId },
+              select: { id: true },
+            })
+            if (!sp) return { activities: 0, achievements: 0 }
+            const [a, b] = await Promise.all([
+              db.studentActivity.count({ where: { studentProfileId: sp.id } }),
+              db.achievement.count({ where: { studentProfileId: sp.id } }),
+            ])
+            return { activities: a, achievements: b }
+          })().catch(() => ({ activities: 0, achievements: 0 })),
         ])
 
-        // engagement summary — honest counts from real tables only
-        const [activityCount, achievements] = await Promise.all([
-          db.studentActivity.count({ where: { user: { id: link.studentUserId } } }).catch(() => 0),
-          db.achievement.count({ where: { user: { id: link.studentUserId } } }).catch(() => 0),
-        ])
 
         return {
           linkId: link.linkId,
@@ -81,7 +88,7 @@ export async function GET() {
           appointments: appointments,
           recentCounselling: sessions.map((s) => ({ id: s.id, summary: s.summary, at: s.createdAt })),
           openTasks: tasks,
-          engagement: { activities: activityCount, achievements },
+          engagement: engagementCounts,
         }
       }),
     )
