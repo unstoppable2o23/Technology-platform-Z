@@ -599,6 +599,30 @@ export async function setInstitutionModules(
       )
     }
   }
+
+  // PHASE 5 — subscription entitlement layer: enabling a module the current
+  // subscription plan does not entitle is rejected with a clear explanation
+  // + upgrade hint (Super Admins manage plan entitlements centrally).
+  const { getPlanEntitlements } = await import("@/lib/billing/entitlements")
+  const entitlements = await getPlanEntitlements(institutionId)
+  if (entitlements.enforced) {
+    for (const m of modules) {
+      if (m.enabled === true && !entitlements.modules[m.moduleKey!]) {
+        return NextResponse.json(
+          {
+            error: "PLAN_NOT_ENTITLED",
+            moduleKey: m.moduleKey,
+            plan: { code: entitlements.planCode, name: entitlements.planName, status: entitlements.status },
+            message:
+              `The "${m.moduleKey}" module is not included in your current subscription plan ` +
+              `(${entitlements.planName}). Contact your platform operator to upgrade the plan — ` +
+              `Super Admins configure module availability per plan centrally.`,
+          },
+          { status: 403 },
+        )
+      }
+    }
+  }
   for (const m of modules) {
     await db.institutionModule.upsert({
       where: { institutionId_moduleKey: { institutionId, moduleKey: m.moduleKey! } },

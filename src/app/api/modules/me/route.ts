@@ -18,6 +18,11 @@ export async function GET() {
       enforced: state.enforced,
       institutionId: state.institutionId,
       modules: state.modules,
+      // PHASE 5: per-module unavailability reason (PLATFORM | INSTITUTION |
+      // PLAN) + the subscription plan context, so the frontend can explain
+      // WHY a module is off and offer an upgrade path.
+      reasons: state.reasons ?? {},
+      plan: state.plan ?? null,
       catalogue: INSTITUTION_MODULE_CATALOGUE.map((m) => ({ key: m.key, label: m.label })),
     })
   } catch (e) {

@@ -33,6 +33,7 @@ import {
 } from "@/lib/tenant/constants"
 import { isPlatformSuperAdmin } from "@/lib/tenant/guard"
 import { resolveTenantContextFor } from "@/lib/tenant/context"
+import { getPlanEntitlements } from "@/lib/billing/entitlements"
 
 export type ModuleState = {
   /** false = platform default environment — every module available. */
@@ -41,6 +42,10 @@ export type ModuleState = {
   modules: Record<string, boolean>
   /** Institution the enforcement follows (null when not enforced). */
   institutionId: string | null
+  /** PHASE 5: why a module is unavailable (per key) — PLATFORM | INSTITUTION | PLAN. */
+  reasons?: Record<string, "PLATFORM" | "INSTITUTION" | "PLAN">
+  /** PHASE 5: subscription plan context (for clear UI explanations). */
+  plan?: { code: string; name: string; status: string } | null
 }
 
 /** Every module enabled — the platform default / guest state. */
@@ -78,7 +83,16 @@ export async function getModuleStateForUser(userId: string): Promise<ModuleState
   })
   const byKey = new Map(rows.map((r) => [r.moduleKey, r]))
 
+  // PHASE 5 — subscription entitlement layer: the effective availability is
+  //   platform policy ∩ institution toggle ∩ subscription plan
+  // The plan layer can only REMOVE modules, never add them back against the
+  // platform policy. Institutions WITHOUT a subscription have no plan layer
+  // (entitlements.enforced = false) — the Phase 4 default environment is
+  // fully preserved for them.
+  const entitlements = await getPlanEntitlements(ctx.activeInstitutionId)
+
   const modules: Record<string, boolean> = {}
+  const reasons: Record<string, "PLATFORM" | "INSTITUTION" | "PLAN"> = {}
   for (const m of INSTITUTION_MODULE_CATALOGUE) {
     const row = byKey.get(m.key)
     let config: { platformEnabled?: boolean } = {}
@@ -89,10 +103,22 @@ export async function getModuleStateForUser(userId: string): Promise<ModuleState
     }
     const institutionEnabled = row ? row.enabled : m.defaultEnabled
     const platformAllowed = config.platformEnabled !== false
-    modules[m.key] = platformAllowed && institutionEnabled
+    const planEntitled = !entitlements.enforced || entitlements.modules[m.key] === true
+    modules[m.key] = platformAllowed && institutionEnabled && planEntitled
+    if (!platformAllowed) reasons[m.key] = "PLATFORM"
+    else if (!planEntitled) reasons[m.key] = "PLAN"
+    else if (!institutionEnabled) reasons[m.key] = "INSTITUTION"
   }
 
-  return { enforced: true, institutionId: ctx.activeInstitutionId, modules }
+  return {
+    enforced: true,
+    institutionId: ctx.activeInstitutionId,
+    modules,
+    ...(Object.keys(reasons).length > 0 ? { reasons } : {}),
+    ...(entitlements.enforced
+      ? { plan: { code: entitlements.planCode ?? "", name: entitlements.planName ?? "", status: entitlements.status ?? "" } }
+      : {}),
+  }
 }
 
 /** Module state for the current session (guests → platform default). */
@@ -123,22 +149,39 @@ export async function guardModuleApi(
   if (!state.enforced) return null
   if (state.modules[moduleKey] !== false) return null
 
-  // Denial — audit it (non-blocking) and answer with a typed error.
+  // Denial — audit it (non-blocking) and answer with a typed error that
+  // explains WHY the module is unavailable (platform policy, institution
+  // configuration, or the subscription plan).
+  const reason = state.reasons?.[moduleKey]
+  const planHint =
+    reason === "PLAN" && state.plan
+      ? `This module is not included in your institution's subscription plan (${state.plan.name}). Contact your platform operator to upgrade.`
+      : "This module is not enabled for your institution."
   if (state.institutionId) {
     await logTenantAudit({
       institutionId: state.institutionId,
       actorUserId: user.id,
-      action: TENANT_AUDIT_ACTIONS.MODULE_ACCESS_DENIED,
+      action:
+        reason === "PLAN"
+          ? TENANT_AUDIT_ACTIONS.MODULE_PLAN_ENTITLEMENT_DENIED
+          : TENANT_AUDIT_ACTIONS.MODULE_ACCESS_DENIED,
       entityType: "InstitutionModule",
       entityId: moduleKey,
-      newValue: { moduleKey, path: req instanceof Request ? new URL(req.url).pathname : null },
+      newValue: {
+        moduleKey,
+        reason: reason ?? null,
+        planCode: reason === "PLAN" ? (state.plan?.code ?? null) : null,
+        path: req instanceof Request ? new URL(req.url).pathname : null,
+      },
     })
   }
   return NextResponse.json(
     {
       error: "MODULE_DISABLED",
       moduleKey,
-      message: "This module is not enabled for your institution.",
+      reason: reason ?? "INSTITUTION",
+      ...(reason === "PLAN" && state.plan ? { plan: state.plan } : {}),
+      message: planHint,
     },
     { status: 403 },
   )
