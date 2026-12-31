@@ -8,6 +8,7 @@
 
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { crmErrorResponse } from "@/lib/crm/api"
 import { requireUser } from "@/lib/session"
 import { listActiveParentLinks } from "@/lib/crm/parents"
@@ -18,6 +19,11 @@ export async function GET() {
   try {
     const user = await requireUser()
 
+    // NOTE (report): listActiveParentLinks is a CRM service without an
+    // optional-tx parameter yet — its ParentStudentLink read is tracked for
+    // the parallel billing/CRM service rewiring. Under FORCE RLS it would
+    // need the parent's tenant scope(s); until then the per-child queries
+    // below are already correctly scoped.
     const links = await listActiveParentLinks(user.id)
     if (links.length === 0) {
       return NextResponse.json({
@@ -28,6 +34,11 @@ export async function GET() {
 
     const children = await Promise.all(
       links.map(async (link) => {
+        // PHASE 9 (WP-3c): every tenant-owned read for this child
+        // (CounsellingAppointment / CounsellingSession / InstitutionTask /
+        // StudentProfile) runs inside a user-scoped transaction keyed to the
+        // PARENT's user id + the link's institution (RLS tenant match).
+        // User / StudentActivity / Achievement are policy-free.
         const [student, appointments, sessions, tasks, engagementCounts] = await Promise.all([
           db.user.findUnique({
             where: { id: link.studentUserId },
@@ -42,29 +53,37 @@ export async function GET() {
             },
           }),
           link.accessScope.appointments
-            ? db.counsellingAppointment.findMany({
-                where: { institutionId: link.institutionId, studentUserId: link.studentUserId, status: { in: ["CONFIRMED", "COMPLETED"] } },
-                orderBy: { scheduledStart: "desc" },
-                take: 10,
-                select: { id: true, title: true, scheduledStart: true, status: true },
-              }).catch(() => [])
+            ? withUserTransaction(user.id, link.institutionId, (tx) =>
+                tx.counsellingAppointment.findMany({
+                  where: { institutionId: link.institutionId, studentUserId: link.studentUserId, status: { in: ["CONFIRMED", "COMPLETED"] } },
+                  orderBy: { scheduledStart: "desc" },
+                  take: 10,
+                  select: { id: true, title: true, scheduledStart: true, status: true },
+                }),
+              ).catch(() => [])
             : Promise.resolve([]),
           link.accessScope.progress
-            ? db.counsellingSession.findMany({
-                where: { institutionId: link.institutionId, studentUserId: link.studentUserId },
-                orderBy: { createdAt: "desc" },
-                take: 5,
-                select: { id: true, summary: true, createdAt: true, counsellorUserId: true },
-              }).catch(() => [])
+            ? withUserTransaction(user.id, link.institutionId, (tx) =>
+                tx.counsellingSession.findMany({
+                  where: { institutionId: link.institutionId, studentUserId: link.studentUserId },
+                  orderBy: { createdAt: "desc" },
+                  take: 5,
+                  select: { id: true, summary: true, createdAt: true, counsellorUserId: true },
+                }),
+              ).catch(() => [])
             : Promise.resolve([]),
-          db.institutionTask.count({
-            where: { institutionId: link.institutionId, relatedStudentUserId: link.studentUserId, status: "OPEN" },
-          }).catch(() => 0),
+          withUserTransaction(user.id, link.institutionId, (tx) =>
+            tx.institutionTask.count({
+              where: { institutionId: link.institutionId, relatedStudentUserId: link.studentUserId, status: "OPEN" },
+            }),
+          ).catch(() => 0),
           (async () => {
-            const sp = await db.studentProfile.findUnique({
-              where: { userId: link.studentUserId },
-              select: { id: true },
-            })
+            const sp = await withUserTransaction(user.id, link.institutionId, (tx) =>
+              tx.studentProfile.findUnique({
+                where: { userId: link.studentUserId },
+                select: { id: true },
+              }),
+            ).catch(() => null)
             if (!sp) return { activities: 0, achievements: 0 }
             const [a, b] = await Promise.all([
               db.studentActivity.count({ where: { studentProfileId: sp.id } }),

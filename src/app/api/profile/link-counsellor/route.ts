@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { logAudit } from "@/lib/audit"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
 
@@ -34,15 +34,27 @@ export async function POST(req: Request) {
     if (typeof urlId !== "string" || !urlId.trim()) {
       return NextResponse.json({ error: "urlId is required" }, { status: 400 })
     }
-    const cp = await db.counsellorProfile.findUnique({
-      where: { urlId: urlId.trim() },
-      include: { user: { select: { name: true } }, institution: { select: { id: true, status: true } } },
-    })
+    // PHASE 9 (WP-3c): the student's OWN profile under user scope first.
+    const existing = await withUserTransaction(user.id, null, (tx) =>
+      tx.studentProfile.findUnique({ where: { userId: user.id } }),
+    )
+
+    // Referral resolution: the counsellor profile is RLS-protected. Best-effort
+    // scope = the student's current institution (same-tenant referral links);
+    // platform-level students (null institution) rely on the NULL-tenant
+    // legacy parity of app_tenant_matches. NOTE (report): a platform-level
+    // student resolving an INSTITUTION-attached counsellor via referral URL
+    // needs an explicit policy decision under FORCE RLS (documented in the
+    // WP-3c report) — SQLite behaviour is unchanged.
+    const cp = await withUserTransaction(user.id, existing?.institutionId ?? null, (tx) =>
+      tx.counsellorProfile.findUnique({
+        where: { urlId: urlId.trim() },
+        include: { user: { select: { name: true } }, institution: { select: { id: true, status: true } } },
+      }),
+    )
     if (!cp || !cp.isActive) {
       return NextResponse.json({ error: "Counsellor not found or inactive" }, { status: 404 })
     }
-
-    const existing = await db.studentProfile.findUnique({ where: { userId: user.id } })
 
     // ---- Phase 2: cross-tenant link guard -----------------------------
     // A student that already belongs to institution A must NOT be linkable to
@@ -77,44 +89,54 @@ export async function POST(req: Request) {
       }, { status: 409 })
     }
 
+    // PHASE 9 (WP-3c): own-row writes (StudentProfile / TenantMembership)
+    // pass RLS WITH CHECK under the caller's user scope; the tenant GUC is
+    // set when the target institution is known (inheritance flow below).
+    const writeScope = targetInstitutionId ?? existing?.institutionId ?? null
     if (existing) {
-      await db.studentProfile.update({
-        where: { userId: user.id },
-        data: {
-          counsellorId: cp.id,
-          // Phase 2: platform-level students inherit the counsellor's ACTIVE
-          // institution (students already in an institution keep theirs —
-          // cross-tenant was rejected above).
-          ...(existing.institutionId ? {} : targetInstitutionId ? { institutionId: targetInstitutionId } : {}),
-        },
-      })
+      await withUserTransaction(user.id, writeScope, (tx) =>
+        tx.studentProfile.update({
+          where: { userId: user.id },
+          data: {
+            counsellorId: cp.id,
+            // Phase 2: platform-level students inherit the counsellor's ACTIVE
+            // institution (students already in an institution keep theirs —
+            // cross-tenant was rejected above).
+            ...(existing.institutionId ? {} : targetInstitutionId ? { institutionId: targetInstitutionId } : {}),
+          },
+        }),
+      )
     } else {
-      await db.studentProfile.create({
-        data: {
-          userId: user.id,
-          counsellorId: cp.id,
-          ...(targetInstitutionId ? { institutionId: targetInstitutionId } : {}),
-        },
-      })
+      await withUserTransaction(user.id, writeScope, (tx) =>
+        tx.studentProfile.create({
+          data: {
+            userId: user.id,
+            counsellorId: cp.id,
+            ...(targetInstitutionId ? { institutionId: targetInstitutionId } : {}),
+          },
+        }),
+      )
     }
 
     // Phase 2: ensure the STUDENT membership exists when inheriting an
     // institution (idempotent upsert; never duplicates).
     if (targetInstitutionId) {
-      await db.tenantMembership.upsert({
-        where: { userId_institutionId: { userId: user.id, institutionId: targetInstitutionId } },
-        update: {},
-        create: {
-          userId: user.id,
-          institutionId: targetInstitutionId,
-          roleKey: "STUDENT",
-          status: "ACTIVE",
-          isDefault: true,
-        },
-      })
-      await db.user.updateMany({
-        where: { id: user.id, activeInstitutionId: null },
-        data: { activeInstitutionId: targetInstitutionId },
+      await withUserTransaction(user.id, targetInstitutionId, async (tx) => {
+        await tx.tenantMembership.upsert({
+          where: { userId_institutionId: { userId: user.id, institutionId: targetInstitutionId } },
+          update: {},
+          create: {
+            userId: user.id,
+            institutionId: targetInstitutionId,
+            roleKey: "STUDENT",
+            status: "ACTIVE",
+            isDefault: true,
+          },
+        })
+        await tx.user.updateMany({
+          where: { id: user.id, activeInstitutionId: null },
+          data: { activeInstitutionId: targetInstitutionId },
+        })
       })
     }
 

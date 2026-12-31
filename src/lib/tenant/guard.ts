@@ -14,6 +14,7 @@
 
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { requireUser, type SessionUser } from "@/lib/session"
 import {
   TENANT_ROLE_RANK,
@@ -157,10 +158,16 @@ export async function requireInstitutionAccess(
     throw new TenantError("INSTITUTION_INACTIVE", `Institution is ${institution.status}`)
   }
 
-  const membership = await db.tenantMembership.findUnique({
-    where: { userId_institutionId: { userId: user.id, institutionId: institution.id } },
-    select: { id: true, roleKey: true, status: true },
-  })
+  // PHASE 9 (WP-3c): TenantMembership is RLS-protected — the phase3 policy
+  // grants users their OWN memberships via app.current_user_id. The read
+  // runs inside a user-scoped transaction (both GUCs are known here). On
+  // SQLite this is a plain transaction — behaviour identical.
+  const membership = await withUserTransaction(user.id, institution.id, (tx) =>
+    tx.tenantMembership.findUnique({
+      where: { userId_institutionId: { userId: user.id, institutionId: institution.id } },
+      select: { id: true, roleKey: true, status: true },
+    }),
+  )
   if (!membership || membership.status !== "ACTIVE") {
     throw new TenantError("NOT_A_MEMBER", "No active membership in this institution")
   }

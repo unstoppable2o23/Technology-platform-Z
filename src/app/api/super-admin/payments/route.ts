@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { requireSuperAdmin, tenantErrorResponse } from "@/lib/tenant/guard"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 import { gatewayStatuses, recordManualPayment } from "@/lib/billing/payments/index"
 import { billingErrorResponse } from "@/lib/billing/errors"
 import { isBillableInterval } from "@/lib/billing/plans"
@@ -10,6 +10,10 @@ import { parseMajorToMinor } from "@/lib/billing/money"
  * GET /api/super-admin/payments?status=&institutionId= — the complete
  * payment ledger (Super Admin). Includes the honest gateway status so the
  * UI can show the SANDBOX / LIVE banner.
+ *
+ * PHASE 9 (WP-3c): Payment is an RLS-protected tenant-owned table — the
+ * platform-wide ledger runs inside withPlatformTransaction
+ * (app.platform_role = 'super_admin'), the documented legitimate bypass.
  */
 export async function GET(req: Request) {
   try {
@@ -17,18 +21,20 @@ export async function GET(req: Request) {
     const url = new URL(req.url)
     const status = url.searchParams.get("status") ?? undefined
     const institutionId = url.searchParams.get("institutionId") ?? undefined
-    const payments = await db.payment.findMany({
-      where: {
-        ...(status ? { status } : {}),
-        ...(institutionId ? { institutionId } : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      take: 200,
-      include: {
-        institution: { select: { id: true, name: true, code: true } },
-        subscription: { select: { id: true, planCode: true, planName: true } },
-      },
-    })
+    const payments = await withPlatformTransaction(async (tx) =>
+      tx.payment.findMany({
+        where: {
+          ...(status ? { status } : {}),
+          ...(institutionId ? { institutionId } : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        take: 200,
+        include: {
+          institution: { select: { id: true, name: true, code: true } },
+          subscription: { select: { id: true, planCode: true, planName: true } },
+        },
+      }),
+    )
     return NextResponse.json({
       payments,
       gatewayStatus: gatewayStatuses(),

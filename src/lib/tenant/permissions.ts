@@ -17,6 +17,7 @@
 // UNTOUCHED and continues to gate the existing student/counsellor features.
 
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import {
   TENANT_ROLE_DEFAULT_PERMISSIONS,
   TENANT_ROLE_LABELS,
@@ -24,15 +25,25 @@ import {
   type TenantRole,
 } from "@/lib/tenant/constants"
 
-/** Resolve the effective permission map for a membership. */
+/**
+ * Resolve the effective permission map for a membership.
+ *
+ * PHASE 9 (WP-3c): the TenantMembership row is RLS-protected — the phase3
+ * policy grants users their OWN memberships via `app.current_user_id`, so
+ * the read runs inside a user-scoped transaction (the caller's own scope;
+ * the institution GUC is set too because it is known here). On SQLite this
+ * is a plain transaction — behaviour identical.
+ */
 export async function getTenantPermissions(
   userId: string,
   institutionId: string,
 ): Promise<Record<string, boolean>> {
-  const membership = await db.tenantMembership.findUnique({
-    where: { userId_institutionId: { userId, institutionId } },
-    select: { roleKey: true, permissions: true, status: true },
-  })
+  const membership = await withUserTransaction(userId, institutionId, (tx) =>
+    tx.tenantMembership.findUnique({
+      where: { userId_institutionId: { userId, institutionId } },
+      select: { roleKey: true, permissions: true, status: true },
+    }),
+  )
   if (!membership) return {}
   return resolveTenantPermissions(membership.roleKey as TenantRole, membership.permissions)
 }
@@ -107,16 +118,22 @@ export async function resolveEffectivePermissions(
   return { ...merged, ...overrides }
 }
 
-/** True if the user's membership grants the permission. */
+/**
+ * True if the user's membership grants the permission.
+ * PHASE 9 (WP-3c): own-membership read inside a user-scoped transaction
+ * (RLS phase3 grants the caller their own rows via app.current_user_id).
+ */
 export async function hasTenantPermission(
   userId: string,
   institutionId: string,
   permission: TenantPermissionKey,
 ): Promise<boolean> {
-  const membership = await db.tenantMembership.findUnique({
-    where: { userId_institutionId: { userId, institutionId } },
-    select: { roleKey: true, permissions: true },
-  })
+  const membership = await withUserTransaction(userId, institutionId, (tx) =>
+    tx.tenantMembership.findUnique({
+      where: { userId_institutionId: { userId, institutionId } },
+      select: { roleKey: true, permissions: true },
+    }),
+  )
   if (!membership) return false
   const map = await resolveEffectivePermissions(
     membership.roleKey as TenantRole,

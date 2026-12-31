@@ -7,6 +7,7 @@
  * ENTER ONCE, USE EVERYWHERE — all three features consume this same service.
  */
 import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { requireUser } from "@/lib/session"
 import { BACKGROUND_TO_EDUCATION_LEVEL, BACKGROUND_TO_STREAM, inferStreamFromDegree } from "@/lib/academic-backgrounds"
 import type { AssessmentAnswers } from "@/lib/course-finder"
@@ -221,12 +222,18 @@ export async function getUnifiedProfile(): Promise<UnifiedProfile | null> {
 
 /**
  * Get the unified profile by user ID (for server-side use).
+ *
+ * PHASE 9 (WP-3c): StudentProfile is RLS-protected — the phase3 policy
+ * grants users their OWN profile via app.current_user_id, so the read runs
+ * inside a user-scoped transaction. On SQLite this is a plain transaction.
  */
 export async function getUnifiedProfileByUserId(userId: string): Promise<UnifiedProfile | null> {
-  const profile = await db.studentProfile.findUnique({
-    where: { userId },
-    include: { academicRecords: { orderBy: { sortOrder: "asc" } } },
-  })
+  const profile = await withUserTransaction(userId, null, (tx) =>
+    tx.studentProfile.findUnique({
+      where: { userId },
+      include: { academicRecords: { orderBy: { sortOrder: "asc" } } },
+    }),
+  )
   if (!profile) return null
 
   const academicBackground = profile.academicBackground || null
@@ -457,91 +464,101 @@ export async function updateUnifiedProfile(updates: {
     data.scholarshipNeeded = updates.scholarshipNeeded
   }
 
-  // Calculate profile completion after the update
-  const existing = await db.studentProfile.findUnique({ where: { userId: user.id } })
-  const merged = { ...existing, ...data }
-  data.profileCompletion = calculateProfileCompletion(merged)
+  // PHASE 9 (WP-3c): the whole read-merge-upsert-replace flow runs inside a
+  // single user-scoped transaction — StudentProfile is RLS-protected and the
+  // phase3 policy grants the user their OWN rows via app.current_user_id
+  // (WITH CHECK passes for the upsert create/update of their own profile).
+  // AcademicRecord is policy-free but joins the same transaction so the
+  // replace stays atomic. On SQLite this is a plain transaction.
+  const profile = await withUserTransaction(user.id, null, async (tx) => {
+    // Calculate profile completion after the update
+    const existing = await tx.studentProfile.findUnique({ where: { userId: user.id } })
+    const merged = { ...existing, ...data }
+    data.profileCompletion = calculateProfileCompletion(merged)
 
-  const profile = await db.studentProfile.upsert({
-    where: { userId: user.id },
-    create: { userId: user.id, ...data },
-    update: data,
+    const upserted = await tx.studentProfile.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id, ...data },
+      update: data,
+    })
+
+    // Replace the academic history records when provided (the onboarding and
+    // My Profile send the full list — keeps history in sync in one transaction).
+    if (updates.academicRecords !== undefined) {
+      // Preserve staff-set verification decisions across the replace: students
+      // can never grant themselves verified / under-review statuses.
+      const STAFF_STATUSES = new Set([
+        "documents-submitted",
+        "under-review",
+        "verified",
+        "verification-failed",
+        "additional-info-required",
+      ])
+      const previous = await tx.academicRecord.findMany({
+        where: { studentProfileId: upserted.id },
+        select: { level: true, qualification: true, verificationStatus: true },
+      })
+      const staffStatuses = new Map(
+        previous
+          .filter((p) => STAFF_STATUSES.has(p.verificationStatus))
+          .map((p) => [`${p.level}|${p.qualification || ""}`, p.verificationStatus])
+      )
+      const resolveVerification = (r: AcademicRecordData): string => {
+        const staff = staffStatuses.get(`${r.level}|${r.qualification || ""}`)
+        if (staff) return staff
+        const incoming =
+          r.verificationStatus && VERIFICATION_STATUSES_VALID.has(r.verificationStatus)
+            ? r.verificationStatus
+            : "self-reported"
+        return STAFF_STATUSES.has(incoming) ? "self-reported" : incoming
+      }
+      await tx.academicRecord.deleteMany({ where: { studentProfileId: upserted.id } })
+      if (updates.academicRecords.length > 0) {
+        await tx.academicRecord.createMany({
+          data: updates.academicRecords.map((r, i) => ({
+            studentProfileId: upserted.id,
+            level: r.level,
+            qualification: r.qualification || null,
+            institution: r.institution || null,
+            board: r.board || null,
+            stream: r.stream || null,
+            subjects: r.subjects && r.subjects.length > 0 ? JSON.stringify(r.subjects) : null,
+            overallResult: r.overallResult || null,
+            subjectMarks: r.subjectMarks && Object.keys(r.subjectMarks).length > 0 ? JSON.stringify(r.subjectMarks) : null,
+            status: r.status || "completed",
+            currentYear: r.currentYear || null,
+            yearOfCompletion: r.yearOfCompletion || null,
+            backlogs: r.backlogs ?? null,
+            highlights: r.highlights && r.highlights.length > 0 ? JSON.stringify(r.highlights) : null,
+            country: r.country || null,
+            city: r.city || null,
+            stateProvince: r.stateProvince || null,
+            gradingScale: r.gradingScale || null,
+            maxScore: r.maxScore || null,
+            minPassScore: r.minPassScore || null,
+            equivalentScore: r.equivalentScore || null,
+            equivalentMethod: r.equivalentMethod || null,
+            equivalentSource: r.equivalentSource || null,
+            equivalentDate: r.equivalentDate || null,
+            equivalentConfidence: r.equivalentConfidence || null,
+            isCustomQualification: r.isCustomQualification ?? null,
+            verificationStatus: resolveVerification(r),
+            // Standardized classification for the counsellor dashboard. Computed
+            // from the catalogue; uncertain mappings surface a review flag.
+            standardizedStage: r.standardizedStage || classifyQualification(r).stage,
+            classificationNote:
+              r.classificationNote ||
+              (classifyQualification(r).needsReview ? "Classification requires counsellor review" : null),
+            sortOrder: r.sortOrder ?? i,
+          })),
+        })
+      }
+    }
+
+    return upserted
   })
 
-  // Replace the academic history records when provided (the onboarding and
-  // My Profile send the full list — keeps history in sync in one transaction).
-  if (updates.academicRecords !== undefined) {
-    // Preserve staff-set verification decisions across the replace: students
-    // can never grant themselves verified / under-review statuses.
-    const STAFF_STATUSES = new Set([
-      "documents-submitted",
-      "under-review",
-      "verified",
-      "verification-failed",
-      "additional-info-required",
-    ])
-    const previous = await db.academicRecord.findMany({
-      where: { studentProfileId: profile.id },
-      select: { level: true, qualification: true, verificationStatus: true },
-    })
-    const staffStatuses = new Map(
-      previous
-        .filter((p) => STAFF_STATUSES.has(p.verificationStatus))
-        .map((p) => [`${p.level}|${p.qualification || ""}`, p.verificationStatus])
-    )
-    const resolveVerification = (r: AcademicRecordData): string => {
-      const staff = staffStatuses.get(`${r.level}|${r.qualification || ""}`)
-      if (staff) return staff
-      const incoming =
-        r.verificationStatus && VERIFICATION_STATUSES_VALID.has(r.verificationStatus)
-          ? r.verificationStatus
-          : "self-reported"
-      return STAFF_STATUSES.has(incoming) ? "self-reported" : incoming
-    }
-    await db.academicRecord.deleteMany({ where: { studentProfileId: profile.id } })
-    if (updates.academicRecords.length > 0) {
-      await db.academicRecord.createMany({
-        data: updates.academicRecords.map((r, i) => ({
-          studentProfileId: profile.id,
-          level: r.level,
-          qualification: r.qualification || null,
-          institution: r.institution || null,
-          board: r.board || null,
-          stream: r.stream || null,
-          subjects: r.subjects && r.subjects.length > 0 ? JSON.stringify(r.subjects) : null,
-          overallResult: r.overallResult || null,
-          subjectMarks: r.subjectMarks && Object.keys(r.subjectMarks).length > 0 ? JSON.stringify(r.subjectMarks) : null,
-          status: r.status || "completed",
-          currentYear: r.currentYear || null,
-          yearOfCompletion: r.yearOfCompletion || null,
-          backlogs: r.backlogs ?? null,
-          highlights: r.highlights && r.highlights.length > 0 ? JSON.stringify(r.highlights) : null,
-          country: r.country || null,
-          city: r.city || null,
-          stateProvince: r.stateProvince || null,
-          gradingScale: r.gradingScale || null,
-          maxScore: r.maxScore || null,
-          minPassScore: r.minPassScore || null,
-          equivalentScore: r.equivalentScore || null,
-          equivalentMethod: r.equivalentMethod || null,
-          equivalentSource: r.equivalentSource || null,
-          equivalentDate: r.equivalentDate || null,
-          equivalentConfidence: r.equivalentConfidence || null,
-          isCustomQualification: r.isCustomQualification ?? null,
-          verificationStatus: resolveVerification(r),
-          // Standardized classification for the counsellor dashboard. Computed
-          // from the catalogue; uncertain mappings surface a review flag.
-          standardizedStage: r.standardizedStage || classifyQualification(r).stage,
-          classificationNote:
-            r.classificationNote ||
-            (classifyQualification(r).needsReview ? "Classification requires counsellor review" : null),
-          sortOrder: r.sortOrder ?? i,
-        })),
-      })
-    }
-  }
-
-  // Log activity
+  // Log activity (StudentActivity is policy-free — stays on the shared client)
   await logActivity(profile.id, "profile-update", undefined, "Profile updated").catch(() => {})
 
   // Re-fetch the full unified profile

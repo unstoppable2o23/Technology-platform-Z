@@ -108,14 +108,19 @@ export async function POST(req: Request, ctx: Ctx) {
 
     // PHASE 5 — server-side usage-limit enforcement: granting a NEW or
     // newly-ACTIVE membership must stay inside the institution's plan limits.
-    // Runs BEFORE the platform transaction on purpose: the enforcement
-    // queries are read-only and use the global client (interactive
+    // Runs as its own short platform transaction BEFORE the main grant
+    // transaction: the enforcement queries are read-only (interactive
     // transactions must stay short). Existing members NEVER lose access to
     // their data — this only blocks the CREATION/ACTIVATION of accounts.
-    const preExisting = await db.tenantMembership.findUnique({
-      where: { userId_institutionId: { userId: user.id, institutionId: id } },
-      select: { status: true },
-    })
+    // PHASE 9 (WP-3c): the TenantMembership read is RLS-protected — it needs
+    // the platform GUC, hence withPlatformTransaction instead of the shared
+    // client.
+    const preExisting = await withPlatformTransaction((tx) =>
+      tx.tenantMembership.findUnique({
+        where: { userId_institutionId: { userId: user.id, institutionId: id } },
+        select: { status: true },
+      }),
+    )
     const requestedActivation = !preExisting
       ? status !== "PENDING" // creating an ACTIVE membership
       : status === "ACTIVE" && preExisting.status !== "ACTIVE"

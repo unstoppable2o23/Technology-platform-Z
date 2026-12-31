@@ -1,6 +1,6 @@
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
-import { db } from "@/lib/db"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { getUserPermissions, hasFeature } from "@/lib/permissions"
 import type { RoleKey } from "@/lib/permissions"
 
@@ -43,10 +43,17 @@ export async function requireCounsellorOnly(): Promise<SessionUser> {
 }
 
 export async function getDbUser(userId: string) {
-  return db.user.findUnique({
-    where: { id: userId },
-    include: { profile: true, counsellorProfile: true, permissions: true },
-  })
+  // PHASE 9 (WP-3c): the include resolves the user's OWN StudentProfile /
+  // CounsellorProfile rows — both are RLS-protected and the phase3 policies
+  // grant users their own rows via app.current_user_id — so the read runs
+  // inside a user-scoped transaction (no institution known => null tenant).
+  // On SQLite this is a plain transaction — behaviour identical.
+  return withUserTransaction(userId, null, (tx) =>
+    tx.user.findUnique({
+      where: { id: userId },
+      include: { profile: true, counsellorProfile: true, permissions: true },
+    }),
+  )
 }
 
 // ---- Counsellor assignment verification ---------------------------------
@@ -68,35 +75,46 @@ export async function getDbUser(userId: string) {
  * rule becomes absolute.
  */
 export async function verifyCounsellorStudentAccess(counsellorUserId: string, studentProfileId: string) {
-  const counsellorProfile = await db.counsellorProfile.findUnique({
-    where: { userId: counsellorUserId },
-    select: { id: true, isActive: true, institutionId: true },
-  })
+  // Step 1 — the caller's OWN CounsellorProfile (RLS phase3 grants the user
+  // their own rows via app.current_user_id; no tenant scope needed).
+  const counsellorProfile = await withUserTransaction(counsellorUserId, null, (tx) =>
+    tx.counsellorProfile.findUnique({
+      where: { userId: counsellorUserId },
+      select: { id: true, isActive: true, institutionId: true },
+    }),
+  )
   if (!counsellorProfile || !counsellorProfile.isActive) return null
-  const student = await db.studentProfile.findUnique({
-    where: { id: studentProfileId },
-    include: {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          phone: true,
-          createdAt: true,
-          testAttempts: {
-            orderBy: { completedAt: "desc" },
-            take: 50,
-            include: { test: { select: { id: true, name: true, category: true } } },
-          },
-          testPurchases: {
-            orderBy: { purchasedAt: "desc" },
-            take: 50,
-            include: { test: { select: { id: true, name: true, category: true } } },
+  // Step 2 — the student's profile. The counsellor's institution scope (when
+  // attached to one) is what makes the student row visible under RLS; a
+  // platform-level counsellor (institutionId = null) keeps the documented
+  // NULL-tenant parity (app_tenant_matches passes NULL-institution rows).
+  // The counsellorId + same-tenant checks below remain the app-layer guard.
+  const student = await withUserTransaction(counsellorUserId, counsellorProfile.institutionId, (tx) =>
+    tx.studentProfile.findUnique({
+      where: { id: studentProfileId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            phone: true,
+            createdAt: true,
+            testAttempts: {
+              orderBy: { completedAt: "desc" },
+              take: 50,
+              include: { test: { select: { id: true, name: true, category: true } } },
+            },
+            testPurchases: {
+              orderBy: { purchasedAt: "desc" },
+              take: 50,
+              include: { test: { select: { id: true, name: true, category: true } } },
+            },
           },
         },
       },
-    },
-  })
+    }),
+  )
   if (!student) return null
   if (student.counsellorId !== counsellorProfile.id) return null
   // ---- Phase 2: cross-tenant guard -------------------------------------

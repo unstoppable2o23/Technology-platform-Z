@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { assertStorageWithinLimit, UsageLimitError } from "@/lib/billing/usage"
 import { DOC_TYPES } from "@/lib/education-systems"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
@@ -26,8 +27,12 @@ const ALLOWED_MIME = new Set([
   "image/webp",
 ])
 
+// PHASE 9 (WP-3c): own StudentProfile read under user scope (RLS phase3
+// grants users their own profile via app.current_user_id).
 async function ownProfile(userId: string) {
-  return db.studentProfile.findUnique({ where: { userId } })
+  return withUserTransaction(userId, null, (tx) =>
+    tx.studentProfile.findUnique({ where: { userId } }),
+  )
 }
 
 export async function GET() {
