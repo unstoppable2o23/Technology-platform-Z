@@ -10,60 +10,90 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  password     String
-  role         String   @default("STUDENT") // STUDENT | ADMIN | COUNSELLOR (legacy platform role — preserved for backward compatibility)
-  phone        String?
+  id                  String   @id @default(cuid())
+  email               String   @unique
+  name                String
+  password            String
+  role                String   @default("STUDENT") // STUDENT | ADMIN | COUNSELLOR (legacy platform role — preserved for backward compatibility)
+  phone               String?
   // ---- Phase 2: Multi-tenancy ----
   // Platform Super Admin flag. NEVER set automatically by migrations or
   // backfills — promotion is an explicit, audited operator action
   // (scripts/promote-super-admin.ts or the SUPER_ADMIN_EMAILS env allowlist).
-  isSuperAdmin     Boolean  @default(false)
+  isSuperAdmin        Boolean  @default(false)
   // Institution the user is currently operating in (their "active tenant
   // context"). Resolved fresh from the DB on every request — the JWT is never
   // trusted for tenant scope. Validated against TenantMembership.
   activeInstitutionId String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  profile        StudentProfile?
-  savedItems     SavedItem[]
-  testPurchases  TestPurchase[]
-  testAttempts   TestAttempt[]
-  counsellorProfile CounsellorProfile?
-  permissions    Permission?
-  auditLogs      AuditLog[]
-  interviewPractice InterviewPractice[]
+  profile                       StudentProfile?
+  savedItems                    SavedItem[]
+  testPurchases                 TestPurchase[]
+  testAttempts                  TestAttempt[]
+  counsellorProfile             CounsellorProfile?
+  permissions                   Permission?
+  auditLogs                     AuditLog[]
+  interviewPractice             InterviewPractice[]
   // ---- Phase 2: Multi-tenancy relations ----
-  activeInstitution Institution?  @relation("ActiveInstitution", fields: [activeInstitutionId], references: [id], onDelete: SetNull)
-  tenantMemberships  TenantMembership[]
-  tenantAuditLogs    TenantAuditLog[]
-  membershipsAsInstitutionAdmin TenantMembership[] @relation("InstitutionAdminCreatedBy")
+  activeInstitution             Institution?        @relation("ActiveInstitution", fields: [activeInstitutionId], references: [id], onDelete: SetNull)
+  tenantMemberships             TenantMembership[]
+  tenantAuditLogs               TenantAuditLog[]
+  membershipsAsInstitutionAdmin TenantMembership[]  @relation("InstitutionAdminCreatedBy")
+
+  // ---- Phase 6: Education CRM & institutional operations ----
+  crmLeadsAssigned            CRMLead[]                   @relation("CrmLeadAssignee")
+  crmLeadsCreated             CRMLead[]                   @relation("CrmLeadCreator")
+  crmLeadsAboutMe             CRMLead[]                   @relation("CrmLeadStudent")
+  leadActivities              LeadActivity[]
+  admissionAppsAsStudent      AdmissionApplication[]      @relation("AdmissionAppStudent")
+  admissionAppsAsCounsellor   AdmissionApplication[]      @relation("AdmissionAppCounsellor")
+  admissionAppsDecidedBy      AdmissionApplication[]      @relation("AdmissionAppDecider")
+  admissionAppEvents          AdmissionApplicationEvent[]
+  admissionDocsUploaded       AdmissionDocument[]         @relation("AdmissionDocUploader")
+  admissionDocsVerified       AdmissionDocument[]         @relation("AdmissionDocVerifier")
+  documentAccessLogs          DocumentAccessLog[]
+  appointmentsAsCounsellor    CounsellingAppointment[]    @relation("AppointmentCounsellor")
+  appointmentsAsStudent       CounsellingAppointment[]    @relation("AppointmentStudent")
+  appointmentsRequestedBy     CounsellingAppointment[]    @relation("AppointmentRequester")
+  sessionsAsCounsellor        CounsellingSession[]        @relation("SessionCounsellor")
+  sessionsAsStudent           CounsellingSession[]        @relation("SessionStudent")
+  sessionsAuthored            CounsellingSession[]        @relation("SessionAuthor")
+  tasksAssignedToMe           InstitutionTask[]           @relation("TaskAssignee")
+  tasksCreatedByMe            InstitutionTask[]           @relation("TaskCreator")
+  tasksAboutMe                InstitutionTask[]           @relation("TaskStudent")
+  taskComments                TaskComment[]
+  communicationsCreated       CommunicationRecord[]
+  communicationsAboutMe       CommunicationRecord[]       @relation("CommunicationStudent")
+  parentLinksAsParent         ParentStudentLink[]         @relation("ParentLinkParent")
+  parentLinksAsStudent        ParentStudentLink[]         @relation("ParentLinkStudent")
+  parentLinksInvitedByMe      ParentStudentLink[]         @relation("ParentLinkInviter")
+  parentLinksVerifiedByMe     ParentStudentLink[]         @relation("ParentLinkVerifier")
+  workflowExecutionsTriggered WorkflowExecution[]         @relation("WorkflowExecutionActor")
 }
 
 // Counsellor profile — every counsellor has a unique, permanent URL ID
 // that students use to register and auto-link to this counsellor.
 model CounsellorProfile {
-  id              String   @id @default(cuid())
-  userId          String   @unique
-  urlId           String   @unique // non-guessable cuid-style slug used in /counsellor/<urlId>
-  organisation    String?
-  specialisation  String?  // Career, Study Abroad, etc.
-  bio             String?
-  isActive        Boolean  @default(true)
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  urlId          String   @unique // non-guessable cuid-style slug used in /counsellor/<urlId>
+  organisation   String?
+  specialisation String? // Career, Study Abroad, etc.
+  bio            String?
+  isActive       Boolean  @default(true)
   // ---- Phase 2: institution this counsellor operates under. Nullable for
   // backward compatibility (platform-direct counsellors stay unassigned
   // until the operator migrates them). Cross-institution student access is
   // denied whenever this is set (see verifyCounsellorStudentAccess).
-  institutionId   String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  institutionId  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  institution     Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  students        StudentProfile[]
+  institution      Institution?      @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students         StudentProfile[]
   counsellingNotes CounsellingNote[]
 
   @@index([institutionId])
@@ -72,162 +102,168 @@ model CounsellorProfile {
 // Per-user feature permissions. Counsellor and student permissions are
 // stored independently so they can be toggled separately by the Super Admin.
 model Permission {
-  id              String   @id @default(cuid())
-  userId          String   @unique
+  id        String   @id @default(cuid())
+  userId    String   @unique
   // JSON map of permissionKey -> boolean (e.g. {"test_interpreter": true, ...})
-  features        String   @default("{}")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  features  String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // Audit trail of every permission change made by the Super Admin.
 model AuditLog {
-  id              String   @id @default(cuid())
-  actorId         String   // who made the change (admin user id)
-  targetUserId    String   // whose permissions changed
-  action          String   // PERMISSION_UPDATE, PERMISSION_RESET, BULK_UPDATE, COUNSELLOR_CREATE, etc.
-  scope           String   // INDIVIDUAL | BULK_COUNSELLORS | BULK_STUDENTS
-  feature         String?  // which feature key was toggled (if applicable)
-  oldValue        String?  // JSON of previous state
-  newValue        String?  // JSON of new state
-  note            String?
-  createdAt       DateTime @default(now())
+  id           String   @id @default(cuid())
+  actorId      String // who made the change (admin user id)
+  targetUserId String // whose permissions changed
+  action       String // PERMISSION_UPDATE, PERMISSION_RESET, BULK_UPDATE, COUNSELLOR_CREATE, etc.
+  scope        String // INDIVIDUAL | BULK_COUNSELLORS | BULK_STUDENTS
+  feature      String? // which feature key was toggled (if applicable)
+  oldValue     String? // JSON of previous state
+  newValue     String? // JSON of new state
+  note         String?
+  createdAt    DateTime @default(now())
 
-  actor           User     @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  actor User @relation(fields: [actorId], references: [id], onDelete: Cascade)
 }
 
 model StudentProfile {
-  id                 String   @id @default(cuid())
-  userId             String   @unique
+  id                   String   @id @default(cuid())
+  userId               String   @unique
   // Legacy fields (kept for backward compat with dashboard/recommendations)
-  educationLevel     String?
+  educationLevel       String?
   currentQualification String?
-  fieldOfInterest    String?
-  preferredCountries String?
-  budgetRange        String?
-  careerGoals        String?
-  testScores         String?
+  fieldOfInterest      String?
+  preferredCountries   String?
+  budgetRange          String?
+  careerGoals          String?
+  testScores           String?
   // Onboarding fields (7-step wizard)
-  phone              String?
-  preferredChannel   String?  // WhatsApp, SMS, Email
-  currentGrade       String?  // 10th, 11th, 12th, UG, Gap Year, etc.
-  schoolName         String?
-  educationBoard     String?  // CBSE, ICSE, IB, Cambridge IGCSE, State Board
-  gpaOrScores        String?
-  parentName         String?
-  parentRelationship String?
-  parentPhone        String?
-  parentEmail        String?
-  parentInvolved     String?  // yes, no, somewhat
-  targetLevel        String?  // UG, PG, Diploma
-  intendedField      String?
-  examsPlanned       String?  // JSON array
-  studyDestination   String?  // India, Abroad, Both
-  targetCountries    String?  // JSON array
-  universityTier     String?  // Ivy League, Russell Group, NIRF, etc.
-  intakeTerm         String?  // Fall 2027, Spring 2028
-  budgetTotal        String?
-  fundingMechanism   String?  // Self-funded, Loan, Scholarship
-  extracurriculars   String?
-  careerObjective    String?  // Work abroad, Return to India, Research
-  onboardingComplete Boolean  @default(false)
+  phone                String?
+  preferredChannel     String? // WhatsApp, SMS, Email
+  currentGrade         String? // 10th, 11th, 12th, UG, Gap Year, etc.
+  schoolName           String?
+  educationBoard       String? // CBSE, ICSE, IB, Cambridge IGCSE, State Board
+  gpaOrScores          String?
+  parentName           String?
+  parentRelationship   String?
+  parentPhone          String?
+  parentEmail          String?
+  parentInvolved       String? // yes, no, somewhat
+  targetLevel          String? // UG, PG, Diploma
+  intendedField        String?
+  examsPlanned         String? // JSON array
+  studyDestination     String? // India, Abroad, Both
+  targetCountries      String? // JSON array
+  universityTier       String? // Ivy League, Russell Group, NIRF, etc.
+  intakeTerm           String? // Fall 2027, Spring 2028
+  budgetTotal          String?
+  fundingMechanism     String? // Self-funded, Loan, Scholarship
+  extracurriculars     String?
+  careerObjective      String? // Work abroad, Return to India, Research
+  onboardingComplete   Boolean  @default(false)
   // Counsellor linkage — set automatically when a student registers via
   // a counsellor's unique referral URL (/counsellor/<urlId>).
-  counsellorId       String?  // refers to CounsellorProfile.id
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  counsellorId         String? // refers to CounsellorProfile.id
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   // ---- Unified Student Profile (Phase 1) ----
   // Academic background (multidisciplinary)
-  academicBackground String?  // "10th", "12th-science", "undergraduate", "phd", etc.
-  degree             String?  // "MBBS", "B.Tech", "B.Com", "BA", "LLB", etc.
-  specialization     String?  // "Computer Science", "Cardiology", "Marketing", etc.
-  streamSubcategory  String?  // PCM, PCB, PCMB, With Mathematics, etc.
-  institution        String?  // college/university name
-  currentYear        String?  // "1st Year", "2nd Year", "Completed", etc.
-  graduationYear     String?
-  careerStatus       String?  // "Student", "Working Professional", "Career Changer"
+  academicBackground        String? // "10th", "12th-science", "undergraduate", "phd", etc.
+  degree                    String? // "MBBS", "B.Tech", "B.Com", "BA", "LLB", etc.
+  specialization            String? // "Computer Science", "Cardiology", "Marketing", etc.
+  streamSubcategory         String? // PCM, PCB, PCMB, With Mathematics, etc.
+  institution               String? // college/university name
+  currentYear               String? // "1st Year", "2nd Year", "Completed", etc.
+  graduationYear            String?
+  careerStatus              String? // "Student", "Working Professional", "Career Changer"
   // Profile metadata
-  profileCompletion  Int      @default(0)  // 0-100
-  preferredLanguage  String?
-  city               String?
-  state              String?
+  profileCompletion         Int     @default(0) // 0-100
+  preferredLanguage         String?
+  city                      String?
+  state                     String?
   // Unified JSON-array fields (shared across all features)
-  favoriteSubjects   String?  // JSON array
-  strongestSubjects  String?  // JSON array
-  avoidSubjects      String?  // JSON array
-  skills             String?  // JSON array of current skills
-  skillLevels        String?  // JSON map skill→proficiency
-  desiredSkills      String?  // JSON array of skills to develop
-  interests          String?  // JSON array
-  topInterests       String?  // JSON array (ranked top-5)
-  careerFields       String?  // JSON array (Healthcare, Engineering, etc.)
-  careerMotivations  String?  // JSON array
-  preferredMode      String?  // Legacy single-select: Full-time, Online, Part-time, any
+  favoriteSubjects          String? // JSON array
+  strongestSubjects         String? // JSON array
+  avoidSubjects             String? // JSON array
+  skills                    String? // JSON array of current skills
+  skillLevels               String? // JSON map skill→proficiency
+  desiredSkills             String? // JSON array of skills to develop
+  interests                 String? // JSON array
+  topInterests              String? // JSON array (ranked top-5)
+  careerFields              String? // JSON array (Healthcare, Engineering, etc.)
+  careerMotivations         String? // JSON array
+  preferredMode             String? // Legacy single-select: Full-time, Online, Part-time, any
   // Preferred Mode — split into three OPTIONAL multi-select groups.
   // Null / empty = no preference; never defaults; never penalizes recommendations.
-  preferredEmploymentTypes  String?  // JSON array: Full-time, Part-time, Internship, Freelance, Contract, Self-employed, No preference
-  preferredWorkArrangements String?  // JSON array: Remote, Hybrid, On-site, Flexible, No preference
-  preferredLearningModes    String?  // JSON array: Online learning, Offline/Classroom, Hybrid learning, Self-paced, Live instructor-led, University degree, Professional certification, No preference
-  preferredDuration  String?  // 1-2, 3-4, 2, any
-  budgetPreference   String?  // under-5L, 5-10L, 10-20L, 20L+, any
+  preferredEmploymentTypes  String? // JSON array: Full-time, Part-time, Internship, Freelance, Contract, Self-employed, No preference
+  preferredWorkArrangements String? // JSON array: Remote, Hybrid, On-site, Flexible, No preference
+  preferredLearningModes    String? // JSON array: Online learning, Offline/Classroom, Hybrid learning, Self-paced, Live instructor-led, University degree, Professional certification, No preference
+  preferredDuration         String? // 1-2, 3-4, 2, any
+  budgetPreference          String? // under-5L, 5-10L, 10-20L, 20L+, any
 
   // ---- Unified Student Profile & Academic Assessment (Phase 2) ----
   // Stage 1 — Personal Information
-  dateOfBirth        String?  // ISO date or free-text age
-  gender              String?  // optional
-  country            String?  // country of residence
+  dateOfBirth              String? // ISO date or free-text age
+  gender                   String? // optional
+  country                  String? // country of residence
   // ---- International profile (country-aware; education country FIRST) ----
-  educationCountry   String?  // country of current education (ISO-2 or name)
+  educationCountry         String? // country of current education (ISO-2 or name)
   previousEducationCountry String? // country of previous education, when different
-  educationSystem    String?  // board / curriculum / system of current education
+  educationSystem          String? // board / curriculum / system of current education
   // Stage 4 — Academic Strengths
-  subjectProficiency String?  // JSON map subject -> beginner/intermediate/advanced
-  weakSubjects        String?  // JSON array (need improvement — distinct from avoidSubjects)
-  academicAchievements String? // JSON array (olympiads, competitions, exam achievements)
-  learningStylePreference String? // practical, theoretical, balanced
+  subjectProficiency       String? // JSON map subject -> beginner/intermediate/advanced
+  weakSubjects             String? // JSON array (need improvement — distinct from avoidSubjects)
+  academicAchievements     String? // JSON array (olympiads, competitions, exam achievements)
+  learningStylePreference  String? // practical, theoretical, balanced
   // Stage 6 — Interests & Personality
-  activitiesEnjoyed  String?  // JSON array
-  workOrientation    String?  // analytical, creative, technical, research, people-oriented
-  workStyle          String?  // independent, team, both
-  fieldsToExplore    String?  // JSON array of subjects/industries to explore
+  activitiesEnjoyed        String? // JSON array
+  workOrientation          String? // analytical, creative, technical, research, people-oriented
+  workStyle                String? // independent, team, both
+  fieldsToExplore          String? // JSON array of subjects/industries to explore
   // Stage 7 — Career Aspirations
-  dreamRole          String?
-  preferredIndustries String? // JSON array
-  coursesConsidering String?  // JSON array
-  preferredQualification String? // UG, PG, Diploma, Doctoral, ...
-  shortTermGoals     String?
-  longTermGoals      String?
-  higherEdPlans      String?  // higher-education plan after current level
-  careerUndecided    Boolean? // true = "Not sure yet, help me discover"
+  dreamRole                String?
+  preferredIndustries      String? // JSON array
+  coursesConsidering       String? // JSON array
+  preferredQualification   String? // UG, PG, Diploma, Doctoral, ...
+  shortTermGoals           String?
+  longTermGoals            String?
+  higherEdPlans            String? // higher-education plan after current level
+  careerUndecided          Boolean? // true = "Not sure yet, help me discover"
   // Stage 8 — Study Preferences & Constraints
-  scholarshipNeeded  Boolean?
-  financialConstraints String? // optional free text
-  admissionTimeline  String?  // preferred admission timeline
-  employmentStatus   String?  // for working professionals
-  workExperience     String?  // years / description
-  industryRole       String?  // current industry & role (working professionals)
+  scholarshipNeeded        Boolean?
+  financialConstraints     String? // optional free text
+  admissionTimeline        String? // preferred admission timeline
+  employmentStatus         String? // for working professionals
+  workExperience           String? // years / description
+  industryRole             String? // current industry & role (working professionals)
 
-  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  counsellor         CounsellorProfile? @relation(fields: [counsellorId], references: [id], onDelete: SetNull)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  counsellor CounsellorProfile? @relation(fields: [counsellorId], references: [id], onDelete: SetNull)
+
+  // ---- Phase 6: Education CRM & institutional operations ----
+  crmLeadsConverted     CRMLead[]              @relation("CrmLeadConvertedStudent")
+  admissionApplications AdmissionApplication[] @relation("AdmissionAppProfile")
+  admissionDocs         AdmissionDocument[]    @relation("AdmissionDocProfile")
+  admissionAppsEnrolled AdmissionApplication[] @relation("AdmissionAppEnrolledProfile")
 
   // Unified profile relations
-  academicRecords    AcademicRecord[]
-  academicDocuments  AcademicDocument[]
-  studentSkills       StudentSkill[]
-  studentInterests    StudentInterest[]
-  studentGoals        StudentGoal[]
-  careerAssessments   CareerAssessment[]
+  academicRecords       AcademicRecord[]
+  academicDocuments     AcademicDocument[]
+  studentSkills         StudentSkill[]
+  studentInterests      StudentInterest[]
+  studentGoals          StudentGoal[]
+  careerAssessments     CareerAssessment[]
   careerRecommendations CareerRecommendation[]
   courseRecommendations CourseRecommendation[]
-  studentActivities   StudentActivity[]
-  achievements        Achievement[]
-  certifications      Certification[]
-  projects            Project[]
-  counsellingNotes    CounsellingNote[]
-  shareConsent        ProfileShareConsent?
+  studentActivities     StudentActivity[]
+  achievements          Achievement[]
+  certifications        Certification[]
+  projects              Project[]
+  counsellingNotes      CounsellingNote[]
+  shareConsent          ProfileShareConsent?
   // ---- Phase 2: Multi-tenancy ----
   // Institution this student belongs to. Nullable for backward compatibility:
   // existing students are linked to the default EduCompass tenant by
@@ -235,10 +271,10 @@ model StudentProfile {
   // inherit their counsellor's institution when signing up via a counsellor
   // referral URL; direct signups remain platform-level (null) until an
   // institution invites/claims them.
-  institutionId       String?
+  institutionId         String?
   // Named `tenant` because `institution` is already the student's free-text
   // college/university name field (unified profile).
-  tenant              Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  tenant                Institution?           @relation(fields: [institutionId], references: [id], onDelete: SetNull)
 
   @@index([institutionId])
 }
@@ -248,43 +284,44 @@ model StudentProfile {
 // The denormalized fields on StudentProfile (academicBackground, degree, ...)
 // always mirror the LATEST record so the recommendation engines keep working.
 model AcademicRecord {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  level             String   // school-10 | school-12 | diploma | undergraduate | postgraduate | working
-  qualification     String?  // "Class 10", "Class 12 — Science (PCM)", "B.Tech"
-  institution       String?  // school / college / university name
-  board             String?  // CBSE, ICSE, State Board, University, ...
-  stream            String?  // Science PCM, Commerce, Arts, ...
-  subjects          String?  // JSON array of subjects studied
-  overallResult     String?  // percentage / CGPA / grade text
-  subjectMarks      String?  // JSON map subject -> marks text
-  status            String   @default("completed") // completed | pursuing | expected
-  currentYear       String?  // "1st Year", "3rd Semester", "Final Year"
-  yearOfCompletion  String?  // "2024" or "Expected 2027"
-  backlogs          Int?
-  highlights        String?  // JSON array of project/internship/research notes
+  id                    String   @id @default(cuid())
+  studentProfileId      String
+  level                 String // school-10 | school-12 | diploma | undergraduate | postgraduate | working
+  qualification         String? // "Class 10", "Class 12 — Science (PCM)", "B.Tech"
+  institution           String? // school / college / university name
+  board                 String? // CBSE, ICSE, State Board, University, ...
+  stream                String? // Science PCM, Commerce, Arts, ...
+  subjects              String? // JSON array of subjects studied
+  overallResult         String? // percentage / CGPA / grade text
+  subjectMarks          String? // JSON map subject -> marks text
+  status                String   @default("completed") // completed | pursuing | expected
+  currentYear           String? // "1st Year", "3rd Semester", "Final Year"
+  yearOfCompletion      String? // "2024" or "Expected 2027"
+  backlogs              Int?
+  highlights            String? // JSON array of project/internship/research notes
   // ---- International fields (country-aware academic history) ----
-  country           String?  // ISO-2 or country name where this qualification was earned
-  city              String?  // city of the institution
-  stateProvince    String?  // state / province / region of the institution
-  gradingScale      String?  // ORIGINAL grading system id: percentage | cgpa10 | gpa4 | alevel | gcse | ib-points | atar | german-scale | custom | ...
-  maxScore          String?  // original maximum score, where relevant
-  minPassScore      String?  // original minimum passing score, where relevant
-  equivalentScore   String?  // OPTIONAL equivalent value — NEVER replaces overallResult
-  equivalentMethod  String?  // conversion methodology for the equivalent value
-  equivalentSource  String?  // who/what produced the equivalent value
-  equivalentDate    String?  // when the equivalent value was recorded
-  equivalentConfidence String? // verified | estimated | unverified
-  standardizedStage String?  // internal standardized stage id (ISCED-informed label aid)
-  classificationNote String? // e.g. "Classification requires counsellor review"
+  country               String? // ISO-2 or country name where this qualification was earned
+  city                  String? // city of the institution
+  stateProvince         String? // state / province / region of the institution
+  gradingScale          String? // ORIGINAL grading system id: percentage | cgpa10 | gpa4 | alevel | gcse | ib-points | atar | german-scale | custom | ...
+  maxScore              String? // original maximum score, where relevant
+  minPassScore          String? // original minimum passing score, where relevant
+  equivalentScore       String? // OPTIONAL equivalent value — NEVER replaces overallResult
+  equivalentMethod      String? // conversion methodology for the equivalent value
+  equivalentSource      String? // who/what produced the equivalent value
+  equivalentDate        String? // when the equivalent value was recorded
+  equivalentConfidence  String? // verified | estimated | unverified
+  standardizedStage     String? // internal standardized stage id (ISCED-informed label aid)
+  classificationNote    String? // e.g. "Classification requires counsellor review"
   isCustomQualification Boolean? // true when the student entered a free-text qualification
-  verificationStatus String  @default("self-reported") // not-submitted | self-reported | documents-submitted | under-review | verified | verification-failed | additional-info-required
-  sortOrder         Int      @default(0) // 0 = earliest; higher = more recent
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  verificationStatus    String   @default("self-reported") // not-submitted | self-reported | documents-submitted | under-review | verified | verification-failed | additional-info-required
+  sortOrder             Int      @default(0) // 0 = earliest; higher = more recent
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
-  documents         AcademicDocument[]
+  studentProfile StudentProfile     @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  documents      AcademicDocument[]
+
   @@index([studentProfileId])
 }
 
@@ -293,125 +330,126 @@ model AcademicRecord {
 // verification-failed / additional-info-required. Self-reported profile data
 // is NEVER automatically marked verified.
 model AcademicDocument {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  academicRecordId  String?  // optional link to a specific qualification record
-  docType           String   // certificate | marksheet | transcript | degree | other
-  fileName          String
-  mimeType          String
-  sizeKb            Int
-  data              String   // base64 payload (small academic documents, <= 3 MB)
-  verificationStatus String  @default("documents-submitted")
-  uploadNote        String?  // student note (e.g. "Class 12 CBSE marksheet 2024")
-  reviewNote        String?  // counsellor / super admin review note
-  reviewedById      String?  // User.id of the reviewer
-  reviewedAt        DateTime?
-  createdAt         DateTime @default(now())
+  id                 String    @id @default(cuid())
+  studentProfileId   String
+  academicRecordId   String? // optional link to a specific qualification record
+  docType            String // certificate | marksheet | transcript | degree | other
+  fileName           String
+  mimeType           String
+  sizeKb             Int
+  data               String // base64 payload (small academic documents, <= 3 MB)
+  verificationStatus String    @default("documents-submitted")
+  uploadNote         String? // student note (e.g. "Class 12 CBSE marksheet 2024")
+  reviewNote         String? // counsellor / super admin review note
+  reviewedById       String? // User.id of the reviewer
+  reviewedAt         DateTime?
+  createdAt          DateTime  @default(now())
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
-  academicRecord    AcademicRecord? @relation(fields: [academicRecordId], references: [id], onDelete: SetNull)
+  studentProfile StudentProfile  @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  academicRecord AcademicRecord? @relation(fields: [academicRecordId], references: [id], onDelete: SetNull)
+
   @@index([studentProfileId])
 }
 
 model Country {
-  id                String   @id @default(cuid())
-  name              String
-  code              String   @unique
-  flagEmoji         String?
-  region            String?  // Asia, Europe, North America, etc.
-  capital           String?
-  currency          String?
-  language          String?
-  about             String
-  educationSystem   String
-  visaProcess       String
-  postStudyWork     String
-  costOfLiving      String
-  tuitionRange      String
-  admissionCycle    String
-  documentsRequired String   // JSON array
-  popularCourses    String   // JSON array
-  intakeMonths      String?  // JSON array
-  workWhileStudy    String?
-  imageUrl          String?
+  id                  String   @id @default(cuid())
+  name                String
+  code                String   @unique
+  flagEmoji           String?
+  region              String? // Asia, Europe, North America, etc.
+  capital             String?
+  currency            String?
+  language            String?
+  about               String
+  educationSystem     String
+  visaProcess         String
+  postStudyWork       String
+  costOfLiving        String
+  tuitionRange        String
+  admissionCycle      String
+  documentsRequired   String // JSON array
+  popularCourses      String // JSON array
+  intakeMonths        String? // JSON array
+  workWhileStudy      String?
+  imageUrl            String?
   // Immigration & PR guidance (researched, general guidance — verify with official sources)
-  whyCountry        String?  // JSON: {jobOpportunities, immigrantSeats, recessionInfo, yearsToCitizenship}
-  prBenefits        String?  // JSON array of benefit strings
+  whyCountry          String? // JSON: {jobOpportunities, immigrantSeats, recessionInfo, yearsToCitizenship}
+  prBenefits          String? // JSON array of benefit strings
   inDemandOccupations String? // JSON: {count, occupations:[...]}
-  prPathways        String?  // text describing PR routes
+  prPathways          String? // text describing PR routes
   // English language guidance + official government education resources
-  englishRequirement String? // country-level English test requirement summary
-  officialPortals   String?  // JSON array of {name, url} — official government education portals
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  englishRequirement  String? // country-level English test requirement summary
+  officialPortals     String? // JSON array of {name, url} — official government education portals
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  universities      University[]
-  courses           Course[]
-  scholarships      Scholarship[]
+  universities University[]
+  courses      Course[]
+  scholarships Scholarship[]
 }
 
 model Course {
   id              String   @id @default(cuid())
   title           String
-  level           String   // UG, PG, DIPLOMA, DOCTORAL, PROFESSIONAL
-  field           String?  // Engineering, Medicine, Business, etc.
+  level           String // UG, PG, DIPLOMA, DOCTORAL, PROFESSIONAL
+  field           String? // Engineering, Medicine, Business, etc.
   description     String
   duration        String?
-  mode            String?  // Full-time, Part-time, Online
+  mode            String? // Full-time, Part-time, Online
   countryId       String?
-  careerProspects String?  // JSON array
+  careerProspects String? // JSON array
   eligibility     String?
   avgFees         String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  country         Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  country           Country?           @relation(fields: [countryId], references: [id], onDelete: SetNull)
   universityCourses UniversityCourse[]
 }
 
 model University {
-  id                  String   @id @default(cuid())
-  name                String
-  countryId           String?
-  city                String?
-  stateProvince       String?  // state / province / region within country
-  website             String?
-  admissionsUrl       String?  // official admissions page URL
-  logoUrl             String?
-  imageUrl            String?
-  qsRanking           Int?
-  nationalRanking     Int?
-  ranking             String?  // display ranking text
-  rankingOrg          String?  // QS | THE | NIRF | ARWU ... (only when verified)
-  rankingYear         Int?
-  about               String
-  establishedYear     Int?
-  type                String?  // Public, Private
-  accreditation       String?  // UGC/AICTE/NAAC (India), regional accreditor, etc.
-  tuitionFeeRange     String?
-  livingExpenseRange  String?
-  admissionRequirements String?
-  englishRequirements String?  // verified English test requirements text
-  entranceExams       String?  // JSON array of accepted/required entrance exams
-  popularCourses      String?  // JSON array
-  ugCourses           String?  // JSON array of UG programs
-  pgCourses           String?  // JSON array of PG programs
-  doctoralPrograms    String?  // JSON array of doctoral programs
-  specializations     String?  // JSON array
-  degreesOffered      String?  // JSON array of degree types (UG, PG, Doctoral, Diploma...)
-  scholarships        String?  // JSON array of {name, note}
-  applicationDeadlines String? // JSON array of {intake, deadline}
-  intakes             String?  // JSON array of intake months/seasons
+  id                       String   @id @default(cuid())
+  name                     String
+  countryId                String?
+  city                     String?
+  stateProvince            String? // state / province / region within country
+  website                  String?
+  admissionsUrl            String? // official admissions page URL
+  logoUrl                  String?
+  imageUrl                 String?
+  qsRanking                Int?
+  nationalRanking          Int?
+  ranking                  String? // display ranking text
+  rankingOrg               String? // QS | THE | NIRF | ARWU ... (only when verified)
+  rankingYear              Int?
+  about                    String
+  establishedYear          Int?
+  type                     String? // Public, Private
+  accreditation            String? // UGC/AICTE/NAAC (India), regional accreditor, etc.
+  tuitionFeeRange          String?
+  livingExpenseRange       String?
+  admissionRequirements    String?
+  englishRequirements      String? // verified English test requirements text
+  entranceExams            String? // JSON array of accepted/required entrance exams
+  popularCourses           String? // JSON array
+  ugCourses                String? // JSON array of UG programs
+  pgCourses                String? // JSON array of PG programs
+  doctoralPrograms         String? // JSON array of doctoral programs
+  specializations          String? // JSON array
+  degreesOffered           String? // JSON array of degree types (UG, PG, Doctoral, Diploma...)
+  scholarships             String? // JSON array of {name, note}
+  applicationDeadlines     String? // JSON array of {intake, deadline}
+  intakes                  String? // JSON array of intake months/seasons
   internationalEligibility String? // notes on international student eligibility
-  acceptanceRate      String?
-  sourceRefs          String?  // JSON array of {label, url} official sources
-  lastVerifiedDate    String?  // ISO date string of last verification
-  verificationStatus  String?  @default("unverified") // unverified | verified | outdated
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  acceptanceRate           String?
+  sourceRefs               String? // JSON array of {label, url} official sources
+  lastVerifiedDate         String? // ISO date string of last verification
+  verificationStatus       String?  @default("unverified") // unverified | verified | outdated
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
-  country             Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
-  universityCourses   UniversityCourse[]
+  country           Country?           @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  universityCourses UniversityCourse[]
 }
 
 // Many-to-many: one university offers many courses, one course is offered by
@@ -422,67 +460,67 @@ model UniversityCourse {
   universityId String
   courseId     String
 
-  university   University @relation(fields: [universityId], references: [id], onDelete: Cascade)
-  course       Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  university University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  course     Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@unique([universityId, courseId])
 }
 
 model Exam {
-  id                String   @id @default(cuid())
-  name              String
-  category          String   // Engineering, Medical, Management, Language, etc.
-  conductingBody    String?
-  description       String
-  eligibility       String
-  examPattern       String
-  syllabus          String?
+  id                 String   @id @default(cuid())
+  name               String
+  category           String // Engineering, Medical, Management, Language, etc.
+  conductingBody     String?
+  description        String
+  eligibility        String
+  examPattern        String
+  syllabus           String?
   applicationProcess String
-  frequency         String?  // Twice a year, etc.
-  officialWebsite   String?
-  importantDates    String?  // JSON array
-  preparationTips   String?
-  avgDifficulty     String?  // Easy, Moderate, Hard
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  frequency          String? // Twice a year, etc.
+  officialWebsite    String?
+  importantDates     String? // JSON array
+  preparationTips    String?
+  avgDifficulty      String? // Easy, Moderate, Hard
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 model Scholarship {
-  id            String   @id @default(cuid())
-  name          String
-  provider      String?
-  countryId     String?
-  amount        String?
-  eligibility   String
-  deadline      String?
-  description   String
-  type          String?  // Government, University, Private
-  level         String?  // UG, PG, All
-  officialLink  String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String   @id @default(cuid())
+  name         String
+  provider     String?
+  countryId    String?
+  amount       String?
+  eligibility  String
+  deadline     String?
+  description  String
+  type         String? // Government, University, Private
+  level        String? // UG, PG, All
+  officialLink String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  country       Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  country Country? @relation(fields: [countryId], references: [id], onDelete: SetNull)
 }
 
 model PsychometricTest {
-  id            String   @id @default(cuid())
-  name          String
-  description   String
-  category      String   // Interest, Personality, Aptitude, Career
-  price         Float
-  currency      String   @default("INR")
-  duration      Int      // minutes
+  id             String   @id @default(cuid())
+  name           String
+  description    String
+  category       String // Interest, Personality, Aptitude, Career
+  price          Float
+  currency       String   @default("INR")
+  duration       Int // minutes
   totalQuestions Int
-  questions     String   // JSON array of {id, text, options:[{text, scores:{}}]}
-  scoringLogic  String   // JSON describing scoring
-  reportIntro   String?
-  isPublished   Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  questions      String // JSON array of {id, text, options:[{text, scores:{}}]}
+  scoringLogic   String // JSON describing scoring
+  reportIntro    String?
+  isPublished    Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  purchases     TestPurchase[]
-  attempts      TestAttempt[]
+  purchases TestPurchase[]
+  attempts  TestAttempt[]
 }
 
 model TestPurchase {
@@ -495,39 +533,39 @@ model TestPurchase {
   transactionId String?
   purchasedAt   DateTime @default(now())
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  test          PsychometricTest @relation(fields: [testId], references: [id], onDelete: Cascade)
-  attempt       TestAttempt?
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test    PsychometricTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  attempt TestAttempt?
 }
 
 model TestAttempt {
-  id            String   @id @default(cuid())
-  userId        String
-  testId        String
-  purchaseId    String?  @unique
-  answers       String   // JSON {questionId: optionIndex}
-  score         Float?
-  results       String?  // JSON {dimensions:{}, topCareers:[], summary}
-  status        String   @default("COMPLETED") // IN_PROGRESS, COMPLETED
-  startedAt     DateTime @default(now())
-  completedAt   DateTime?
+  id          String    @id @default(cuid())
+  userId      String
+  testId      String
+  purchaseId  String?   @unique
+  answers     String // JSON {questionId: optionIndex}
+  score       Float?
+  results     String? // JSON {dimensions:{}, topCareers:[], summary}
+  status      String    @default("COMPLETED") // IN_PROGRESS, COMPLETED
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  test          PsychometricTest @relation(fields: [testId], references: [id], onDelete: Cascade)
-  purchase      TestPurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test     PsychometricTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  purchase TestPurchase?    @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
 }
 
 model SavedItem {
   id        String   @id @default(cuid())
   userId    String
-  itemType  String   // COURSE, UNIVERSITY, CAREER
+  itemType  String // COURSE, UNIVERSITY, CAREER
   itemId    String
   title     String
   subtitle  String?
   meta      String?
   createdAt DateTime @default(now())
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, itemType, itemId])
 }
@@ -536,20 +574,20 @@ model Career {
   id            String   @id @default(cuid())
   name          String   @unique
   slug          String   @unique
-  category      String   // Engineering & Technology, IT & Software, Medicine & Health, etc.
-  icon          String?  // lucide icon name
-  summary       String   // short 1-2 line summary
-  description   String   // fuller description
-  workNature    String   // what the work is like day-to-day
-  keySkills     String   // JSON array of skills
-  educationPath String   // JSON array of path steps
-  careerPath    String   // JSON array of career stages {stage, description}
-  avgSalary     String?  // salary range text
-  outlook       String?  // career outlook / demand
-  relatedFields String   // JSON array of canonical course fields for linking
-  relatedExams  String?  // JSON array of exam names
-  pros          String?  // JSON array of pros
-  cons          String?  // JSON array of cons
+  category      String // Engineering & Technology, IT & Software, Medicine & Health, etc.
+  icon          String? // lucide icon name
+  summary       String // short 1-2 line summary
+  description   String // fuller description
+  workNature    String // what the work is like day-to-day
+  keySkills     String // JSON array of skills
+  educationPath String // JSON array of path steps
+  careerPath    String // JSON array of career stages {stage, description}
+  avgSalary     String? // salary range text
+  outlook       String? // career outlook / demand
+  relatedFields String // JSON array of canonical course fields for linking
+  relatedExams  String? // JSON array of exam names
+  pros          String? // JSON array of pros
+  cons          String? // JSON array of cons
   isPublished   Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -561,7 +599,7 @@ model Career {
 // routine tuning requires no code changes.
 model SystemConfig {
   key       String   @id
-  value     String   // JSON blob
+  value     String // JSON blob
   updatedAt DateTime @updatedAt
 }
 
@@ -581,38 +619,38 @@ model SkillCategory {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  skills      Skill[]
+  skills Skill[]
 }
 
 model Skill {
-  id               String   @id @default(cuid())
-  categoryId       String
-  name             String   @unique
-  description      String?
+  id                 String   @id @default(cuid())
+  categoryId         String
+  name               String   @unique
+  description        String?
   relatedDisciplines String? // JSON array
-  active           Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  category         SkillCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  studentSkills    StudentSkill[]
+  category      SkillCategory  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  studentSkills StudentSkill[]
 }
 
 model StudentSkill {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  skillName         String   // denormalized for easy querying
-  skillId           String?  // optional FK to Skill catalog
-  categoryId        String?
-  proficiencyLevel  String   @default("intermediate") // beginner, intermediate, advanced
-  skillStatus       String   @default("have") // have, want, learning, completed
-  priority          Int      @default(0) // 0-5 (higher = more important)
-  source            String?  // "self-reported", "assessment", "verified"
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  studentProfileId String
+  skillName        String // denormalized for easy querying
+  skillId          String? // optional FK to Skill catalog
+  categoryId       String?
+  proficiencyLevel String   @default("intermediate") // beginner, intermediate, advanced
+  skillStatus      String   @default("have") // have, want, learning, completed
+  priority         Int      @default(0) // 0-5 (higher = more important)
+  source           String? // "self-reported", "assessment", "verified"
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
-  skill             Skill?         @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  skill          Skill?         @relation(fields: [skillId], references: [id], onDelete: SetNull)
 
   @@unique([studentProfileId, skillName, skillStatus])
   @@index([studentProfileId])
@@ -620,85 +658,90 @@ model StudentSkill {
 }
 
 model StudentInterest {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  interestCategory  String   // "academic", "career", "emerging", "classic", "interdisciplinary"
-  interestName      String
-  priority          Int      @default(0) // 0-5
-  createdAt         DateTime @default(now())
+  id               String   @id @default(cuid())
+  studentProfileId String
+  interestCategory String // "academic", "career", "emerging", "classic", "interdisciplinary"
+  interestName     String
+  priority         Int      @default(0) // 0-5
+  createdAt        DateTime @default(now())
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
 
   @@unique([studentProfileId, interestName])
   @@index([studentProfileId])
 }
 
 model StudentGoal {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  goalType          String   // "short-term", "long-term", "career", "learning"
-  goalDescription   String
-  targetDate        String?
-  status            String   @default("active") // active, achieved, abandoned
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  studentProfileId String
+  goalType         String // "short-term", "long-term", "career", "learning"
+  goalDescription  String
+  targetDate       String?
+  status           String   @default("active") // active, achieved, abandoned
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 model CareerAssessment {
   id                String   @id @default(cuid())
   studentProfileId  String
-  assessmentAnswers String   // JSON blob of all answers
+  assessmentAnswers String // JSON blob of all answers
   assessmentVersion String   @default("1.0")
-  feature           String   // "course-finder", "career-predictor", "career-match"
+  feature           String // "course-finder", "career-predictor", "career-match"
   completionStatus  String   @default("completed") // in-progress, completed
   createdAt         DateTime @default(now())
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 model CareerRecommendation {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  careerId          String?
-  careerName        String
-  matchScore        Int      // 0-100
-  matchExplanation  String?  // JSON array of reasons
-  feature           String   @default("career-predictor") // which feature generated this
+  id                 String   @id @default(cuid())
+  studentProfileId   String
+  careerId           String?
+  careerName         String
+  matchScore         Int // 0-100
+  matchExplanation   String? // JSON array of reasons
+  feature            String   @default("career-predictor") // which feature generated this
   recommendationDate DateTime @default(now())
-  createdAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 model CourseRecommendation {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  courseId          String?
-  courseTitle       String
-  matchScore        Int      // 0-100
+  id                   String   @id @default(cuid())
+  studentProfileId     String
+  courseId             String?
+  courseTitle          String
+  matchScore           Int // 0-100
   recommendationReason String?
-  feature           String   @default("course-finder")
-  recommendationDate DateTime @default(now())
-  createdAt         DateTime @default(now())
+  feature              String   @default("course-finder")
+  recommendationDate   DateTime @default(now())
+  createdAt            DateTime @default(now())
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 model StudentActivity {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  activityType      String   // "profile-update", "skill-added", "assessment-completed", "course-saved", etc.
-  referenceId       String?  // related entity id
-  description       String?
-  createdAt         DateTime @default(now())
+  id               String   @id @default(cuid())
+  studentProfileId String
+  activityType     String // "profile-update", "skill-added", "assessment-completed", "course-saved", etc.
+  referenceId      String? // related entity id
+  description      String?
+  createdAt        DateTime @default(now())
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
@@ -706,81 +749,84 @@ model StudentActivity {
 
 // Student achievements — student-submitted, never auto-generated
 model Achievement {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  title             String
-  description       String?
-  category          String
+  id                  String   @id @default(cuid())
+  studentProfileId    String
+  title               String
+  description         String?
+  category            String
   issuingOrganization String?
-  achievementDate   String?
-  verificationUrl   String?
-  isVerified        Boolean  @default(false)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  achievementDate     String?
+  verificationUrl     String?
+  isVerified          Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 // Student certifications — student-submitted with verification status
 model Certification {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  name              String
+  id                  String   @id @default(cuid())
+  studentProfileId    String
+  name                String
   issuingOrganization String?
-  subject           String?
-  issueDate         String?
-  expirationDate    String?
-  credentialId      String?
-  verificationUrl   String?
-  verificationStatus String  @default("not-verified")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  subject             String?
+  issueDate           String?
+  expirationDate      String?
+  credentialId        String?
+  verificationUrl     String?
+  verificationStatus  String   @default("not-verified")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 // Student projects — for portfolio builder
 model Project {
-  id                String   @id @default(cuid())
-  studentProfileId  String
-  title             String
-  description       String?
-  category          String?
-  technologies      String?
+  id                 String   @id @default(cuid())
+  studentProfileId   String
+  title              String
+  description        String?
+  category           String?
+  technologies       String?
   skillsDemonstrated String?
-  projectUrl        String?
-  completionDate    String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  projectUrl         String?
+  completionDate     String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  studentProfile    StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
   @@index([studentProfileId])
 }
 
 // Interview question bank — predefined, no AI required
 model InterviewQuestion {
-  id                String   @id @default(cuid())
+  id           String   @id @default(cuid())
   // Stable seed id ("hr-001") — lets the seed script upsert idempotently
   // without depending on the generated cuid. Nullable so `db push` stays safe
   // if the table ever holds legacy rows.
-  code              String?  @unique
-  category          String
-  questionType      String   @default("general") // behavioral | technical | situational | motivation ...
-  question          String
+  code         String?  @unique
+  category     String
+  questionType String   @default("general") // behavioral | technical | situational | motivation ...
+  question     String
   // Context — what the interviewer is really assessing with this question
-  description       String?
-  sampleAnswer      String?
+  description  String?
+  sampleAnswer String?
   // JSON array of key points a strong answer should include
-  keyPoints          String   @default("[]")
-  tips              String?
-  difficulty        String   @default("intermediate") // beginner | intermediate | advanced
-  isPublished       Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  keyPoints    String   @default("[]")
+  tips         String?
+  difficulty   String   @default("intermediate") // beginner | intermediate | advanced
+  isPublished  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  practiceRecords   InterviewPractice[]
+  practiceRecords InterviewPractice[]
 
   @@index([category])
   @@index([questionType])
@@ -797,11 +843,11 @@ model InterviewPractice {
   // JSON object of rubric scores 1-5: {relevance, clarity, structure, examples, completeness}
   scores     String?
   bookmarked Boolean  @default(false)
-  completed Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  completed  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   question InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
 
   @@unique([userId, questionId])
@@ -813,21 +859,21 @@ model InterviewPractice {
 // never see these. Doubles as the follow-up tracker via followUp fields.
 model CounsellingNote {
   id               String    @id @default(cuid())
-  counsellorId     String    // CounsellorProfile.id (author)
+  counsellorId     String // CounsellorProfile.id (author)
   studentProfileId String
-  title            String    // short meeting subject, e.g. "Course shortlist review"
+  title            String // short meeting subject, e.g. "Course shortlist review"
   meetingDate      DateTime  @default(now())
-  discussion       String?   // what was discussed (free text)
-  outcome          String?   // outcome / agreed action items
-  studentStatus    String?   // on-track | needs-attention | at-risk
+  discussion       String? // what was discussed (free text)
+  outcome          String? // outcome / agreed action items
+  studentStatus    String? // on-track | needs-attention | at-risk
   followUpDate     DateTime? // when to follow up next (null = no follow-up)
-  followUpNote     String?   // what to do on the follow-up
+  followUpNote     String? // what to do on the follow-up
   followUpStatus   String    @default("none") // none | pending | done | cancelled
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  counsellor       CounsellorProfile @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
-  studentProfile   StudentProfile    @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  counsellor     CounsellorProfile @relation(fields: [counsellorId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile    @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
 
   @@index([studentProfileId])
   @@index([counsellorId, followUpStatus])
@@ -839,29 +885,29 @@ model CounsellingNote {
 model ProfileShareConsent {
   id                   String   @id @default(cuid())
   studentProfileId     String   @unique
-  shareProfile         Boolean  @default(true)  // academic background, interests, goals
-  shareAssessments     Boolean  @default(true)  // career assessment submissions
-  shareRecommendations Boolean  @default(true)  // course & career recommendations
-  shareProgress        Boolean  @default(true)  // progress & activity data
+  shareProfile         Boolean  @default(true) // academic background, interests, goals
+  shareAssessments     Boolean  @default(true) // career assessment submissions
+  shareRecommendations Boolean  @default(true) // course & career recommendations
+  shareProgress        Boolean  @default(true) // progress & activity data
   updatedAt            DateTime @updatedAt
 
-  studentProfile       StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
 }
 
 // External resource directory — curated portals (no fake listings)
 model ExternalResource {
-  id                String   @id @default(cuid())
-  resourceType      String
-  name              String
-  description       String?
-  url               String
-  category          String?
-  provider          String?
-  isVerified        Boolean  @default(true)
-  lastVerifiedDate  String?
-  isPublished       Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  resourceType     String
+  name             String
+  description      String?
+  url              String
+  category         String?
+  provider         String?
+  isVerified       Boolean  @default(true)
+  lastVerifiedDate String?
+  isPublished      Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([resourceType])
 }
@@ -902,26 +948,42 @@ model Institution {
   logoUrl       String?
   // PENDING | ACTIVE | SUSPENDED | INACTIVE (lifecycle in INSTITUTION_STATUS_TRANSITIONS)
   status        String   @default("PENDING")
-  statusNote    String?  // why the last status change happened (approval note, suspension reason…)
+  statusNote    String? // why the last status change happened (approval note, suspension reason…)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  students        StudentProfile[]
-  counsellors     CounsellorProfile[]
-  memberships     TenantMembership[]
-  settings        InstitutionSetting[]
-  modules         InstitutionModule[]
-  domains         InstitutionDomain[]
-  tenantAuditLogs TenantAuditLog[]
+  students                  StudentProfile[]
+  counsellors               CounsellorProfile[]
+  memberships               TenantMembership[]
+  settings                  InstitutionSetting[]
+  modules                   InstitutionModule[]
+  domains                   InstitutionDomain[]
+  tenantAuditLogs           TenantAuditLog[]
   // ---- Phase 5: commercialisation relations ----
-  subscription      InstitutionSubscription?
-  billingProfile    BillingProfile?
-  payments          Payment[]
-  invoices          Invoice[]
-  subscriptionHistory SubscriptionHistory[]
+  subscription              InstitutionSubscription?
+  billingProfile            BillingProfile?
+  payments                  Payment[]
+  invoices                  Invoice[]
+  subscriptionHistory       SubscriptionHistory[]
   subscriptionNotifications SubscriptionNotification[]
   // Users whose active tenant context currently points here
-  activeUsers     User[]       @relation("ActiveInstitution")
+  activeUsers               User[]                     @relation("ActiveInstitution")
+
+  // ---- Phase 6: Education CRM & institutional operations ----
+  crmLeads                   CRMLead[]
+  leadActivities             LeadActivity[]
+  admissionApplications      AdmissionApplication[]
+  admissionApplicationEvents AdmissionApplicationEvent[]
+  admissionDocuments         AdmissionDocument[]
+  documentAccessLogs         DocumentAccessLog[]
+  counsellingAppointments    CounsellingAppointment[]
+  counsellingSessions        CounsellingSession[]
+  institutionTasks           InstitutionTask[]
+  taskComments               TaskComment[]
+  communicationRecords       CommunicationRecord[]
+  parentStudentLinks         ParentStudentLink[]
+  workflowDefinitions        WorkflowDefinition[]
+  workflowExecutions         WorkflowExecution[]
 
   @@index([status])
 }
@@ -931,17 +993,17 @@ model Institution {
 // Runtime permission checks fall back to the code constants when the table is
 // empty, so nothing depends on a seed having been run.
 model InstitutionRole {
-  id          String   @id @default(cuid())
-  roleKey     String   @unique // INSTITUTION_ADMIN | PRINCIPAL_DIRECTOR | ACADEMIC_COORDINATOR | COUNSELLOR | TEACHER | STUDENT | PARENT | EXTERNAL_CONSULTANT
-  label       String
-  description String?
+  id                 String   @id @default(cuid())
+  roleKey            String   @unique // INSTITUTION_ADMIN | PRINCIPAL_DIRECTOR | ACADEMIC_COORDINATOR | COUNSELLOR | TEACHER | STUDENT | PARENT | EXTERNAL_CONSULTANT
+  label              String
+  description        String?
   // JSON array of default permission keys granted to this role
   // (src/lib/tenant/constants.ts TENANT_ROLE_DEFAULT_PERMISSIONS).
-  defaultPermissions String @default("[]")
-  isSystem    Boolean  @default(true) // seeded system role — not deletable from the UI
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  defaultPermissions String   @default("[]")
+  isSystem           Boolean  @default(true) // seeded system role — not deletable from the UI
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 // User <-> institution mapping ("institution users" / "tenant memberships").
@@ -952,24 +1014,24 @@ model InstitutionRole {
 // inert until approved) -> ACTIVE; ACTIVE <-> SUSPENDED; REVOKED terminal.
 // Guards only honour ACTIVE memberships in ACTIVE institutions.
 model TenantMembership {
-  id             String   @id @default(cuid())
-  userId         String
-  institutionId  String
-  roleKey        String   // see InstitutionRole.roleKey
-  status         String   @default("PENDING")
+  id            String   @id @default(cuid())
+  userId        String
+  institutionId String
+  roleKey       String // see InstitutionRole.roleKey
+  status        String   @default("PENDING")
   // JSON map of permissionKey -> boolean OVERRIDES on top of the role defaults
   // (both resolved in src/lib/tenant/permissions.ts). Empty = role defaults.
-  permissions    String   @default("{}")
-  isDefault      Boolean  @default(false) // suggested home tenant for the user
-  invitedBy      String?  // admin user who created/invited this membership
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  permissions   String   @default("{}")
+  isDefault     Boolean  @default(false) // suggested home tenant for the user
+  invitedBy     String? // admin user who created/invited this membership
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  institution    Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
   // Super Admin who created this membership (audit trail; nullable for
   // self-registered pending memberships).
-  createdBy       User?        @relation("InstitutionAdminCreatedBy", fields: [invitedBy], references: [id], onDelete: SetNull)
+  createdBy   User?       @relation("InstitutionAdminCreatedBy", fields: [invitedBy], references: [id], onDelete: SetNull)
 
   @@unique([userId, institutionId])
   @@index([institutionId, roleKey])
@@ -1022,20 +1084,20 @@ model InstitutionModule {
 //   CUSTOM    — institution-owned hostname; must prove control via a DNS TXT
 //               record containing `verificationToken` before activation.
 model InstitutionDomain {
-  id             String    @id @default(cuid())
-  institutionId  String
-  domain         String    @unique // normalized: lowercase, no port, no trailing dot
-  type           String    @default("CUSTOM") // SUBDOMAIN | CUSTOM
-  isPrimary      Boolean   @default(false)
-  verificationToken String @unique // TXT value the institution must publish
-  verificationMethod String @default("DNS_TXT")
-  verifiedAt     DateTime?
-  lastCheckedAt  DateTime?
-  lastError      String?
+  id                 String    @id @default(cuid())
+  institutionId      String
+  domain             String    @unique // normalized: lowercase, no port, no trailing dot
+  type               String    @default("CUSTOM") // SUBDOMAIN | CUSTOM
+  isPrimary          Boolean   @default(false)
+  verificationToken  String    @unique // TXT value the institution must publish
+  verificationMethod String    @default("DNS_TXT")
+  verifiedAt         DateTime?
+  lastCheckedAt      DateTime?
+  lastError          String?
   // Only verified domains may be activated; only active domains resolve.
-  active         Boolean   @default(false)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  active             Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 
@@ -1048,9 +1110,9 @@ model InstitutionDomain {
 model TenantAuditLog {
   id            String   @id @default(cuid())
   institutionId String
-  actorUserId   String?  // null = system action (scripts, cron)
-  action        String   // e.g. INSTITUTION_CREATED, INSTITUTION_APPROVED, MEMBERSHIP_GRANTED…
-  entityType    String?  // Institution | TenantMembership | InstitutionModule | …
+  actorUserId   String? // null = system action (scripts, cron)
+  action        String // e.g. INSTITUTION_CREATED, INSTITUTION_APPROVED, MEMBERSHIP_GRANTED…
+  entityType    String? // Institution | TenantMembership | InstitutionModule | …
   entityId      String? // id of the affected row
   oldValue      String? // JSON
   newValue      String? // JSON
@@ -1082,34 +1144,34 @@ model TenantAuditLog {
 // commercial restrictions — prices default to 0 and must be set by the
 // platform operator before any paid subscription is sold.
 model SubscriptionPlan {
-  id                 String   @id @default(cuid())
-  code               String   @unique // uppercase plan code, e.g. STARTER
-  name               String
-  description        String?
+  id                    String   @id @default(cuid())
+  code                  String   @unique // uppercase plan code, e.g. STARTER
+  name                  String
+  description           String?
   // Prices in minor units per billing interval. 0 = not yet configured.
-  monthlyPriceMinor  Int      @default(0)
-  annualPriceMinor   Int      @default(0)
-  currency           String   @default("INR") // ISO-4217; INR initially
-  trialDays          Int      @default(0) // free trial length when assigned
+  monthlyPriceMinor     Int      @default(0)
+  annualPriceMinor      Int      @default(0)
+  currency              String   @default("INR") // ISO-4217; INR initially
+  trialDays             Int      @default(0) // free trial length when assigned
   // Usage limits. -1 = unlimited (Enterprise-style custom terms).
-  maxStudents        Int      @default(-1)
-  maxCounsellors     Int      @default(-1)
-  maxAdmins          Int      @default(-1)
-  maxStorageMb       Int      @default(-1)
-  maxMonthlyAssessments Int  @default(-1)
+  maxStudents           Int      @default(-1)
+  maxCounsellors        Int      @default(-1)
+  maxAdmins             Int      @default(-1)
+  maxStorageMb          Int      @default(-1)
+  maxMonthlyAssessments Int      @default(-1)
   // JSON array of InstitutionModuleKeys this plan ENTITLES (Phase 5
   // entitlement layer on top of the Phase 4 module engine).
-  enabledModules     String   @default("[]")
-  supportLevel       String   @default("STANDARD") // STANDARD | PRIORITY | DEDICATED
-  customDomainAllowed Boolean @default(false)
-  whiteLabelAllowed  Boolean  @default(false)
-  status             String   @default("DRAFT") // DRAFT | ACTIVE | INACTIVE | ARCHIVED
-  displayOrder       Int      @default(0)
-  isSystemPlan       Boolean  @default(false) // seeded example plan
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  enabledModules        String   @default("[]")
+  supportLevel          String   @default("STANDARD") // STANDARD | PRIORITY | DEDICATED
+  customDomainAllowed   Boolean  @default(false)
+  whiteLabelAllowed     Boolean  @default(false)
+  status                String   @default("DRAFT") // DRAFT | ACTIVE | INACTIVE | ARCHIVED
+  displayOrder          Int      @default(0)
+  isSystemPlan          Boolean  @default(false) // seeded example plan
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
-  subscriptions      InstitutionSubscription[]
+  subscriptions InstitutionSubscription[]
 
   @@index([status, displayOrder])
 }
@@ -1119,36 +1181,36 @@ model SubscriptionPlan {
 // duplicates). Historical commercial terms are preserved in
 // SubscriptionHistory rows, never overwritten.
 model InstitutionSubscription {
-  id                 String   @id @default(cuid())
-  institutionId      String   @unique
+  id                 String    @id @default(cuid())
+  institutionId      String    @unique
   planId             String
   // Commercial snapshot at assignment time — a plan may later change, the
   // subscription keeps the terms it was sold on (renewals re-snapshot).
   planCode           String
   planName           String
-  billingInterval    String   @default("MONTHLY") // MONTHLY | ANNUAL
-  currency           String   @default("INR")
-  baseAmountMinor    Int      @default(0) // plan price for the chosen interval
-  discountPercent    Int      @default(0) // manual discount, 0-100
+  billingInterval    String    @default("MONTHLY") // MONTHLY | ANNUAL
+  currency           String    @default("INR")
+  baseAmountMinor    Int       @default(0) // plan price for the chosen interval
+  discountPercent    Int       @default(0) // manual discount, 0-100
   // TRIALING | ACTIVE | PAST_DUE | SUSPENDED | CANCELLED | EXPIRED
-  status             String   @default("ACTIVE")
-  startedAt          DateTime @default(now())
-  currentPeriodStart DateTime @default(now())
+  status             String    @default("ACTIVE")
+  startedAt          DateTime  @default(now())
+  currentPeriodStart DateTime  @default(now())
   currentPeriodEnd   DateTime // renewal / expiry date of the current period
   trialEndsAt        DateTime?
   cancelledAt        DateTime?
   expiredAt          DateTime?
   cancelReason       String?
-  autoRenew         Boolean  @default(true)
+  autoRenew          Boolean   @default(true)
   notes              String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  institution        Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
-  plan               SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
-  payments           Payment[]
-  invoices           Invoice[]
-  history            SubscriptionHistory[]
+  institution Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  plan        SubscriptionPlan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments    Payment[]
+  invoices    Invoice[]
+  history     SubscriptionHistory[]
 
   @@index([status])
   @@index([planId, status])
@@ -1173,8 +1235,8 @@ model SubscriptionHistory {
   details          String? // JSON: periods, amounts, reason…
   createdAt        DateTime @default(now())
 
-  subscription     InstitutionSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
-  institution      Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  subscription InstitutionSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  institution  Institution             @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 
   @@index([subscriptionId, createdAt])
   @@index([institutionId, createdAt])
@@ -1185,32 +1247,32 @@ model SubscriptionHistory {
 // of the order/verify/webhook payloads (which themselves never contain
 // card numbers or CVV — gateways never return them).
 model Payment {
-  id                String   @id @default(cuid())
-  institutionId     String
-  subscriptionId    String?
-  provider          String // RAZORPAY | STRIPE | MANUAL
-  providerOrderId   String? // gateway order / checkout-session id
-  providerPaymentId String? // gateway payment intent id
-  providerRefundId  String?
-  amountMinor       Int // amount being collected, minor units
-  currency          String   @default("INR")
+  id                 String    @id @default(cuid())
+  institutionId      String
+  subscriptionId     String?
+  provider           String // RAZORPAY | STRIPE | MANUAL
+  providerOrderId    String? // gateway order / checkout-session id
+  providerPaymentId  String? // gateway payment intent id
+  providerRefundId   String?
+  amountMinor        Int // amount being collected, minor units
+  currency           String    @default("INR")
   // CREATED | PENDING | FAILED | REFUNDED | PARTIALLY_REFUNDED
-  status            String   @default("CREATED")
-  failureReason     String?
-  refundedMinor     Int      @default(0)
-  refundReason      String?
-  invoiceId         String? // set once an invoice was issued for this payment
-  idempotencyKey    String?  @unique // order id / client key — duplicate protection
-  verifiedAt        DateTime? // server-side signature verification time
+  status             String    @default("CREATED")
+  failureReason      String?
+  refundedMinor      Int       @default(0)
+  refundReason       String?
+  invoiceId          String? // set once an invoice was issued for this payment
+  idempotencyKey     String?   @unique // order id / client key — duplicate protection
+  verifiedAt         DateTime? // server-side signature verification time
   webhookProcessedAt DateTime?
-  rawOrder          String? // JSON snapshot of creation request/response
-  rawVerify         String? // JSON snapshot of verification request (no card data)
-  rawWebhook        String? // JSON snapshot of the webhook event
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  rawOrder           String? // JSON snapshot of creation request/response
+  rawVerify          String? // JSON snapshot of verification request (no card data)
+  rawWebhook         String? // JSON snapshot of the webhook event
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  institution       Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
-  subscription      InstitutionSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  institution  Institution              @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  subscription InstitutionSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@unique([provider, providerPaymentId])
   @@index([institutionId, createdAt])
@@ -1222,37 +1284,37 @@ model Payment {
 // UNPAID for manual/offline collection). Billing-name/address/GSTIN are
 // SNAPSHOTTED at issue time so later profile edits never rewrite history.
 model Invoice {
-  id               String   @id @default(cuid())
-  number           String   @unique // INV-YYYY-NNNNNN
-  institutionId    String
-  subscriptionId   String?
-  paymentId        String?  @unique
-  planCode         String
-  planName         String
-  billingInterval  String
-  periodStart      DateTime
-  periodEnd        DateTime
-  baseAmountMinor  Int
-  discountMinor    Int      @default(0)
-  taxRateBps       Int      @default(0) // basis points: 1800 = 18.00% (configurable GST)
-  taxAmountMinor   Int      @default(0)
-  totalMinor       Int
-  currency         String   @default("INR")
+  id              String    @id @default(cuid())
+  number          String    @unique // INV-YYYY-NNNNNN
+  institutionId   String
+  subscriptionId  String?
+  paymentId       String?   @unique
+  planCode        String
+  planName        String
+  billingInterval String
+  periodStart     DateTime
+  periodEnd       DateTime
+  baseAmountMinor Int
+  discountMinor   Int       @default(0)
+  taxRateBps      Int       @default(0) // basis points: 1800 = 18.00% (configurable GST)
+  taxAmountMinor  Int       @default(0)
+  totalMinor      Int
+  currency        String    @default("INR")
   // UNPAID | PAID | VOID | REFUNDED
-  status           String   @default("UNPAID")
-  issuedAt         DateTime @default(now())
-  dueAt            DateTime?
-  paidAt           DateTime?
-  institutionName  String // billing snapshot
-  billingAddress   String? // JSON snapshot of the BillingProfile at issue time
-  gstin            String?
-  paymentRef       String?
-  notes            String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  status          String    @default("UNPAID")
+  issuedAt        DateTime  @default(now())
+  dueAt           DateTime?
+  paidAt          DateTime?
+  institutionName String // billing snapshot
+  billingAddress  String? // JSON snapshot of the BillingProfile at issue time
+  gstin           String?
+  paymentRef      String?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  institution      Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
-  subscription     InstitutionSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  institution  Institution              @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  subscription InstitutionSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
   @@index([institutionId, issuedAt])
   @@index([status])
@@ -1278,23 +1340,23 @@ model BillingProfile {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  institution   Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 }
 
 // Webhook replay / duplicate-delivery protection: every incoming webhook is
 // recorded here BEFORE processing; the unique (provider, eventId) makes a
 // replay a no-op. Payload snapshots are kept for reconciliation.
 model PaymentWebhookEvent {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   provider        String // RAZORPAY | STRIPE
   eventId         String // provider event id (or synthetic id when absent)
   eventType       String?
-  signatureValid  Boolean  @default(false)
+  signatureValid  Boolean   @default(false)
   payload         String // JSON body snapshot
   paymentId       String? // resolved Payment
   processedAt     DateTime?
   processingError String?
-  createdAt       DateTime @default(now())
+  createdAt       DateTime  @default(now())
 
   @@unique([provider, eventId])
 }
@@ -1303,26 +1365,545 @@ model PaymentWebhookEvent {
 // operational email provider yet, so status stays PENDING /
 // NO_PROVIDER_CONFIGURED — recorded and previewable, never faked as sent.
 model SubscriptionNotification {
-  id              String   @id @default(cuid())
-  institutionId   String
-  subscriptionId  String?
+  id                String    @id @default(cuid())
+  institutionId     String
+  subscriptionId    String?
   // TRIAL_STARTED | TRIAL_EXPIRY_APPROACHING | SUBSCRIPTION_ACTIVATED |
   // PAYMENT_SUCCESSFUL | PAYMENT_FAILED | RENEWAL_APPROACHING |
   // SUBSCRIPTION_EXPIRED | SUBSCRIPTION_SUSPENDED | SUBSCRIPTION_CANCELLED
-  type            String
-  subject         String
-  text           String // rendered body snapshot
-  html           String
-  status          String   @default("PENDING") // PENDING | NO_PROVIDER_CONFIGURED | SENT | FAILED
-  recipientEmail  String?
-  provider        String? // filled only when a real provider exists
+  type              String
+  subject           String
+  text              String // rendered body snapshot
+  html              String
+  status            String    @default("PENDING") // PENDING | NO_PROVIDER_CONFIGURED | SENT | FAILED
+  recipientEmail    String?
+  provider          String? // filled only when a real provider exists
   providerMessageId String?
-  failureReason   String?
-  createdAt       DateTime @default(now())
-  sentAt          DateTime?
+  failureReason     String?
+  createdAt         DateTime  @default(now())
+  sentAt            DateTime?
 
-  institution     Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
 
   @@index([institutionId, createdAt])
   @@index([type, status])
+}
+
+// ============================================================================
+// PHASE 6 — EDUCATION CRM & INSTITUTIONAL OPERATIONS
+// ============================================================================
+// Extends the Phase 5 codebase WITHOUT duplicating any existing system:
+//   - Identity / tenancy stays on User, Institution, TenantMembership,
+//     InstitutionRole (Phase 2). No new identity model.
+//   - Student records stay on StudentProfile / AcademicRecord (Phase 1/2);
+//     CRM leads, applications and parents LINK to existing users/profiles —
+//     they never create duplicate student identities.
+//   - Commercial gating stays on SubscriptionPlan/InstitutionSubscription
+//     (Phase 5): CRM modules ride the same entitlement engine via the
+//     extended module catalogue (src/lib/tenant/constants.ts).
+//   - Administrative audit continues into TenantAuditLog; operational
+//     history lives in the models below (LeadActivity, events, sessions…).
+//
+// Conventions (unchanged from Phase 2/5):
+//   - SQLite has no enums → statuses/stages are string fields whose value
+//     sets live in src/lib/crm/constants.ts (single source of truth).
+//   - Tenant scoping: every model carries institutionId + indexes.
+//     Cross-institution reads are impossible for tenant-guarded APIs.
+
+// ---------------------------------------------------------------------------
+// Education CRM — lead pipeline
+// ---------------------------------------------------------------------------
+
+// A student-acquisition lead ("enquiry"). Sources, stages and the conversion
+// funnel are defined in src/lib/crm/constants.ts (CRM_LEAD_STAGES,
+// CRM_LEAD_SOURCES). A lead MAY link to an existing EduCompass account
+// (studentUserId) and/or StudentProfile (convertedStudentProfileId) —
+// linking never duplicates identities.
+model CRMLead {
+  id                        String    @id @default(cuid())
+  institutionId             String
+  fullName                  String
+  email                     String? // normalized lowercase (enquiry channel may be phone-only)
+  phone                     String? // normalized digits (E.164-ish, no spaces)
+  source                    String    @default("MANUAL_ENTRY") // CRM_LEAD_SOURCES
+  stage                     String    @default("NEW_ENQUIRY") // CRM_LEAD_STAGES
+  // Optional free metadata: city, grade of interest, programme interest…
+  details                   String? // JSON
+  // Assignment (counsellors work "their" leads; admins see all)
+  assignedToUserId          String?
+  assignedAt                DateTime?
+  // Duplicate enquiry handling — dedup detection flags a match; the operator
+  // decides whether to merge/ignore. Never auto-deleted.
+  duplicateOfId             String?
+  // Conversion linkage — set when the lead becomes an application/enrolment.
+  studentUserId             String?
+  convertedStudentProfileId String?
+  convertedAt               DateTime?
+  // Engagement
+  lastContactedAt           DateTime?
+  followUpAt                DateTime? // scheduled follow-up
+  followUpNote              String?
+  lostReason                String?
+  createdById               String?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  institution           Institution            @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  assignedTo            User?                  @relation("CrmLeadAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  createdBy             User?                  @relation("CrmLeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  duplicateOf           CRMLead?               @relation("CrmLeadDuplicate", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates            CRMLead[]              @relation("CrmLeadDuplicate")
+  student               User?                  @relation("CrmLeadStudent", fields: [studentUserId], references: [id], onDelete: SetNull)
+  convertedProfile      StudentProfile?        @relation("CrmLeadConvertedStudent", fields: [convertedStudentProfileId], references: [id], onDelete: SetNull)
+  activities            LeadActivity[]
+  admissionApplications AdmissionApplication[]
+  tasks                 InstitutionTask[]
+
+  @@index([institutionId, stage])
+  @@index([institutionId, assignedToUserId])
+  @@index([institutionId, email])
+  @@index([institutionId, phone])
+  @@index([institutionId, createdAt])
+  @@index([followUpAt])
+}
+
+// Immutable trail of every touchpoint on a lead (calls, notes, emails,
+// status changes, assignments, follow-ups). History is append-only.
+model LeadActivity {
+  id            String   @id @default(cuid())
+  institutionId String
+  leadId        String
+  // NOTE | CALL | EMAIL | SMS | MEETING | WHATSAPP | STATUS_CHANGE |
+  // ASSIGNMENT | FOLLOW_UP_SCHEDULED | FOLLOW_UP_DONE | SOURCE_CHANGE | OTHER
+  type          String
+  content       String?
+  occurredAt    DateTime @default(now())
+  actorUserId   String?
+  createdAt     DateTime @default(now())
+
+  lead        CRMLead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  actor       User?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, occurredAt])
+  @@index([institutionId, type])
+}
+
+// ---------------------------------------------------------------------------
+// Admissions management
+// ---------------------------------------------------------------------------
+
+// One admission application per student per institution. Application numbers
+// are globally unique (APP-YYYY-NNNNNN). Status machine in
+// src/lib/crm/constants.ts (ADMISSION_STATUS_TRANSITIONS) — decisions
+// (APPROVED / REJECTED / OFFERED) require the admissions_manage_all
+// permission on the server; counsellors can advance pre-decision stages.
+model AdmissionApplication {
+  id                       String    @id @default(cuid())
+  institutionId            String
+  applicationNumber        String    @unique // APP-YYYY-NNNNNN
+  // Origin — a lead (CRM pipeline) and/or an existing student account.
+  leadId                   String?
+  studentUserId            String?
+  studentProfileId         String?
+  // Applicant snapshot (denormalised for display; account stays linked)
+  applicantName            String
+  applicantEmail           String?
+  applicantPhone           String?
+  // Academic interest snapshot
+  programmeInterest        String?
+  intakeTerm               String?
+  // DRAFT | SUBMITTED | UNDER_REVIEW | DOCUMENTS_REQUIRED | APPROVED |
+  // REJECTED | OFFERED | ACCEPTED | ENROLLED | WITHDRAWN
+  status                   String    @default("DRAFT")
+  counsellorUserId         String?
+  // Decision record (who approved/rejected/offered, when, why)
+  decidedByUserId          String?
+  decidedAt                DateTime?
+  decisionNote             String?
+  // Offer / confirmation
+  offerLetterDocumentId    String?   @unique
+  offeredAt                DateTime?
+  acceptedAt               DateTime?
+  enrolledAt               DateTime?
+  enrolledStudentProfileId String?
+  submittedAt              DateTime?
+  withdrawnReason          String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  institution         Institution                 @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  lead                CRMLead?                    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  student             User?                       @relation("AdmissionAppStudent", fields: [studentUserId], references: [id], onDelete: SetNull)
+  studentProfile      StudentProfile?             @relation("AdmissionAppProfile", fields: [studentProfileId], references: [id], onDelete: SetNull)
+  counsellor          User?                       @relation("AdmissionAppCounsellor", fields: [counsellorUserId], references: [id], onDelete: SetNull)
+  decidedBy           User?                       @relation("AdmissionAppDecider", fields: [decidedByUserId], references: [id], onDelete: SetNull)
+  enrolledProfile     StudentProfile?             @relation("AdmissionAppEnrolledProfile", fields: [enrolledStudentProfileId], references: [id], onDelete: SetNull)
+  offerLetterDocument AdmissionDocument?          @relation("AdmissionOfferLetter", fields: [offerLetterDocumentId], references: [id], onDelete: SetNull)
+  documents           AdmissionDocument[]
+  events              AdmissionApplicationEvent[]
+
+  @@index([institutionId, status])
+  @@index([institutionId, counsellorUserId])
+  @@index([studentUserId])
+  @@index([createdAt])
+}
+
+// Timeline of significant application changes (append-only).
+model AdmissionApplicationEvent {
+  id            String   @id @default(cuid())
+  institutionId String
+  applicationId String
+  // CREATED | SUBMITTED | STATUS_CHANGED | DOCUMENT_UPLOADED |
+  // DOCUMENT_VERIFIED | DOCUMENT_REJECTED | COUNSELLOR_ASSIGNED |
+  // DECISION_RECORDED | OFFER_UPLOADED | OFFER_ACCEPTED | ENROLLED |
+  // WITHDRAWN | NOTE
+  eventType     String
+  fromStatus    String?
+  toStatus      String?
+  description   String?
+  actorUserId   String?
+  createdAt     DateTime @default(now())
+
+  application AdmissionApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  institution Institution          @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  actor       User?                @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, createdAt])
+}
+
+// Student / application document (identity, certificates, transcripts…).
+// Private storage only: bytes live in the PRIVATE object-storage root
+// (never under public/), referenced by storageKey. Downloads go exclusively
+// through the authorised streaming API which writes a DocumentAccessLog row.
+// Categories, size limits and the allowed MIME list live in
+// src/lib/crm/constants.ts + src/lib/crm/documents.ts.
+model AdmissionDocument {
+  id                 String    @id @default(cuid())
+  institutionId      String
+  applicationId      String?
+  studentProfileId   String?
+  // IDENTITY | ACADEMIC_CERTIFICATE | TRANSCRIPT | ASSESSMENT_REPORT |
+  // APPLICATION | ADMISSION_LETTER | OTHER
+  category           String
+  title              String
+  fileName           String
+  mimeType           String
+  sizeKb             Int
+  storageKey         String // private object-storage key (NOT a public URL)
+  checksumSha256     String?
+  version            Int       @default(1)
+  previousVersionId  String?
+  // PENDING | VERIFIED | REJECTED
+  verificationStatus String    @default("PENDING")
+  verifiedByUserId   String?
+  verifiedAt         DateTime?
+  rejectionReason    String?
+  expiresAt          DateTime?
+  uploadedByUserId   String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  institution    Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  application    AdmissionApplication? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile?       @relation("AdmissionDocProfile", fields: [studentProfileId], references: [id], onDelete: SetNull)
+  uploadedBy     User?                 @relation("AdmissionDocUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  verifiedBy     User?                 @relation("AdmissionDocVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+  offerLetterFor AdmissionApplication? @relation("AdmissionOfferLetter")
+  accessLogs     DocumentAccessLog[]
+
+  @@index([institutionId, category])
+  @@index([applicationId])
+  @@index([studentProfileId])
+  @@index([verificationStatus])
+}
+
+// Who accessed a document and when (view/download) — access audit.
+model DocumentAccessLog {
+  id               String   @id @default(cuid())
+  institutionId    String
+  documentId       String
+  accessedByUserId String
+  // VIEW_METADATA | DOWNLOAD | VERIFY | REJECT | DOWNLOAD_DENIED
+  action           String
+  createdAt        DateTime @default(now())
+
+  document    AdmissionDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  institution Institution       @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  accessedBy  User              @relation(fields: [accessedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Counselling appointments
+// ---------------------------------------------------------------------------
+
+// A counselling appointment between an institution counsellor and a student
+// (or an external lead). Conflict prevention: the creation/reschedule API
+// rejects overlapping REQUESTED/CONFIRMED bookings for the same counsellor
+// inside a transaction (see src/lib/crm/appointments.ts).
+model CounsellingAppointment {
+  id                String    @id @default(cuid())
+  institutionId     String
+  counsellorUserId  String
+  studentUserId     String?
+  requestedByUserId String
+  title             String
+  purpose           String?
+  scheduledStart    DateTime
+  scheduledEnd      DateTime
+  // REQUESTED | CONFIRMED | COMPLETED | CANCELLED | NO_SHOW | RESCHEDULED
+  status            String    @default("REQUESTED")
+  meetingMode       String    @default("IN_PERSON") // IN_PERSON | ONLINE | PHONE
+  locationOrLink    String?
+  timezone          String    @default("Asia/Kolkata") // institution timezone at booking time
+  rescheduledFromId String?
+  cancelledReason   String?
+  followUpAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  institution     Institution              @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  counsellor      User                     @relation("AppointmentCounsellor", fields: [counsellorUserId], references: [id], onDelete: Cascade)
+  student         User?                    @relation("AppointmentStudent", fields: [studentUserId], references: [id], onDelete: SetNull)
+  requestedBy     User                     @relation("AppointmentRequester", fields: [requestedByUserId], references: [id], onDelete: Cascade)
+  rescheduledFrom CounsellingAppointment?  @relation("AppointmentReschedule", fields: [rescheduledFromId], references: [id], onDelete: SetNull)
+  reschedules     CounsellingAppointment[] @relation("AppointmentReschedule")
+  sessions        CounsellingSession[]
+
+  @@index([institutionId, counsellorUserId, scheduledStart])
+  @@index([institutionId, studentUserId, scheduledStart])
+  @@index([status, scheduledStart])
+}
+
+// Post-session record (counselling notes are CONFIDENTIAL — surfaced only to
+// the counsellor who wrote it and institution admin roles; never included in
+// platform-wide Super Admin analytics).
+model CounsellingSession {
+  id               String    @id @default(cuid())
+  institutionId    String
+  appointmentId    String?
+  counsellorUserId String
+  studentUserId    String
+  authorUserId     String?
+  summary          String
+  notes            String?
+  outcome          String? // e.g. plan agreed, follow-up needed, referred
+  followUpRequired Boolean   @default(false)
+  followUpAt       DateTime?
+  durationMinutes  Int?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  institution Institution             @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  appointment CounsellingAppointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  counsellor  User                    @relation("SessionCounsellor", fields: [counsellorUserId], references: [id], onDelete: Cascade)
+  student     User                    @relation("SessionStudent", fields: [studentUserId], references: [id], onDelete: Cascade)
+  author      User?                   @relation("SessionAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, counsellorUserId, createdAt])
+  @@index([studentUserId])
+  @@index([appointmentId])
+}
+
+// ---------------------------------------------------------------------------
+// Tasks & follow-ups
+// ---------------------------------------------------------------------------
+
+model InstitutionTask {
+  id                   String    @id @default(cuid())
+  institutionId        String
+  title                String
+  description          String?
+  // LOW | MEDIUM | HIGH | URGENT
+  priority             String    @default("MEDIUM")
+  // OPEN | IN_PROGRESS | COMPLETED | CANCELLED
+  status               String    @default("OPEN")
+  assignedToUserId     String?
+  createdByUserId      String
+  dueAt                DateTime?
+  // Optional links into the CRM / admissions surfaces
+  relatedLeadId        String?
+  relatedStudentUserId String?
+  relatedApplicationId String?
+  // NONE | DAILY | WEEKLY | MONTHLY — completing a recurring task spawns the
+  // next occurrence (server-side, audited).
+  recurrence           String    @default("NONE")
+  completedAt          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  institution    Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  assignedTo     User?         @relation("TaskAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  createdBy      User          @relation("TaskCreator", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  relatedStudent User?         @relation("TaskStudent", fields: [relatedStudentUserId], references: [id], onDelete: SetNull)
+  relatedLead    CRMLead?      @relation(fields: [relatedLeadId], references: [id], onDelete: SetNull)
+  comments       TaskComment[]
+
+  @@index([institutionId, status, dueAt])
+  @@index([institutionId, assignedToUserId, status])
+  @@index([relatedLeadId])
+}
+
+model TaskComment {
+  id            String   @id @default(cuid())
+  institutionId String
+  taskId        String
+  authorUserId  String
+  content       String
+  createdAt     DateTime @default(now())
+
+  task        InstitutionTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  institution Institution     @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  author      User            @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Communication centre
+// ---------------------------------------------------------------------------
+
+// One row per prepared/sent communication. The platform has NO email/SMS
+// provider configured (Phase 5 posture carried over): status stays
+// NO_PROVIDER_CONFIGURED / QUEUED unless a real provider confirms delivery —
+// never faked as SENT. Per-recipient delivery detail is in deliveryLog JSON.
+model CommunicationRecord {
+  id                   String    @id @default(cuid())
+  institutionId        String
+  // EMAIL | SMS | IN_PLATFORM | ANNOUNCEMENT_STUDENT | ANNOUNCEMENT_PARENT
+  channel              String
+  // STUDENT | PARENT | LEAD | STAFF | APPLICATION | APPOINTMENT
+  audienceType         String
+  subject              String?
+  body                 String
+  // DRAFT | SCHEDULED | QUEUED | NO_PROVIDER_CONFIGURED | SENT |
+  // PARTIALLY_SENT | FAILED | CANCELLED
+  status               String    @default("DRAFT")
+  recipients           String? // JSON array snapshot [{userId?, email?, label}]
+  recipientCount       Int       @default(0)
+  deliveryLog          String? // JSON per-recipient status (provider-backed only)
+  provider             String? // set only when a real provider delivered
+  providerMessageId    String?
+  failureReason        String?
+  scheduledFor         DateTime?
+  sentAt               DateTime?
+  relatedStudentUserId String?
+  relatedLeadId        String?
+  relatedApplicationId String?
+  // Phase 4 branding snapshot used at compose time (white-label continuity)
+  brandSnapshot        String? // JSON {institutionName, primaryColor, logoUrl}
+  createdById          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  institution    Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  createdBy      User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  relatedStudent User?       @relation("CommunicationStudent", fields: [relatedStudentUserId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, channel, createdAt])
+  @@index([institutionId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Parent & guardian engagement
+// ---------------------------------------------------------------------------
+
+// Explicit parent↔student link. A parent sees ONLY students with an ACTIVE
+// link in their institution — knowing an email/id grants nothing. Lifecycle:
+// PENDING_INVITE → PENDING_CONSENT (student consent) → ACTIVE → REVOKED.
+// Invitation tokens are single-use, hashed at rest, expiring.
+model ParentStudentLink {
+  id                       String    @id @default(cuid())
+  institutionId            String
+  parentUserId             String
+  studentUserId            String
+  relationship             String    @default("GUARDIAN") // FATHER | MOTHER | GUARDIAN | OTHER
+  // PENDING_INVITE | PENDING_CONSENT | ACTIVE | REVOKED
+  status                   String    @default("PENDING_INVITE")
+  invitedByUserId          String?
+  // Access grant scope (JSON map of allowed views) — configured by the
+  // institution within platform limits; student consent recorded below.
+  accessScope              String    @default("{}") // JSON {progress,appointments,announcements,attendance}
+  // Student consent workflow
+  consentStatus            String    @default("PENDING") // PENDING | GRANTED | DECLINED
+  consentAt                DateTime?
+  consentMethod            String? // STUDENT_PORTAL | INSTITUTION_OFFLINE
+  // Institution verification of the guardianship claim
+  verifiedByUserId         String?
+  verifiedAt               DateTime?
+  // Invitation token (SHA-256 hash at rest; raw token only in the invite)
+  invitationTokenHash      String?
+  tokenExpiresAt           DateTime?
+  communicationPreferences String    @default("{}") // JSON {emailUpdates,appointmentReminders,announcements}
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  parent      User        @relation("ParentLinkParent", fields: [parentUserId], references: [id], onDelete: Cascade)
+  student     User        @relation("ParentLinkStudent", fields: [studentUserId], references: [id], onDelete: Cascade)
+  invitedBy   User?       @relation("ParentLinkInviter", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  verifiedBy  User?       @relation("ParentLinkVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([institutionId, parentUserId, studentUserId])
+  @@index([institutionId, status])
+  @@index([parentUserId, status])
+  @@index([studentUserId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Workflow automation (foundation)
+// ---------------------------------------------------------------------------
+
+// A configurable automation rule. Triggers/actions come from the FIXED
+// catalogue in src/lib/crm/constants.ts (WORKFLOW_TRIGGERS) — institutions
+// enable/disable and tune config, they cannot invent arbitrary behaviour.
+// The executor NEVER performs high-impact decisions (approving admissions,
+// editing sensitive student records) — actions are limited to task creation,
+// lead assignment and notification records, all fully audited.
+model WorkflowDefinition {
+  id              String    @id @default(cuid())
+  institutionId   String
+  // Fixed trigger key, e.g. LEAD_CREATED | APPLICATION_SUBMITTED |
+  // DOCUMENT_MISSING | APPOINTMENT_APPROACHING | ADMISSION_OFFERED
+  trigger         String
+  name            String
+  enabled         Boolean   @default(false)
+  // JSON config validated against the trigger's schema (assign to role,
+  // task title template, due-in-days, notify counsellor…)
+  config          String    @default("{}")
+  lastTriggeredAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  institution Institution         @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  executions  WorkflowExecution[]
+
+  @@unique([institutionId, trigger])
+  @@index([institutionId, enabled])
+}
+
+// One row per workflow run (audit of what the automation actually did).
+model WorkflowExecution {
+  id            String   @id @default(cuid())
+  institutionId String
+  workflowId    String
+  trigger       String
+  // EXECUTED | SKIPPED | FAILED | PENDING_APPROVAL
+  status        String   @default("EXECUTED")
+  entityType    String? // e.g. CRMLead
+  entityId      String?
+  inputSnapshot String? // JSON of the triggering event data
+  outputActions String? // JSON of performed actions
+  actorUserId   String? // who/what triggered the run (null = system)
+  error         String?
+  executedAt    DateTime @default(now())
+
+  institution Institution        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  workflow    WorkflowDefinition @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  actor       User?              @relation("WorkflowExecutionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([workflowId, executedAt])
+  @@index([institutionId, trigger, executedAt])
 }
