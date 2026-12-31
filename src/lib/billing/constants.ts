@@ -151,6 +151,19 @@ export const SUPPORT_LEVEL_LABELS: Record<SupportLevel, string> = {
   DEDICATED: "Dedicated support",
 }
 
+// ---- Dunning (payment-failure recovery) ---------------------------------------------------
+
+/**
+ * Grace period (days) an ACTIVE subscription stays PAST_DUE after a failed
+ * renewal payment before the sweep expires it. Reminders fire at days 1/3/6
+ * (see runDunningReminderScan); a successful payment restores ACTIVE at any
+ * point during the window.
+ */
+export const PAST_DUE_GRACE_DAYS = 7
+
+/** Grace days on which dunning payment reminders are recorded (same-day idempotent). */
+export const DUNNING_REMINDER_GRACE_DAYS = [1, 3, 6] as const
+
 // ---- Subscription history change types ---------------------------------------------------
 
 export const SUBSCRIPTION_CHANGE_TYPES = [
@@ -178,6 +191,7 @@ export const SUBSCRIPTION_NOTIFICATION_TYPES = [
   "SUBSCRIPTION_ACTIVATED",
   "PAYMENT_SUCCESSFUL",
   "PAYMENT_FAILED",
+  "DUNNING_REMINDER", // PHASE 9 (WP-5): grace-period payment reminder (days 1/3/6)
   "RENEWAL_APPROACHING",
   "SUBSCRIPTION_EXPIRED",
   "SUBSCRIPTION_SUSPENDED",
@@ -191,6 +205,7 @@ export const SUBSCRIPTION_NOTIFICATION_TYPE_LABELS: Record<SubscriptionNotificat
   SUBSCRIPTION_ACTIVATED: "Subscription activated",
   PAYMENT_SUCCESSFUL: "Payment successful",
   PAYMENT_FAILED: "Payment failed",
+  DUNNING_REMINDER: "Dunning payment reminder",
   RENEWAL_APPROACHING: "Renewal approaching",
   SUBSCRIPTION_EXPIRED: "Subscription expired",
   SUBSCRIPTION_SUSPENDED: "Subscription suspended",

@@ -16,6 +16,7 @@ import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 import {
   BILLING_INTERVALS,
+  PAST_DUE_GRACE_DAYS,
   SUBSCRIPTION_STATUS_LABELS,
   canTransitionSubscriptionStatus,
   intervalMonths,
@@ -28,8 +29,10 @@ import { issueInvoice } from "@/lib/billing/invoices"
 import { recordSubscriptionNotification } from "@/lib/billing/notifications"
 
 /** Dunning grace period: ACTIVE subscriptions past their renewal date become
- * PAST_DUE first, and only EXPIRED after this many days without payment. */
-export const PAST_DUE_GRACE_DAYS = 7
+ * PAST_DUE first, and only EXPIRED after this many days without payment.
+ * Defined in billing/constants.ts (single source of truth) and re-exported
+ * here for the Phase 5 callers/tests that import it from the service. */
+export { PAST_DUE_GRACE_DAYS }
 
 /** Hard cap for operator price overrides (₹1 crore in paise) — an input bound,
  * not a business rule. */
