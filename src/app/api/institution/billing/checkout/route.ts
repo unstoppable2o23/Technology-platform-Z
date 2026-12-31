@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server"
+import { db } from "@/lib/db"
 import { tenantErrorResponse } from "@/lib/tenant/guard"
 import { requireBillingAccess } from "@/lib/billing/access"
 import { billingErrorResponse } from "@/lib/billing/errors"
@@ -29,6 +30,27 @@ export async function POST(req: Request) {
       body.billingInterval !== undefined && isBillableInterval(body.billingInterval)
         ? body.billingInterval
         : "MONTHLY"
+
+    // PHASE 9 (WP-5): CUSTOM is the reserved quote-based tier — hidden from
+    // the self-serve catalogue and rejected at checkout even if a planId is
+    // posted directly. Assign it from /super-admin/subscriptions instead.
+    if (typeof body.planId === "string") {
+      const plan = await db.subscriptionPlan.findUnique({
+        where: { id: body.planId },
+        select: { code: true },
+      })
+      if (plan?.code === "CUSTOM") {
+        return NextResponse.json(
+          {
+            error: "SELF_SERVE_DISABLED",
+            message:
+              "The Custom plan is quote-based — contact the platform operator to negotiate terms; " +
+              "they will assign it from the Super Admin subscriptions console.",
+          },
+          { status: 409 },
+        )
+      }
+    }
 
     const { payment, checkout } = await createCheckoutOrder({
       institutionId: access.institution.id,

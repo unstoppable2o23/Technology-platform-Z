@@ -3,14 +3,14 @@
 import * as React from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { BadgeIndianRupee, Pencil, Plus, Puzzle, Trash2 } from "lucide-react"
+import { BadgeIndianRupee, Landmark, Pencil, Plus, Puzzle, Save, Trash2 } from "lucide-react"
 
 import { apiFetch } from "@/components/super-admin/api"
 import { EmptyState, TableSkeleton } from "@/components/super-admin/widgets"
 import { formatLimit, formatMoney, PlanStatusBadge } from "@/components/super-admin/billing-bits"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
@@ -47,8 +47,164 @@ const MODULE_LABELS: Record<string, string> = {
   mock_tests: "Mock Tests", learning_roadmap: "Learning Roadmap",
   interview_preparation: "Interview Preparation", student_portfolio: "Student Portfolio",
   achievements: "Achievements", opportunities: "Opportunities", unified_profile: "Unified Profile",
+  // Phase 6 institutional operations modules (same plan entitlement set):
+  education_crm: "Education CRM", admission_management: "Admission Management",
+  advanced_analytics: "Advanced Analytics", communication_centre: "Communication Centre",
+  workflow_automation: "Workflow Automation", parent_engagement: "Parent Engagement",
+  advanced_documents: "Advanced Documents",
 }
 const MODULE_KEYS = Object.keys(MODULE_LABELS)
+
+// ---- PHASE 9 (WP-5): platform GST & invoicing configuration -------------------
+// The audited API (/api/super-admin/billing/settings) existed since Phase 5;
+// this card is the Super Admin UI surface for it. GST is OFF / 0 bps until an
+// operator (with their tax advisor) configures it — no rate is hardcoded.
+type BillingConfig = {
+  gstEnabled: boolean
+  gstRateBps: number
+  gstin: string | null
+  invoicePrefix: string
+  billingEmail: string | null
+}
+
+function GstSettingsCard() {
+  const qc = useQueryClient()
+  const { data, isLoading } = useQuery({
+    queryKey: ["super-admin", "billing-settings"],
+    queryFn: () => apiFetch<{ config: BillingConfig }>("/api/super-admin/billing/settings"),
+  })
+  const [form, setForm] = React.useState({
+    gstEnabled: false,
+    gstRatePercent: "18",
+    gstin: "",
+    invoicePrefix: "INV",
+    billingEmail: "",
+  })
+  const [saving, setSaving] = React.useState(false)
+  const loaded = React.useRef(false)
+  React.useEffect(() => {
+    const c = data?.config
+    if (c && !loaded.current) {
+      loaded.current = true
+      setForm({
+        gstEnabled: c.gstEnabled,
+        gstRatePercent: (c.gstRateBps / 100).toString(),
+        gstin: c.gstin ?? "",
+        invoicePrefix: c.invoicePrefix,
+        billingEmail: c.billingEmail ?? "",
+      })
+    }
+  }, [data])
+
+  async function save() {
+    setSaving(true)
+    try {
+      const percent = Number(form.gstRatePercent)
+      if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
+        toast.error("GST rate must be a percentage between 0 and 100")
+        return
+      }
+      await apiFetch("/api/super-admin/billing/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          gstEnabled: form.gstEnabled,
+          gstRateBps: Math.round(percent * 100),
+          gstin: form.gstin.trim() || null,
+          invoicePrefix: form.invoicePrefix.trim() || "INV",
+          billingEmail: form.billingEmail.trim() || null,
+        }),
+      })
+      toast.success("Billing configuration saved — future invoices use these GST terms.")
+      qc.invalidateQueries({ queryKey: ["super-admin", "billing-settings"] })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Save failed")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const rateBps = Math.round((Number(form.gstRatePercent) || 0) * 100)
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Landmark className="size-4" /> GST &amp; invoicing settings
+        </CardTitle>
+        <CardDescription>
+          Platform-wide commercial configuration (audited on every change). GST is disabled with a
+          0% rate until configured here with your tax advisor — no rate is assumed for you.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading configuration…</p>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-6 md:items-end">
+            <div className="flex items-center gap-2 md:col-span-2">
+              <Switch
+                id="gst-enabled"
+                checked={form.gstEnabled}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, gstEnabled: v }))}
+              />
+              <div>
+                <Label htmlFor="gst-enabled">Apply GST on invoices</Label>
+                <p className="text-xs text-muted-foreground">Off = tax-free invoices (current default)</p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gst-rate">GST rate (%)</Label>
+              <Input
+                id="gst-rate"
+                inputMode="decimal"
+                value={form.gstRatePercent}
+                onChange={(e) => setForm((f) => ({ ...f, gstRatePercent: e.target.value }))}
+                disabled={!form.gstEnabled}
+              />
+              <p className="text-xs text-muted-foreground">= {rateBps} bps on the net amount</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gst-gstin">Platform GSTIN</Label>
+              <Input
+                id="gst-gstin"
+                placeholder="22AAAAA0000A1Z5"
+                value={form.gstin}
+                onChange={(e) => setForm((f) => ({ ...f, gstin: e.target.value.toUpperCase() }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="inv-prefix">Invoice prefix</Label>
+              <Input
+                id="inv-prefix"
+                value={form.invoicePrefix}
+                onChange={(e) => setForm((f) => ({ ...f, invoicePrefix: e.target.value.toUpperCase() }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="bill-email">Billing email</Label>
+              <Input
+                id="bill-email"
+                type="email"
+                placeholder="billing@platform.example"
+                value={form.billingEmail}
+                onChange={(e) => setForm((f) => ({ ...f, billingEmail: e.target.value }))}
+              />
+            </div>
+            <div className="md:col-span-6">
+              <Button onClick={save} disabled={saving}>
+                {saving ? <Save className="mr-2 size-4 animate-pulse" /> : <Save className="mr-2 size-4" />}
+                Save billing configuration
+              </Button>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Institution GSTINs come from each institution's own billing profile (they enter it under Billing
+                details); tax-exempt institutions never carry GST on invoices regardless of this configuration.
+              </p>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
 
 type FormState = {
   code: string; name: string; description: string
@@ -187,7 +343,7 @@ export function PlansView() {
         <EmptyState
           icon={BadgeIndianRupee}
           title="No subscription plans yet"
-          description="Create your first plan, or run npm run seed:plans to start from the three example plans."
+          description="Create your first plan, or run npm run seed:plans to start from the commercial catalogue."
           action={<Button onClick={openCreate}><Plus className="size-4" /> Create plan</Button>}
         />
       ) : (
@@ -231,7 +387,7 @@ export function PlansView() {
                       <TableCell>
                         <Badge variant="outline" className="text-xs">
                           <Puzzle className="mr-1 size-3" />
-                          {p.enabledModules.length}/19
+                          {p.enabledModules.length}/{MODULE_KEYS.length}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-xs">{p.supportLevel.toLowerCase()}</TableCell>
@@ -269,6 +425,8 @@ export function PlansView() {
           </CardContent>
         </Card>
       )}
+
+      <GstSettingsCard />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">

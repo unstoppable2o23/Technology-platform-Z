@@ -4,8 +4,8 @@ import * as React from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import {
-  ArrowUpCircle, CalendarClock, CreditCard, Download, FileText, Loader2,
-  Mail, PiggyBank, Save, Settings2,
+  AlertTriangle, ArrowDownUp, ArrowUpCircle, CalendarClock, CreditCard, Download, FileText, Loader2,
+  Mail, PiggyBank, Save, Settings2, Timer,
 } from "lucide-react"
 
 import {
@@ -204,6 +204,31 @@ export function BillingView() {
   const usage = data.usage
   const storageUsedMb = Math.round((usage.storageKb / 1024) * 10) / 10
 
+  // PHASE 9 (WP-5): trial countdown / dunning grace banner / pending downgrade.
+  const trialDaysLeft = sub?.trialEndsAt
+    ? Math.ceil((new Date(sub.trialEndsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000))
+    : null
+  const graceDaysLeft =
+    sub?.status === "PAST_DUE"
+      ? Math.max(0, 7 - Math.floor((Date.now() - new Date(sub.currentPeriodEnd).getTime()) / (24 * 60 * 60 * 1000)))
+      : null
+  const pendingChange = ((): { planName: string; planCode: string; effectiveAt: string } | null => {
+    if (!sub?.notes) return null
+    try {
+      const parsed = JSON.parse(sub.notes) as { pendingPlanChange?: { planName: string; planCode: string; scheduledAt: string } }
+      if (parsed?.pendingPlanChange?.planCode) {
+        return {
+          planName: parsed.pendingPlanChange.planName,
+          planCode: parsed.pendingPlanChange.planCode,
+          effectiveAt: parsed.pendingPlanChange.scheduledAt,
+        }
+      }
+    } catch {
+      // free-text notes
+    }
+    return null
+  })()
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -222,6 +247,53 @@ export function BillingView() {
           </Button>
         </div>
       </div>
+
+      {/* PHASE 9: dunning grace banner (payment failed) */}
+      {sub?.status === "PAST_DUE" && graceDaysLeft !== null ? (
+        <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
+          <div>
+            <p className="font-semibold text-amber-800">Payment failed — action needed</p>
+            <p className="mt-1 text-sm text-amber-700">
+              Your renewal payment could not be processed. Your subscription stays active for {graceDaysLeft} more {graceDaysLeft === 1 ? "day" : "days"}
+              (grace period ends {formatDate(sub.currentPeriodEnd)}); after that subscription-gated modules are restricted.
+              Complete the payment from this page or contact the platform operator to restore uninterrupted access.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* PHASE 9: trial countdown banner (final 7 days) */}
+      {sub?.status === "TRIALING" && trialDaysLeft !== null && trialDaysLeft <= 7 ? (
+        <div className="flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 p-4">
+          <Timer className="mt-0.5 size-5 shrink-0 text-sky-600" />
+          <div>
+            <p className="font-semibold text-sky-800">
+              Trial {trialDaysLeft > 0 ? `ends in ${trialDaysLeft} ${trialDaysLeft === 1 ? "day" : "days"}` : "ends today"}
+            </p>
+            <p className="mt-1 text-sm text-sky-700">
+              Your {sub.planName} trial ends on {formatDate(sub.trialEndsAt)}. To keep every module after the trial,
+              arrange the subscription with the platform operator before the end date — a verified payment converts
+              the trial automatically; without one the subscription expires.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {/* PHASE 9: scheduled plan change notice */}
+      {pendingChange ? (
+        <div className="flex items-start gap-3 rounded-lg border border-violet-200 bg-violet-50 p-4">
+          <ArrowDownUp className="mt-0.5 size-5 shrink-0 text-violet-600" />
+          <div>
+            <p className="font-semibold text-violet-800">Plan change scheduled</p>
+            <p className="mt-1 text-sm text-violet-700">
+              Your subscription moves to the <strong>{pendingChange.planName} ({pendingChange.planCode})</strong> plan on{" "}
+              {formatDate(pendingChange.effectiveAt)} (the end of the current paid period). The {sub?.planName} terms stay
+              in effect until then.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* current subscription */}
       {!sub ? (
@@ -267,7 +339,7 @@ export function BillingView() {
               </div>
               {sub.trialEndsAt ? (
                 <div className="flex justify-between rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 sm:col-span-2">
-                  <span className="text-sky-700">Trial ends</span>
+                  <span className="text-sky-700">Trial ends{trialDaysLeft !== null && trialDaysLeft >= 0 ? ` · ${trialDaysLeft} ${trialDaysLeft === 1 ? "day" : "days"} left` : ""}</span>
                   <span className="font-medium text-sky-800">{formatDate(sub.trialEndsAt)}</span>
                 </div>
               ) : null}

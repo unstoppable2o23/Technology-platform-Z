@@ -22,9 +22,11 @@ import { db } from "@/lib/db"
 import { getInstitutionBrand, type InstitutionBrand } from "@/lib/tenant/host"
 import { sendTransactionalEmail } from "@/lib/crm/transactional"
 import {
+  DUNNING_REMINDER_GRACE_DAYS,
   SUBSCRIPTION_NOTIFICATION_TYPES,
   type SubscriptionNotificationType,
   isSubscriptionNotificationType,
+  PAST_DUE_GRACE_DAYS,
 } from "@/lib/billing/constants"
 
 export type NotificationContext = {
@@ -35,6 +37,8 @@ export type NotificationContext = {
   amountMinor?: number
   reason?: string | null
   paymentRef?: string | null
+  /** PHASE 9 (WP-5): grace day the dunning reminder is for (1..PAST_DUE_GRACE_DAYS-1). */
+  graceDay?: number
 }
 
 type NotificationTemplate = {
@@ -78,6 +82,11 @@ const TEMPLATES: Record<SubscriptionNotificationType, NotificationTemplate> = {
     subject: (b) => `Payment failed for ${b.displayName}`,
     body: (b, c) =>
       `Hello,\n\nA payment of ${fmtAmount(c.amountMinor)} for the ${c.planName ?? "EduCompass"} subscription of ${b.displayName} failed${c.reason ? ` (${c.reason})` : ""}.\n\nPlease review your payment method and retry from the billing dashboard, or contact ${b.contactEmail ?? "the platform team"}.\n\n— The ${b.shortName} team`,
+  },
+  DUNNING_REMINDER: {
+    subject: (b, c) => `Payment reminder (grace day ${c.graceDay ?? "?"}) — ${b.displayName}`,
+    body: (b, c) =>
+      `Hello,\n\nA renewal payment for the ${c.planName ?? "EduCompass"} subscription of ${b.displayName} failed and the subscription is in its payment grace period. This is the payment reminder for grace day ${c.graceDay ?? "?"} of ${PAST_DUE_GRACE_DAYS}.\n\nPlease complete the payment from the billing dashboard before day ${PAST_DUE_GRACE_DAYS} to keep every module active — after the grace period the subscription expires.\n\nContact ${b.contactEmail ?? "the platform team"} if you need help.\n\n— The ${b.shortName} team`,
   },
   RENEWAL_APPROACHING: {
     subject: (b, c) => `Renewal coming up on ${fmtDate(c.periodEnd)} — ${b.shortName}`,
@@ -299,6 +308,73 @@ export async function runRenewalReminderScan() {
     details,
     note:
       "Notification records carry the REAL email-delivery outcome (SENT only when a configured provider actually delivered; NO_PROVIDER_CONFIGURED when it did not).",
+  }
+}
+
+// ---- PHASE 9 (WP-5): dunning payment reminders -------------------------------
+
+/**
+ * Dunning reminder scan: for every PAST_DUE subscription, record a payment
+ * reminder notification at each grace threshold (days 1, 3, 6 of the
+ * PAST_DUE_GRACE_DAYS window).
+ *
+ * Idempotency — one reminder per (subscription, dunning episode, threshold):
+ * the episode starts when the subscription went past due (= its
+ * currentPeriodEnd), and the reminder's rendered text embeds the deterministic
+ * marker `grace day <N>`; a reminder is skipped when a DUNNING_REMINDER row
+ * already exists for this subscription, created after the episode start,
+ * whose text contains that marker. Re-running the scan the same day (or any
+ * day) therefore never duplicates a reminder for the same threshold.
+ *
+ * Returns what was created — wire into the Super Admin run endpoint / cron
+ * alongside runRenewalReminderScan.
+ */
+export async function runDunningReminderScan() {
+  const now = new Date()
+  const pastDue = await db.institutionSubscription.findMany({
+    where: { status: "PAST_DUE" },
+  })
+
+  let created = 0
+  const details: Array<{ institutionId: string; subscriptionId: string; graceDay: number }> = []
+  for (const sub of pastDue) {
+    const episodeStart = sub.currentPeriodEnd // the moment it went past due
+    const daysPastDue = Math.floor((now.getTime() - episodeStart.getTime()) / (24 * 60 * 60 * 1000))
+    if (daysPastDue < 0) continue
+    for (const threshold of DUNNING_REMINDER_GRACE_DAYS) {
+      if (daysPastDue < threshold) continue
+      const marker = `grace day ${threshold}`
+      const already = await db.subscriptionNotification.findFirst({
+        where: {
+          subscriptionId: sub.id,
+          type: "DUNNING_REMINDER",
+          createdAt: { gte: episodeStart },
+          text: { contains: marker },
+        },
+        select: { id: true },
+      })
+      if (already) continue
+      await recordSubscriptionNotification(sub.institutionId, sub.id, "DUNNING_REMINDER", {
+        planCode: sub.planCode,
+        planName: sub.planName,
+        periodEnd: sub.currentPeriodEnd,
+        amountMinor: sub.baseAmountMinor,
+        graceDay: threshold,
+      })
+      created++
+      details.push({ institutionId: sub.institutionId, subscriptionId: sub.id, graceDay: threshold })
+    }
+  }
+
+  return {
+    scanned: pastDue.length,
+    created,
+    thresholds: DUNNING_REMINDER_GRACE_DAYS,
+    details,
+    note:
+      `One DUNNING_REMINDER per (subscription, episode, threshold) — the episode anchor is the ` +
+      `subscription's currentPeriodEnd and the reminder text embeds the deterministic 'grace day N' marker. ` +
+      `Delivery status on each row is the REAL email outcome (never faked).`,
   }
 }
 

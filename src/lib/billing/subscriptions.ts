@@ -16,6 +16,7 @@ import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 import {
   BILLING_INTERVALS,
+  PAST_DUE_GRACE_DAYS,
   SUBSCRIPTION_STATUS_LABELS,
   canTransitionSubscriptionStatus,
   intervalMonths,
@@ -24,11 +25,38 @@ import {
   type SubscriptionStatus,
 } from "@/lib/billing/constants"
 import { planToApi, platformAuditInstitutionId } from "@/lib/billing/plans"
+import { issueInvoice } from "@/lib/billing/invoices"
 import { recordSubscriptionNotification } from "@/lib/billing/notifications"
 
 /** Dunning grace period: ACTIVE subscriptions past their renewal date become
- * PAST_DUE first, and only EXPIRED after this many days without payment. */
-export const PAST_DUE_GRACE_DAYS = 7
+ * PAST_DUE first, and only EXPIRED after this many days without payment.
+ * Defined in billing/constants.ts (single source of truth) and re-exported
+ * here for the Phase 5 callers/tests that import it from the service. */
+export { PAST_DUE_GRACE_DAYS }
+
+/** Hard cap for operator price overrides (₹1 crore in paise) — an input bound,
+ * not a business rule. */
+export const PRICE_OVERRIDE_MAX_MINOR = 1_000_000_000
+
+/**
+ * Scheduled plan change envelope stored INSIDE the subscription `notes` column
+ * (JSON): the notes field holds `{ text: <free text>, pendingPlanChange: {...} }`
+ * when a change is pending, or the original free text when it is not. This
+ * preserves the Phase 5 "notes is free text" contract for every reader that
+ * does not know about the envelope.
+ */
+export type PendingPlanChange = {
+  planId: string
+  planCode: string
+  planName: string
+  billingInterval: BillingInterval
+  /** Agreed (possibly overridden) amount for the NEW plan at scheduling time. */
+  baseAmountMinor: number
+  currency: string
+  scheduledAt: string // ISO instant the change takes effect (period end)
+  scheduledBy: string | null
+  reason: string | null
+}
 
 export class SubscriptionServiceError extends Error {
   code: string
@@ -75,12 +103,22 @@ export const assignSubscriptionSchema = z.object({
   billingInterval: z.enum(BILLING_INTERVALS).default("MONTHLY"),
   startWithTrial: z.boolean().optional().default(false),
   notes: z.string().trim().max(2000).optional().nullable(),
+  /** PHASE 9: operator-negotiated price for THIS subscription (minor units).
+   * When it differs from the plan's interval price, priceOverrideReason is
+   * REQUIRED (see validatePriceOverride). */
+  priceOverrideMinor: z.number().int().min(0).max(PRICE_OVERRIDE_MAX_MINOR).optional(),
+  priceOverrideReason: z.string().trim().min(10).max(500).optional().nullable(),
 })
 
 export const changePlanSchema = z.object({
   planId: z.string().min(1),
   billingInterval: z.enum(BILLING_INTERVALS).optional(),
   reason: z.string().trim().max(1000).optional().nullable(),
+  /** PHASE 9: force an immediate switch even for a downgrade (default:
+   * downgrades are scheduled at period end, upgrades are immediate). */
+  applyImmediately: z.boolean().optional(),
+  priceOverrideMinor: z.number().int().min(0).max(PRICE_OVERRIDE_MAX_MINOR).optional(),
+  priceOverrideReason: z.string().trim().min(10).max(500).optional().nullable(),
 })
 
 export const extendSubscriptionSchema = z.object({
@@ -173,6 +211,117 @@ async function loadPlanOrThrow(planId: string) {
   return plan
 }
 
+function planPriceForInterval(plan: { monthlyPriceMinor: number; annualPriceMinor: number }, interval: BillingInterval): number {
+  return interval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor
+}
+
+/**
+ * PHASE 9 — price override validation. An override that EQUALS the plan price
+ * is a no-op (returns null). An override that DIFFERS from the plan price
+ * requires a reason of 10–500 characters — an unexplained deviation from the
+ * published catalogue is rejected (OVERRIDE_REASON_REQUIRED).
+ */
+export function validatePriceOverride(
+  plan: { monthlyPriceMinor: number; annualPriceMinor: number; code: string },
+  interval: BillingInterval,
+  overrideMinor: number | undefined,
+  reason: string | null | undefined,
+): { overrideMinor: number; planPriceMinor: number; reason: string } | null {
+  if (overrideMinor === undefined) return null
+  const planPriceMinor = planPriceForInterval(plan, interval)
+  if (overrideMinor === planPriceMinor) return null
+  const cleaned = (reason ?? "").trim()
+  if (cleaned.length < 10 || cleaned.length > 500) {
+    throw new SubscriptionServiceError(
+      "OVERRIDE_REASON_REQUIRED",
+      `A price override that differs from the ${plan.code} plan price requires a documented reason ` +
+        `(10–500 characters). Overrides are commercial decisions and must be auditable.`,
+      400,
+    )
+  }
+  return { overrideMinor, planPriceMinor, reason: cleaned }
+}
+
+// ---- notes envelope (free text + pendingPlanChange) -------------------------
+
+export function parseSubscriptionNotes(notes: string | null): {
+  text: string
+  pendingPlanChange: PendingPlanChange | null
+} {
+  if (!notes) return { text: "", pendingPlanChange: null }
+  try {
+    const parsed = JSON.parse(notes) as unknown
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && "pendingPlanChange" in parsed) {
+      const envelope = parsed as { text?: unknown; pendingPlanChange?: unknown }
+      const pending =
+        envelope.pendingPlanChange && typeof envelope.pendingPlanChange === "object"
+          ? (envelope.pendingPlanChange as PendingPlanChange)
+          : null
+      return { text: typeof envelope.text === "string" ? envelope.text : "", pendingPlanChange: pending }
+    }
+  } catch {
+    // not JSON — Phase 5 free text
+  }
+  return { text: notes, pendingPlanChange: null }
+}
+
+export function serializeSubscriptionNotes(
+  text: string,
+  pendingPlanChange: PendingPlanChange | null,
+): string {
+  if (!pendingPlanChange) return text
+  return JSON.stringify({ text, pendingPlanChange })
+}
+
+/**
+ * The subscription's pending plan change, if one is scheduled to take effect
+ * at or before `at` (default: now). Pure — no DB access, no writes.
+ */
+export function resolvePendingPlanChange(
+  sub: { notes: string | null },
+  at: Date = new Date(),
+): PendingPlanChange | null {
+  const { pendingPlanChange } = parseSubscriptionNotes(sub.notes)
+  if (!pendingPlanChange) return null
+  const scheduledAt = new Date(pendingPlanChange.scheduledAt)
+  if (Number.isNaN(scheduledAt.getTime()) || scheduledAt.getTime() > at.getTime()) return null
+  return pendingPlanChange
+}
+
+/**
+ * PHASE 9 — upgrade proration math (printed by the test suite).
+ *   fraction    = remaining time in the current period (clamped 0..1)
+ *   oldNet/new  = plan amounts net of the subscription's manual discount
+ *   creditMinor = oldNet × fraction   (unused value of what was paid)
+ *   chargeMinor = newNet × fraction   (value of the new plan for the same days)
+ *   dueMinor    = max(0, chargeMinor − creditMinor)  → invoiced as UNPAID
+ * Same-interval upgrades only (an interval change restarts the period — no
+ * proration is invented for a different billing cadence).
+ */
+export function computeUpgradeProration(params: {
+  baseAmountMinor: number
+  discountPercent: number
+  newAmountMinor: number
+  periodStart: Date
+  periodEnd: Date
+  now: Date
+}): {
+  fraction: number
+  creditMinor: number
+  chargeMinor: number
+  dueMinor: number
+} {
+  const spanMs = params.periodEnd.getTime() - params.periodStart.getTime()
+  const remainingMs = params.periodEnd.getTime() - params.now.getTime()
+  const fraction = spanMs > 0 ? Math.min(1, Math.max(0, remainingMs / spanMs)) : 0
+  const d = Math.min(100, Math.max(0, Math.round(params.discountPercent)))
+  const oldNet = Math.round(params.baseAmountMinor * (1 - d / 100))
+  const newNet = Math.round(params.newAmountMinor * (1 - d / 100))
+  const creditMinor = Math.round(oldNet * fraction)
+  const chargeMinor = Math.round(newNet * fraction)
+  return { fraction, creditMinor, chargeMinor, dueMinor: Math.max(0, chargeMinor - creditMinor) }
+}
+
 // ---- queries -------------------------------------------------------------------
 
 /** The institution's CURRENT subscription (or null — never throws). */
@@ -244,7 +393,7 @@ export async function assignSubscription(
       parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "),
     )
   }
-  const { institutionId, planId, billingInterval, startWithTrial, notes } = parsed.data
+  const { institutionId, planId, billingInterval, startWithTrial, notes, priceOverrideMinor, priceOverrideReason } = parsed.data
 
   const institution = await db.institution.findUnique({
     where: { id: institutionId },
@@ -264,10 +413,15 @@ export async function assignSubscription(
   }
 
   const plan = await loadPlanOrThrow(planId)
+  const override = validatePriceOverride(plan, billingInterval as BillingInterval, priceOverrideMinor, priceOverrideReason)
   const now = new Date()
   const isTrial = startWithTrial && plan.trialDays > 0
-  const baseAmountMinor =
+  const cataloguePriceMinor =
     billingInterval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor
+  // PHASE 9: an operator override replaces the catalogue price for this
+  // subscription (baseAmountMinor is the commercial snapshot the subscription
+  // is sold on — same column the payment pipeline charges against).
+  const baseAmountMinor = override ? override.overrideMinor : cataloguePriceMinor
   const periodEnd = isTrial
     ? addDays(now, plan.trialDays)
     : addMonths(now, intervalMonths(billingInterval as BillingInterval))
@@ -299,6 +453,24 @@ export async function assignSubscription(
     newPlanCode: plan.code,
     details: { billingInterval, baseAmountMinor, trialDays: isTrial ? plan.trialDays : 0 },
   })
+  if (override) {
+    // PHASE 9: the override is its own immutable commercial record.
+    await writeHistory({
+      subscriptionId: subscription.id,
+      institutionId,
+      actorUserId: actor?.id ?? null,
+      changeType: "PRICE_OVERRIDE",
+      previousStatus: subscription.status,
+      newStatus: subscription.status,
+      newPlanCode: plan.code,
+      details: {
+        overrideMinor: override.overrideMinor,
+        planPriceMinor: override.planPriceMinor,
+        reason: override.reason,
+        billingInterval,
+      },
+    })
+  }
   await auditSubscription({
     institutionId,
     actorUserId: actor?.id ?? null,
@@ -323,10 +495,24 @@ export async function assignSubscription(
 }
 
 /**
- * Change an institution's plan (upgrade or downgrade, classified by price).
- * The new terms take effect immediately and the period restarts — no
- * proration is invented automatically; Super Admins apply manual discounts /
- * extensions for commercial adjustments (both are audited).
+ * Change an institution's plan (upgrade or downgrade, classified by the NEW
+ * effective amount vs the current one).
+ *
+ * PHASE 9 semantics:
+ * - UPGRADE (more expensive): takes effect IMMEDIATELY — plan switches, the
+ *   period restarts, and a PRORATION INVOICE covers the difference for the
+ *   remaining days of the old period (see computeUpgradeProration; same
+ *   interval only). The invoice is UNPAID — money is collected separately
+ *   (gateway/manual), never fabricated.
+ * - DOWNGRADE (cheaper): SCHEDULED at the end of the current paid period —
+ *   the paid-for terms are honoured until then. The change is stored as a
+ *   `pendingPlanChange` envelope in the subscription notes JSON and applied
+ *   by BOTH renewal paths (renewSubscription here, renewSubscriptionLocal in
+ *   the payment pipeline). applyImmediately:true forces an immediate switch.
+ * - A price override on the new plan requires a reason (see
+ *   validatePriceOverride); an override that equals the catalogue price is a
+ *   no-op.
+ * Every path writes SubscriptionHistory + TenantAuditLog entries.
  */
 export async function changeSubscriptionPlan(
   subscriptionId: string,
@@ -341,7 +527,7 @@ export async function changeSubscriptionPlan(
       parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "),
     )
   }
-  const { planId, billingInterval, reason } = parsed.data
+  const { planId, billingInterval, reason, applyImmediately, priceOverrideMinor, priceOverrideReason } = parsed.data
 
   const sub = await db.institutionSubscription.findUnique({
     where: { id: subscriptionId },
@@ -359,10 +545,88 @@ export async function changeSubscriptionPlan(
 
   const plan = await loadPlanOrThrow(planId)
   const interval = (billingInterval ?? sub.billingInterval) as BillingInterval
-  const baseAmountMinor = interval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor
-  const isUpgrade = baseAmountMinor > sub.baseAmountMinor
+  const override = validatePriceOverride(plan, interval, priceOverrideMinor, priceOverrideReason)
+  const cataloguePriceMinor = planPriceForInterval(plan, interval)
+  const newAmountMinor = override ? override.overrideMinor : cataloguePriceMinor
+  const isUpgrade = newAmountMinor > sub.baseAmountMinor
+  const isDowngrade = newAmountMinor < sub.baseAmountMinor
   const now = new Date()
 
+  // Downgrades are scheduled at period end (the paid-for terms are honoured),
+  // unless the operator forces an immediate switch.
+  const scheduleDowngrade = isDowngrade && !applyImmediately
+
+  if (scheduleDowngrade) {
+    const pending: PendingPlanChange = {
+      planId: plan.id,
+      planCode: plan.code,
+      planName: plan.name,
+      billingInterval: interval,
+      baseAmountMinor: newAmountMinor,
+      currency: plan.currency,
+      scheduledAt: sub.currentPeriodEnd.toISOString(),
+      scheduledBy: actor?.id ?? null,
+      reason: reason ?? null,
+    }
+    const { text } = parseSubscriptionNotes(sub.notes)
+    const updated = await db.institutionSubscription.update({
+      where: { id: subscriptionId },
+      data: { notes: serializeSubscriptionNotes(text, pending) },
+    })
+    await writeHistory({
+      subscriptionId,
+      institutionId: sub.institutionId,
+      actorUserId: actor?.id ?? null,
+      changeType: "DOWNGRADE_SCHEDULED",
+      previousStatus: sub.status,
+      newStatus: updated.status,
+      previousPlanCode: sub.planCode,
+      newPlanCode: plan.code,
+      details: {
+        reason: reason ?? null,
+        scheduledFor: pending.scheduledAt,
+        currentAmountMinor: sub.baseAmountMinor,
+        scheduledAmountMinor: newAmountMinor,
+        ...(override ? { overrideMinor: override.overrideMinor, planPriceMinor: override.planPriceMinor, overrideReason: override.reason } : {}),
+      },
+    })
+    if (override) {
+      await writeHistory({
+        subscriptionId,
+        institutionId: sub.institutionId,
+        actorUserId: actor?.id ?? null,
+        changeType: "PRICE_OVERRIDE",
+        previousStatus: sub.status,
+        newStatus: updated.status,
+        previousPlanCode: sub.planCode,
+        newPlanCode: plan.code,
+        details: {
+          overrideMinor: override.overrideMinor,
+          planPriceMinor: override.planPriceMinor,
+          reason: override.reason,
+          billingInterval: interval,
+          scheduled: true,
+        },
+      })
+    }
+    await auditSubscription({
+      institutionId: sub.institutionId,
+      actorUserId: actor?.id ?? null,
+      action: TENANT_AUDIT_ACTIONS.SUBSCRIPTION_PLAN_CHANGED,
+      entityId: subscriptionId,
+      oldValue: { planCode: sub.planCode, baseAmountMinor: sub.baseAmountMinor, billingInterval: sub.billingInterval },
+      newValue: {
+        classification: "downgrade_scheduled",
+        scheduledPlanCode: plan.code,
+        scheduledAmountMinor: newAmountMinor,
+        effectiveAt: pending.scheduledAt,
+      },
+      req,
+    })
+    return updated
+  }
+
+  // ---- immediate switch (upgrades, equal-price changes, forced downgrades) --
   const updated = await db.institutionSubscription.update({
     where: { id: subscriptionId },
     data: {
@@ -371,10 +635,22 @@ export async function changeSubscriptionPlan(
       planName: plan.name,
       billingInterval: interval,
       currency: plan.currency,
-      baseAmountMinor,
+      baseAmountMinor: newAmountMinor,
       currentPeriodStart: now,
       currentPeriodEnd: addMonths(now, intervalMonths(interval)),
       // plan change keeps any manual discount — it is an explicit commercial term
+      // A pending change to the SAME plan is superseded by the immediate switch.
+      ...((): { notes: string } => {
+        const pending = parseSubscriptionNotes(sub.notes)
+        return {
+          notes: serializeSubscriptionNotes(
+            pending.text,
+            pending.pendingPlanChange && pending.pendingPlanChange.planId === plan.id
+              ? null
+              : pending.pendingPlanChange,
+          ),
+        }
+      })(),
     },
   })
 
@@ -390,21 +666,107 @@ export async function changeSubscriptionPlan(
     details: {
       reason: reason ?? null,
       previousAmountMinor: sub.baseAmountMinor,
-      newAmountMinor: baseAmountMinor,
+      newAmountMinor,
       billingInterval: interval,
+      ...(override ? { overrideMinor: override.overrideMinor, planPriceMinor: override.planPriceMinor, overrideReason: override.reason } : {}),
     },
   })
+  if (override) {
+    // PHASE 9: the override is its own immutable commercial record on the
+    // change path too (same as assign).
+    await writeHistory({
+      subscriptionId,
+      institutionId: sub.institutionId,
+      actorUserId: actor?.id ?? null,
+      changeType: "PRICE_OVERRIDE",
+      previousStatus: sub.status,
+      newStatus: updated.status,
+      previousPlanCode: sub.planCode,
+      newPlanCode: plan.code,
+      details: {
+        overrideMinor: override.overrideMinor,
+        planPriceMinor: override.planPriceMinor,
+        reason: override.reason,
+        billingInterval: interval,
+      },
+    })
+  }
+
+  // PHASE 9: proration invoice for same-interval upgrades of PAID periods.
+  // The invoice is UNPAID — the amount due is real, the collection is not
+  // pretended (collect via gateway checkout or a recorded manual payment).
+  let prorationInvoice: Awaited<ReturnType<typeof issueInvoice>> | null = null
+  const prorateEligible =
+    isUpgrade &&
+    interval === sub.billingInterval &&
+    (sub.status === "ACTIVE" || sub.status === "PAST_DUE")
+  if (prorateEligible) {
+    const proration = computeUpgradeProration({
+      baseAmountMinor: sub.baseAmountMinor,
+      discountPercent: sub.discountPercent,
+      newAmountMinor,
+      periodStart: sub.currentPeriodStart,
+      periodEnd: sub.currentPeriodEnd,
+      now,
+    })
+    if (proration.dueMinor > 0) {
+      prorationInvoice = await issueInvoice({
+        institutionId: sub.institutionId,
+        subscriptionId,
+        planCode: plan.code,
+        planName: plan.name,
+        billingInterval: interval,
+        periodStart: now,
+        periodEnd: sub.currentPeriodEnd,
+        // Net of the carried-over discount already (computeUpgradeProration
+        // applied discountPercent to both sides) — never discounted twice.
+        baseAmountMinor: proration.dueMinor,
+        discountPercent: 0,
+        currency: sub.currency,
+        status: "UNPAID",
+        notes:
+          `Proration for upgrade ${sub.planCode} → ${plan.code}: ` +
+          `new plan ${proration.chargeMinor} − unused credit ${proration.creditMinor} ` +
+          `over ${Math.round(proration.fraction * 1000) / 10}% of the remaining period. ` +
+          (reason ? `Reason: ${reason}.` : ""),
+        actorUserId: actor?.id ?? null,
+      })
+      await writeHistory({
+        subscriptionId,
+        institutionId: sub.institutionId,
+        actorUserId: actor?.id ?? null,
+        changeType: "PRORATION_INVOICED",
+        previousStatus: sub.status,
+        newStatus: updated.status,
+        details: {
+          invoiceId: prorationInvoice.id,
+          invoiceNumber: prorationInvoice.number,
+          dueMinor: proration.dueMinor,
+          creditMinor: proration.creditMinor,
+          chargeMinor: proration.chargeMinor,
+          fraction: proration.fraction,
+        },
+      })
+    }
+  }
+
   await auditSubscription({
     institutionId: sub.institutionId,
     actorUserId: actor?.id ?? null,
     action: TENANT_AUDIT_ACTIONS.SUBSCRIPTION_PLAN_CHANGED,
     entityId: subscriptionId,
     oldValue: { planCode: sub.planCode, baseAmountMinor: sub.baseAmountMinor, billingInterval: sub.billingInterval },
-    newValue: { planCode: plan.code, baseAmountMinor, billingInterval: interval, classification: isUpgrade ? "upgrade" : "downgrade" },
+    newValue: {
+      planCode: plan.code,
+      baseAmountMinor: newAmountMinor,
+      billingInterval: interval,
+      classification: isUpgrade ? "upgrade" : isDowngrade ? "downgrade_immediate" : "plan_change",
+      prorationInvoiceId: prorationInvoice?.id ?? null,
+    },
     req,
   })
 
-  return updated
+  return { ...updated, prorationInvoice }
 }
 
 /** Extend the current period by N days, or set an explicit new period end. */
@@ -657,8 +1019,15 @@ export async function transitionSubscriptionStatus(
 /**
  * Renew a subscription for its next billing period (system path — called by
  * the payment pipeline after a successful charge, or by the Super Admin for
- * offline renewals). Uses the plan's CURRENT prices (the operator may have
- * changed them since the last cycle) and preserves the manual discount.
+ * offline renewals).
+ *
+ * PHASE 9: if a pendingPlanChange (scheduled downgrade) is due, it is applied
+ * HERE — the subscription switches to the scheduled plan and the pending
+ * envelope is cleared, so gateway renewals (renewSubscriptionLocal) and
+ * offline renewals behave identically. The scheduled amount is the agreed
+ * commercial term; without a pending change the plan's CURRENT prices are
+ * used (the operator may have changed them since the last cycle) and the
+ * manual discount is preserved.
  */
 export async function renewSubscription(
   subscriptionId: string,
@@ -669,38 +1038,82 @@ export async function renewSubscription(
   if (!sub) {
     throw new SubscriptionServiceError("SUBSCRIPTION_NOT_FOUND", "Subscription not found", 404)
   }
-  const plan = await db.subscriptionPlan.findUnique({ where: { id: sub.planId } })
+
+  // ---- PHASE 9: apply a due pending plan change -----------------------------
+  const pending = resolvePendingPlanChange(sub)
+  let effectivePlanId = sub.planId
+  let pendingAmountMinor: number | null = null
+  let pendingSkippedReason: string | null = null
+  if (pending) {
+    const pendingPlan = await db.subscriptionPlan.findUnique({ where: { id: pending.planId } })
+    if (pendingPlan && pendingPlan.status === "ACTIVE") {
+      effectivePlanId = pendingPlan.id
+      pendingAmountMinor = pending.baseAmountMinor
+    } else {
+      // The scheduled plan disappeared or was archived — never apply stale
+      // terms silently: keep the current plan, record the skip.
+      pendingSkippedReason = !pendingPlan
+        ? "scheduled plan no longer exists"
+        : `scheduled plan is ${pendingPlan.status}`
+      await writeHistory({
+        subscriptionId,
+        institutionId: sub.institutionId,
+        actorUserId: actor?.id ?? null,
+        changeType: "PENDING_CHANGE_SKIPPED",
+        details: { scheduledPlanCode: pending.planCode, reason: pendingSkippedReason },
+      })
+    }
+  }
+
+  const plan = await db.subscriptionPlan.findUnique({ where: { id: effectivePlanId } })
   if (!plan) {
     throw new SubscriptionServiceError("PLAN_NOT_FOUND", "The subscription's plan no longer exists", 409)
   }
 
   const now = new Date()
   const baseFrom = sub.currentPeriodEnd > now ? sub.currentPeriodEnd : now
-  const interval = sub.billingInterval as BillingInterval
-  const baseAmountMinor = interval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor
+  const interval = (pending && pendingAmountMinor !== null ? pending.billingInterval : sub.billingInterval) as BillingInterval
+  const baseAmountMinor = pendingAmountMinor ?? (interval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor)
+  const pendingApplied = pendingAmountMinor !== null
 
+  const { text } = parseSubscriptionNotes(sub.notes)
   const updated = await db.institutionSubscription.update({
     where: { id: subscriptionId },
     data: {
       status: "ACTIVE",
       currentPeriodStart: baseFrom,
       currentPeriodEnd: addMonths(baseFrom, intervalMonths(interval)),
+      billingInterval: interval,
       baseAmountMinor,
+      planId: plan.id,
       planCode: plan.code,
       planName: plan.name,
       currency: plan.currency,
       expiredAt: null,
       cancelledAt: null,
+      notes: serializeSubscriptionNotes(text, null), // pending change consumed
     },
   })
   await writeHistory({
     subscriptionId,
     institutionId: sub.institutionId,
     actorUserId: actor?.id ?? null,
-    changeType: "RENEWED",
+    changeType: pendingApplied
+      ? baseAmountMinor < sub.baseAmountMinor
+        ? "DOWNGRADED"
+        : baseAmountMinor > sub.baseAmountMinor
+          ? "UPGRADED"
+          : "PLAN_CHANGED"
+      : "RENEWED",
     previousStatus: sub.status,
     newStatus: "ACTIVE",
-    details: { paymentId: options.paymentId ?? null, baseAmountMinor },
+    previousPlanCode: sub.planCode,
+    newPlanCode: plan.code,
+    details: {
+      paymentId: options.paymentId ?? null,
+      baseAmountMinor,
+      ...(pendingApplied ? { via: "renewal_pending_change", scheduledFor: pending!.scheduledAt } : {}),
+    },
   })
   await auditSubscription({
     institutionId: sub.institutionId,
@@ -708,30 +1121,61 @@ export async function renewSubscription(
     action: TENANT_AUDIT_ACTIONS.SUBSCRIPTION_RENEWED,
     entityId: subscriptionId,
     oldValue: { status: sub.status, periodEnd: sub.currentPeriodEnd, baseAmountMinor: sub.baseAmountMinor },
-    newValue: { status: "ACTIVE", periodEnd: updated.currentPeriodEnd, baseAmountMinor },
+    newValue: { status: "ACTIVE", periodEnd: updated.currentPeriodEnd, baseAmountMinor, planCode: plan.code },
     req: options.req,
   })
+
+  if (pendingApplied && baseAmountMinor !== sub.baseAmountMinor) {
+    await recordSubscriptionNotification(sub.institutionId, subscriptionId, "SUBSCRIPTION_ACTIVATED", {
+      planCode: plan.code,
+      planName: plan.name,
+      periodEnd: updated.currentPeriodEnd,
+    })
+  }
   return updated
 }
 
 /**
  * Scheduled sweep (system): transitions subscriptions whose period has ended.
- *   TRIALING past trial end        -> EXPIRED
+ *   TRIALING past trial end        -> ACTIVE **only if** a verified (PAID)
+ *                                     payment exists for the period, else
+ *                                     EXPIRED — a payment is never fabricated
  *   ACTIVE past renewal, autoRenew -> PAST_DUE (dunning)
  *   PAST_DUE past grace days       -> EXPIRED
  * Returns the ids that changed. Pure function of the DB — safe to re-run.
  */
 export async function sweepExpiredSubscriptions() {
   const now = new Date()
-  const changed: Record<string, string[]> = { expired: [], pastDue: [] }
+  const changed: Record<string, string[]> = { expired: [], pastDue: [], converted: [] }
 
+  // PHASE 9 trial-end rule: a trial that ran out converts to ACTIVE only when
+  // the institution actually paid for the period (a PAID payment recorded on
+  // or after the period start). Nothing else converts a lapsed trial — the
+  // service never fabricates payment evidence.
   const trialLapsed = await db.institutionSubscription.findMany({
     where: { status: "TRIALING", currentPeriodEnd: { lt: now } },
-    select: { id: true },
+    select: { id: true, currentPeriodStart: true },
   })
   for (const s of trialLapsed) {
-    await transitionSubscriptionStatus(s.id, "EXPIRED", { actor: null, reason: "Trial ended (scheduled sweep)" })
-    changed.expired.push(s.id)
+    const verifiedPayment = await db.payment.findFirst({
+      where: {
+        subscriptionId: s.id,
+        status: "PAID",
+        createdAt: { gte: s.currentPeriodStart },
+      },
+      select: { id: true },
+    })
+    if (verifiedPayment) {
+      // The verified payment pays for a REAL period — apply full renewal
+      // semantics (status ACTIVE + period extended forward + RENEWED history),
+      // not just a status flip (which would leave a lapsed ACTIVE row that the
+      // next sweep branch would immediately dunn).
+      await renewSubscription(s.id, null, { req: undefined })
+      changed.converted.push(s.id)
+    } else {
+      await transitionSubscriptionStatus(s.id, "EXPIRED", { actor: null, reason: "Trial ended without payment (scheduled sweep)" })
+      changed.expired.push(s.id)
+    }
   }
 
   const activeLapsed = await db.institutionSubscription.findMany({

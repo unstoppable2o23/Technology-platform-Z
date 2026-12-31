@@ -43,6 +43,60 @@ type Subscription = {
 type Plan = { id: string; code: string; name: string; status: string; monthlyPriceMinor: number; annualPriceMinor: number; currency: string }
 type InstitutionRow = { id: string; name: string; code: string; status: string }
 
+// PHASE 9 (WP-5): pendingPlanChange envelope stored in the subscription notes JSON
+// (see parseSubscriptionNotes in src/lib/billing/subscriptions.ts).
+type PendingPlanChange = {
+  planId: string; planCode: string; planName: string
+  billingInterval: string; baseAmountMinor: number; currency: string
+  scheduledAt: string; scheduledBy: string | null; reason: string | null
+}
+
+function readPendingPlanChange(notes: string | null): PendingPlanChange | null {
+  if (!notes) return null
+  try {
+    const parsed = JSON.parse(notes) as { pendingPlanChange?: PendingPlanChange; text?: string }
+    if (parsed && typeof parsed === "object" && parsed.pendingPlanChange?.planCode) {
+      return parsed.pendingPlanChange
+    }
+  } catch {
+    // plain free text — no envelope
+  }
+  return null
+}
+
+function daysUntil(iso: string | null): number | null {
+  if (!iso) return null
+  const ms = new Date(iso).getTime() - Date.now()
+  return Math.ceil(ms / (24 * 60 * 60 * 1000))
+}
+
+function TrialBadge({ sub }: { sub: Subscription }) {
+  const daysLeft = daysUntil(sub.trialEndsAt ?? sub.currentPeriodEnd)
+  const urgent = daysLeft !== null && daysLeft <= 3
+  return (
+    <Badge
+      variant="outline"
+      className={
+        urgent
+          ? "ml-1.5 border-amber-200 bg-amber-50 text-xs text-amber-700"
+          : "ml-1.5 border-sky-200 bg-sky-50 text-xs text-sky-700"
+      }
+    >
+      trial · {daysLeft !== null && daysLeft >= 0 ? `${daysLeft}d left` : "ending"}
+    </Badge>
+  )
+}
+
+function PendingDowngradeChip({ sub }: { sub: Subscription }) {
+  const pending = readPendingPlanChange(sub.notes)
+  if (!pending) return null
+  return (
+    <Badge variant="outline" className="ml-1.5 border-violet-200 bg-violet-50 text-xs text-violet-700">
+      ↓ {pending.planCode} at period end
+    </Badge>
+  )
+}
+
 export function SubscriptionsView() {
   const qc = useQueryClient()
   const [statusFilter, setStatusFilter] = React.useState("ALL")
@@ -68,7 +122,10 @@ export function SubscriptionsView() {
 
   // ---- assign dialog ----
   const [assignOpen, setAssignOpen] = React.useState(false)
-  const [assignForm, setAssignForm] = React.useState({ institutionId: "", planId: "", billingInterval: "MONTHLY", startWithTrial: false })
+  const [assignForm, setAssignForm] = React.useState({
+    institutionId: "", planId: "", billingInterval: "MONTHLY", startWithTrial: false,
+    useOverride: false, priceOverrideMinor: "", priceOverrideReason: "",
+  })
   const [assigning, setAssigning] = React.useState(false)
 
   // ---- action dialog ----
@@ -102,13 +159,24 @@ export function SubscriptionsView() {
   async function assign() {
     setAssigning(true)
     try {
+      const overrideMinor = Number(assignForm.priceOverrideMinor)
+      const override =
+        assignForm.useOverride && Number.isFinite(overrideMinor) && overrideMinor >= 0
+          ? { priceOverrideMinor: Math.round(overrideMinor * 100), priceOverrideReason: assignForm.priceOverrideReason.trim() }
+          : {}
       await apiFetch("/api/super-admin/subscriptions", {
         method: "POST",
-        body: JSON.stringify(assignForm),
+        body: JSON.stringify({
+          institutionId: assignForm.institutionId,
+          planId: assignForm.planId,
+          billingInterval: assignForm.billingInterval,
+          startWithTrial: assignForm.startWithTrial,
+          ...override,
+        }),
       })
       toast.success("Subscription assigned.")
       setAssignOpen(false)
-      setAssignForm({ institutionId: "", planId: "", billingInterval: "MONTHLY", startWithTrial: false })
+      setAssignForm({ institutionId: "", planId: "", billingInterval: "MONTHLY", startWithTrial: false, useOverride: false, priceOverrideMinor: "", priceOverrideReason: "" })
       qc.invalidateQueries({ queryKey: ["super-admin", "subscriptions"] })
       qc.invalidateQueries({ queryKey: ["super-admin", "stats"] })
     } catch (e) {
@@ -152,6 +220,18 @@ export function SubscriptionsView() {
   }
 
   const activePlans = plans.filter((p) => p.status === "ACTIVE")
+
+  // PHASE 9: catalogue price of the plan for the subscription's interval —
+  // used to render the "override" chip when the subscription's amount differs.
+  const cataloguePriceFor = (sub: Subscription): number | null => {
+    const plan = plans.find((p) => p.id === sub.plan?.id)
+    if (!plan) return null
+    return sub.billingInterval === "ANNUAL" ? plan.annualPriceMinor : plan.monthlyPriceMinor
+  }
+  const hasOverride = (sub: Subscription): boolean => {
+    const catalogue = cataloguePriceFor(sub)
+    return catalogue !== null && catalogue !== sub.baseAmountMinor
+  }
 
   return (
     <div className="space-y-6">
@@ -202,11 +282,17 @@ export function SubscriptionsView() {
                     <TableHead>Amount</TableHead>
                     <TableHead>Renewal / period end</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Dunning</TableHead>
                     <TableHead className="pr-4 text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {subs.map((s) => (
+                  {subs.map((s) => {
+                    const dunningDaysLeft =
+                      s.status === "PAST_DUE"
+                        ? Math.max(0, 7 - Math.floor((Date.now() - new Date(s.currentPeriodEnd).getTime()) / (24 * 60 * 60 * 1000)))
+                        : null
+                    return (
                     <TableRow key={s.id}>
                       <TableCell className="pl-4">
                         <div className="font-medium">{s.institution.name}</div>
@@ -217,16 +303,32 @@ export function SubscriptionsView() {
                         {s.discountPercent > 0 ? (
                           <Badge variant="outline" className="ml-1.5 border-violet-200 bg-violet-50 text-xs text-violet-700">-{s.discountPercent}%</Badge>
                         ) : null}
+                        <PendingDowngradeChip sub={s} />
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">{s.billingInterval.toLowerCase()}</TableCell>
                       <TableCell className="whitespace-nowrap text-sm tabular-nums">
                         {formatMoney(s.baseAmountMinor, s.currency)}
+                        {hasOverride(s) ? (
+                          <Badge variant="outline" className="ml-1.5 border-amber-200 bg-amber-50 text-xs text-amber-700" title="Price overridden from the plan catalogue (reason in subscription history)">
+                            override
+                          </Badge>
+                        ) : null}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-sm">
                         {formatDate(s.currentPeriodEnd)}
                         {s.autoRenew ? <Badge variant="outline" className="ml-1.5 text-xs">auto</Badge> : null}
                       </TableCell>
-                      <TableCell><SubscriptionStatusBadge status={s.status} /></TableCell>
+                      <TableCell>
+                        <SubscriptionStatusBadge status={s.status} />
+                        {s.status === "TRIALING" ? <TrialBadge sub={s} /> : null}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        {s.status === "PAST_DUE" && dunningDaysLeft !== null ? (
+                          <span className="text-amber-700">grace · {dunningDaysLeft}d left</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
                       <TableCell className="pr-4">
                         <div className="flex flex-wrap items-center justify-end gap-1">
                           <Button variant="ghost" size="sm" title="Change plan" onClick={() => openAction(s, "change_plan")}><Repeat className="size-4" /></Button>
@@ -245,7 +347,8 @@ export function SubscriptionsView() {
                         </div>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    )
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -301,6 +404,31 @@ export function SubscriptionsView() {
                 <Label htmlFor="trial">Start with free trial</Label>
               </div>
             </div>
+            {/* PHASE 9 (WP-5): audited price override */}
+            <div className="rounded-lg border border-dashed border-border p-3">
+              <div className="flex items-center gap-2">
+                <Switch id="override" checked={assignForm.useOverride} onCheckedChange={(v) => setAssignForm((f) => ({ ...f, useOverride: v }))} />
+                <Label htmlFor="override">Override the catalogue price for this subscription</Label>
+              </div>
+              {assignForm.useOverride ? (
+                <div className="mt-3 grid gap-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="override-amt">Override price (major units)</Label>
+                      <Input id="override-amt" inputMode="decimal" placeholder="e.g. 999" value={assignForm.priceOverrideMinor} onChange={(e) => setAssignForm((f) => ({ ...f, priceOverrideMinor: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="override-reason">Reason (required, 10–500 chars)</Label>
+                      <Input id="override-reason" placeholder="e.g. founding-partner discount for the 2026 cohort" value={assignForm.priceOverrideReason} onChange={(e) => setAssignForm((f) => ({ ...f, priceOverrideReason: e.target.value }))} />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    An override that differs from the plan price is rejected without a documented reason — it is
+                    recorded as a PRICE_OVERRIDE entry in the subscription history and the audit log.
+                  </p>
+                </div>
+              ) : null}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAssignOpen(false)}>Cancel</Button>
@@ -320,6 +448,7 @@ export function SubscriptionsView() {
             </DialogTitle>
             <DialogDescription>
               The change is applied immediately and preserved in subscription history + the audit log.
+              {actionKind === "change_plan" ? " Upgrades apply now with a proration invoice for the remaining days; downgrades are scheduled at the end of the current paid period." : ""}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-1">
