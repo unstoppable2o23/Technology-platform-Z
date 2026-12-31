@@ -23,6 +23,9 @@ type ModuleRow = {
   platformDefault: boolean
   enabled: boolean
   platformAllowed: boolean
+  /** PHASE 5: false = not included in the current subscription plan. */
+  planEntitled?: boolean
+  planName?: string | null
   configured: boolean
 }
 
@@ -128,19 +131,22 @@ export function InstitutionModulesManager() {
               <div className="min-w-0">
                 <div className="text-sm font-semibold">{m.label}</div>
                 <div className="text-xs text-muted-foreground">
-                  {m.platformAllowed
-                    ? m.enabled
-                      ? "Available to your members"
-                      : "Hidden from your members"
-                    : "Withdrawn by the platform — contact EduCompass support"}
+                  {!m.platformAllowed
+                    ? "Withdrawn by the platform — contact EduCompass support"
+                    : m.planEntitled === false
+                      ? `Not included in your plan (${m.planName ?? "current subscription"}) — contact the platform operator to upgrade`
+                      : m.enabled
+                        ? "Available to your members"
+                        : "Hidden from your members"}
                 </div>
               </div>
             </div>
-            {m.platformAllowed ? (
+            {m.platformAllowed && m.planEntitled !== false ? (
               <Switch checked={m.enabled} onCheckedChange={(v) => toggle(m.moduleKey, v)} />
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground">
-                <ShieldAlert className="h-3 w-3" /> Platform-locked
+                <ShieldAlert className="h-3 w-3" />
+                {m.platformAllowed ? "Not in plan" : "Platform-locked"}
               </span>
             )}
           </div>

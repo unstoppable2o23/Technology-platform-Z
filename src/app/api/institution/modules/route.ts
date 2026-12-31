@@ -13,7 +13,17 @@ export async function GET() {
     const access = await requireActiveInstitution({ permissions: ["manage_institution_settings"] })
     const rows = await db.institutionModule.findMany({ where: { institutionId: access.institution.id } })
     const byKey = new Map(rows.map((r) => [r.moduleKey, r]))
+
+    // PHASE 5 — the subscription entitlement layer: which modules the
+    // institution's plan includes. Without a subscription every module is
+    // entitled (Phase 4 default environment preserved).
+    const { getPlanEntitlements } = await import("@/lib/billing/entitlements")
+    const entitlements = await getPlanEntitlements(access.institution.id)
+
     return NextResponse.json({
+      subscriptionPlan: entitlements.enforced
+        ? { code: entitlements.planCode, name: entitlements.planName, status: entitlements.status }
+        : null,
       modules: INSTITUTION_MODULE_CATALOGUE.map((m) => {
         const row = byKey.get(m.key)
         let config: { platformEnabled?: boolean } = {}
@@ -30,6 +40,10 @@ export async function GET() {
           // Platform-level permission: when false the institution CANNOT
           // enable this module (Super Admin policy lever).
           platformAllowed: config.platformEnabled !== false,
+          // PHASE 5: when false the current subscription plan does not
+          // include this module — enabling it is rejected (403 PLAN_NOT_ENTITLED).
+          planEntitled: !entitlements.enforced || entitlements.modules[m.key] === true,
+          planName: entitlements.enforced ? entitlements.planName : null,
           configured: !!row,
         }
       }),

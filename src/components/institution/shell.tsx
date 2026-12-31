@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
 import {
+  CreditCard,
   Building2,
   ExternalLink,
   Globe,
@@ -51,6 +52,12 @@ const NAV = [
       { title: "Branding", href: "/institution/settings/branding", icon: Palette, exact: true },
       { title: "Domains", href: "/institution/settings/domains", icon: Globe, exact: true },
       { title: "Modules", href: "/institution/settings/modules", icon: Puzzle, exact: true },
+    ],
+  },
+  {
+    group: "Commercialisation",
+    items: [
+      { title: "Billing & Plan", href: "/institution/settings/billing", icon: CreditCard, exact: true },
     ],
   },
   {
