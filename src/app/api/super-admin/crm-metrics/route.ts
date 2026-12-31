@@ -6,8 +6,8 @@
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { requireSuperAdmin } from "@/lib/tenant/guard"
+import { withPlatformTransaction } from "@/lib/tenant/client"
 
 export const dynamic = "force-dynamic"
 
@@ -15,6 +15,12 @@ export async function GET() {
   try {
     await requireSuperAdmin()
 
+    // PHASE 9 (WP-3c): CRMLead / LeadActivity / AdmissionApplication /
+    // InstitutionModule / InstitutionSubscription are RLS-protected
+    // tenant-owned tables — platform-wide aggregates run inside
+    // withPlatformTransaction (app.platform_role = 'super_admin'), the
+    // documented legitimate bypass. Institution is policy-free but runs in
+    // the same transaction so the whole snapshot is consistent.
     const [
       institutionsTotal,
       crmAdopters,
@@ -23,39 +29,61 @@ export async function GET() {
       activeCrmUsers,
       crmModuleUsage,
       planDistribution,
-    ] = await Promise.all([
-      db.institution.count({ where: { status: "ACTIVE" } }),
-      db.cRMLead.groupBy({ by: ["institutionId"], _count: { _all: true } }),
-      db.cRMLead.groupBy({
-        by: ["institutionId"],
-        _count: { _all: true },
-        _max: { createdAt: true },
-      }),
-      db.admissionApplication.groupBy({
-        by: ["institutionId"],
-        _count: { _all: true },
-        _max: { createdAt: true },
-      }),
-      db.leadActivity.groupBy({
-        by: ["actorUserId"],
-        where: { actorUserId: { not: null } },
-        _count: { _all: true },
-      }),
-      db.institutionModule.groupBy({
-        by: ["moduleKey"],
-        where: {
-          moduleKey: {
-            in: ["education_crm", "admission_management", "advanced_analytics", "communication_centre", "workflow_automation", "parent_engagement", "advanced_documents"],
+      institutionNames,
+    ] = await withPlatformTransaction(async (tx) => {
+      const [
+        institutionsTotal,
+        crmAdopters,
+        leadVolumesByInstitution,
+        applicationVolumesByInstitution,
+        activeCrmUsers,
+        crmModuleUsage,
+        planDistribution,
+      ] = await Promise.all([
+        tx.institution.count({ where: { status: "ACTIVE" } }),
+        tx.cRMLead.groupBy({ by: ["institutionId"], _count: { _all: true } }),
+        tx.cRMLead.groupBy({
+          by: ["institutionId"],
+          _count: { _all: true },
+          _max: { createdAt: true },
+        }),
+        tx.admissionApplication.groupBy({
+          by: ["institutionId"],
+          _count: { _all: true },
+          _max: { createdAt: true },
+        }),
+        tx.leadActivity.groupBy({
+          by: ["actorUserId"],
+          where: { actorUserId: { not: null } },
+          _count: { _all: true },
+        }),
+        tx.institutionModule.groupBy({
+          by: ["moduleKey"],
+          where: {
+            moduleKey: {
+              in: ["education_crm", "admission_management", "advanced_analytics", "communication_centre", "workflow_automation", "parent_engagement", "advanced_documents"],
+            },
+            enabled: true,
           },
-          enabled: true,
-        },
-        _count: { _all: true },
-      }),
-      db.institutionSubscription.groupBy({ by: ["planCode", "status"], _count: { _all: true } }),
-    ])
+          _count: { _all: true },
+        }),
+        tx.institutionSubscription.groupBy({ by: ["planCode", "status"], _count: { _all: true } }),
+      ])
 
-    const institutionNames = await db.institution.findMany({
-      select: { id: true, name: true, code: true, status: true },
+      const institutionNames = await tx.institution.findMany({
+        select: { id: true, name: true, code: true, status: true },
+      })
+
+      return [
+        institutionsTotal,
+        crmAdopters,
+        leadVolumesByInstitution,
+        applicationVolumesByInstitution,
+        activeCrmUsers,
+        crmModuleUsage,
+        planDistribution,
+        institutionNames,
+      ] as const
     })
     const nameById = new Map(institutionNames.map((i) => [i.id, i]))
 
