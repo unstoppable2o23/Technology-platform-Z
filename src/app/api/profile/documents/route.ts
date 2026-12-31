@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
+import { assertStorageWithinLimit, UsageLimitError } from "@/lib/billing/usage"
 import { DOC_TYPES } from "@/lib/education-systems"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
 
@@ -102,6 +103,31 @@ export async function POST(req: Request) {
     }
     if (!DOC_TYPES.includes(docType as (typeof DOC_TYPES)[number])) {
       return NextResponse.json({ error: "Unknown document type" }, { status: 400 })
+    }
+
+    // PHASE 5 — storage usage limit: uploading one more document must stay
+    // inside the institution's plan storage (platform-level students with
+    // no institution are unaffected). Reads of existing documents are
+    // never blocked.
+    if (profile.institutionId) {
+      try {
+        await assertStorageWithinLimit(profile.institutionId, file.size / 1024, user.id)
+      } catch (e) {
+        if (e instanceof UsageLimitError) {
+          return NextResponse.json(
+            {
+              error: e.code,
+              message: e.message,
+              kind: e.kind,
+              planCode: e.planCode,
+              usage: e.usage,
+              upgradeHint: "Contact your institution administrator or the platform operator to upgrade the plan.",
+            },
+            { status: e.status },
+          )
+        }
+        throw e
+      }
     }
 
     // When linked to an academic record, verify ownership of that record

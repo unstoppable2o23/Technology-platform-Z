@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { requireUser } from "@/lib/session"
 import { guardModuleApi } from "@/lib/tenant/module-guard"
+import { assertWithinLimit, UsageLimitError } from "@/lib/billing/usage"
 
 function safeParse<T = any>(value: string | null | undefined): T | null {
   if (!value) return null
@@ -166,6 +167,34 @@ export async function POST(
   try {
     const user = await requireUser()
     const { id } = await params
+
+    // PHASE 5 — monthly assessment usage limit. Applies ONLY to users with
+    // an active institution context whose plan defines the limit; platform
+    // users and unlimited plans are unaffected. Existing results are never
+    // blocked — this gates NEW submissions only.
+    try {
+      const { resolveTenantContextFor } = await import("@/lib/tenant/context")
+      const ctx = await resolveTenantContextFor(user)
+      if (ctx.activeInstitutionId) {
+        await assertWithinLimit(ctx.activeInstitutionId, "monthlyAssessments", user.id)
+      }
+    } catch (e) {
+      if (e instanceof UsageLimitError) {
+        return NextResponse.json(
+          {
+            error: e.code,
+            message: e.message,
+            kind: e.kind,
+            planCode: e.planCode,
+            usage: e.usage,
+            upgradeHint:
+              "Your institution's monthly assessment limit is reached. Contact your institution administrator or the platform operator to upgrade.",
+          },
+          { status: e.status },
+        )
+      }
+      throw e
+    }
 
     const body = await req.json().catch(() => ({}))
     const purchaseId: string | undefined = body?.purchaseId

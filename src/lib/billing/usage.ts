@@ -124,6 +124,33 @@ function isWithinLimit(current: number, limit: number): boolean {
  * Institutions WITHOUT a subscription have unlimited limits (Phase 4 default
  * environment preserved) — enforcement only ever applies to plan limits.
  */
+/**
+ * Storage-specific check: does uploading `additionalKb` MORE stay inside the
+ * plan's storage limit? Same enforcement posture as assertWithinLimit.
+ */
+export async function assertStorageWithinLimit(
+  institutionId: string,
+  additionalKb: number,
+  actor?: { id: string } | null,
+): Promise<void> {
+  const usage = await getUsageSnapshot(institutionId)
+  const limitMb = usage.limits.storageMb
+  if (limitMb === -1) return
+  const totalKbAfter = usage.storageKb + Math.max(0, Math.round(additionalKb))
+  if (Math.ceil(totalKbAfter / 1024) > limitMb) {
+    await logTenantAudit({
+      institutionId,
+      actorUserId: actor?.id ?? null,
+      action: TENANT_AUDIT_ACTIONS.USAGE_LIMIT_ENFORCED,
+      entityType: "InstitutionSubscription",
+      entityId: institutionId,
+      newValue: { kind: "storageMb", usage, additionalKb },
+    })
+    const entitlements = await getPlanEntitlements(institutionId)
+    throw new UsageLimitError("storageMb", usage, entitlements.planCode)
+  }
+}
+
 export async function assertWithinLimit(
   institutionId: string,
   kind: UsageLimitKind,

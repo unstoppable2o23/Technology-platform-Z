@@ -9,6 +9,19 @@ import {
   TENANT_ROLE_LABELS,
   isTenantRole,
 } from "@/lib/tenant/constants"
+import { assertWithinLimit, UsageLimitError } from "@/lib/billing/usage"
+
+/** PHASE 5: which plan limit a granted role counts against (null = none). */
+const USAGE_LIMIT_KIND_FOR_ROLE: Record<string, "students" | "counsellors" | "admins" | null> = {
+  STUDENT: "students",
+  COUNSELLOR: "counsellors",
+  INSTITUTION_ADMIN: "admins",
+  PRINCIPAL_DIRECTOR: "admins",
+  ACADEMIC_COORDINATOR: "admins",
+  TEACHER: null,
+  PARENT: null,
+  EXTERNAL_CONSULTANT: null,
+}
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -115,6 +128,38 @@ export async function POST(req: Request, ctx: Ctx) {
       const existing = await tx.tenantMembership.findUnique({
         where: { userId_institutionId: { userId: user.id, institutionId: id } },
       })
+
+      // PHASE 5 — server-side usage-limit enforcement: granting a NEW or
+      // newly-ACTIVE membership must stay inside the institution's plan
+      // limits. Existing members NEVER lose access to their data — this
+      // only blocks the CREATION/ACTIVATION of additional accounts.
+      const requestedActivation = !existing
+        ? status !== "PENDING" // creating an ACTIVE membership
+        : status === "ACTIVE" && existing.status !== "ACTIVE"
+      if (requestedActivation) {
+        const kind = USAGE_LIMIT_KIND_FOR_ROLE[roleKey]
+        if (kind) {
+          try {
+            await assertWithinLimit(id, kind, admin.id)
+          } catch (e) {
+            if (e instanceof UsageLimitError) {
+              return NextResponse.json(
+                {
+                  error: e.code,
+                  message: e.message,
+                  kind: e.kind,
+                  planCode: e.planCode,
+                  usage: e.usage,
+                  upgradeHint:
+                    "Assign a plan with higher limits or adjust the institution's subscription to add more accounts.",
+                },
+                { status: e.status },
+              )
+            }
+            throw e
+          }
+        }
+      }
 
       if (existing) {
         // PHASE 3 fix: the original duplicate guard rejected ANY request whose
