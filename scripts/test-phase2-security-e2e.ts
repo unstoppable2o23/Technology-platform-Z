@@ -307,12 +307,12 @@ async function main() {
     if (profileB) {
       const updated = await prisma.studentProfile.update({
         where: { userId: studentBUser!.id },
-        data: { institutionId: institutionBId, counsellorId: cpB.id },
+        data: { institutionId: institutionBId, counsellorId: cpB!.id },
       })
       profileBId = updated.id
     } else {
       const created = await prisma.studentProfile.create({
-        data: { userId: studentBUser!.id, institutionId: institutionBId, counsellorId: cpB.id },
+        data: { userId: studentBUser!.id, institutionId: institutionBId, counsellorId: cpB!.id },
       })
       profileBId = created.id
     }
