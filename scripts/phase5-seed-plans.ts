@@ -205,6 +205,7 @@ export const PHASE9_PLANS = [
 ] as const
 
 export type SeededPlanRow = {
+  id: string
   code: string
   name: string
   status: string
@@ -283,6 +284,7 @@ export async function seedPhase9Plans(): Promise<SeededPlanRow[]> {
     orderBy: { displayOrder: "asc" },
   })
   return rows.map((p) => ({
+    id: p.id,
     code: p.code,
     name: p.name,
     status: p.status,

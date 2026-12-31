@@ -590,6 +590,25 @@ export async function changeSubscriptionPlan(
         ...(override ? { overrideMinor: override.overrideMinor, planPriceMinor: override.planPriceMinor, overrideReason: override.reason } : {}),
       },
     })
+    if (override) {
+      await writeHistory({
+        subscriptionId,
+        institutionId: sub.institutionId,
+        actorUserId: actor?.id ?? null,
+        changeType: "PRICE_OVERRIDE",
+        previousStatus: sub.status,
+        newStatus: updated.status,
+        previousPlanCode: sub.planCode,
+        newPlanCode: plan.code,
+        details: {
+          overrideMinor: override.overrideMinor,
+          planPriceMinor: override.planPriceMinor,
+          reason: override.reason,
+          billingInterval: interval,
+          scheduled: true,
+        },
+      })
+    }
     await auditSubscription({
       institutionId: sub.institutionId,
       actorUserId: actor?.id ?? null,
@@ -652,6 +671,26 @@ export async function changeSubscriptionPlan(
       ...(override ? { overrideMinor: override.overrideMinor, planPriceMinor: override.planPriceMinor, overrideReason: override.reason } : {}),
     },
   })
+  if (override) {
+    // PHASE 9: the override is its own immutable commercial record on the
+    // change path too (same as assign).
+    await writeHistory({
+      subscriptionId,
+      institutionId: sub.institutionId,
+      actorUserId: actor?.id ?? null,
+      changeType: "PRICE_OVERRIDE",
+      previousStatus: sub.status,
+      newStatus: updated.status,
+      previousPlanCode: sub.planCode,
+      newPlanCode: plan.code,
+      details: {
+        overrideMinor: override.overrideMinor,
+        planPriceMinor: override.planPriceMinor,
+        reason: override.reason,
+        billingInterval: interval,
+      },
+    })
+  }
 
   // PHASE 9: proration invoice for same-interval upgrades of PAID periods.
   // The invoice is UNPAID — the amount due is real, the collection is not
@@ -1127,10 +1166,11 @@ export async function sweepExpiredSubscriptions() {
       select: { id: true },
     })
     if (verifiedPayment) {
-      await transitionSubscriptionStatus(s.id, "ACTIVE", {
-        actor: null,
-        reason: "Trial ended with a verified payment for the period (scheduled sweep)",
-      })
+      // The verified payment pays for a REAL period — apply full renewal
+      // semantics (status ACTIVE + period extended forward + RENEWED history),
+      // not just a status flip (which would leave a lapsed ACTIVE row that the
+      // next sweep branch would immediately dunn).
+      await renewSubscription(s.id, null, { req: undefined })
       changed.converted.push(s.id)
     } else {
       await transitionSubscriptionStatus(s.id, "EXPIRED", { actor: null, reason: "Trial ended without payment (scheduled sweep)" })
