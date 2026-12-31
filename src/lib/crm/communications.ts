@@ -45,6 +45,7 @@
 // ============================================================================
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { renderBrandedHtml } from "@/lib/tenant/email-templates"
 import { INSTITUTION_SETTING_KEYS } from "@/lib/tenant/constants"
 
@@ -374,16 +375,19 @@ export async function sendWhatsappViaMeta(input: { to: string; body: string }): 
 // ----------------------------------------------------------------------------
 
 /** Phase 4 branding snapshot for compose-time continuity. */
-export async function brandingSnapshot(institutionId: string): Promise<{
+export async function brandingSnapshot(
+  institutionId: string,
+  dbc: Prisma.TransactionClient = db,
+): Promise<{
   institutionName: string
   logoUrl: string | null
   primaryColor: string | null
 }> {
-  const inst = await db.institution.findUnique({
+  const inst = await dbc.institution.findUnique({
     where: { id: institutionId },
     select: { name: true, logoUrl: true },
   })
-  const settings = await db.institutionSetting.findMany({
+  const settings = await dbc.institutionSetting.findMany({
     where: { institutionId, key: { in: ["branding_primary_color", "branding_primaryColor", "branding.theme"] } },
     select: { key: true, value: true },
   })
@@ -450,9 +454,16 @@ function flagEnabled(value: string | undefined): boolean {
  *                                  communication settings" (dispatch → FAILED,
  *                                 terminal — operator decision, no retry)
  *   • credentials + enabled     → sendable=true (real adapter dispatch)
+ *
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter)
+ * propagates the transaction-scoped tenant GUC (InstitutionSetting is an
+ * RLS-family table).
  */
-export async function getCommunicationConfig(institutionId: string): Promise<CommunicationConfig> {
-  const settings = await db.institutionSetting.findMany({
+export async function getCommunicationConfig(
+  institutionId: string,
+  dbc: Prisma.TransactionClient = db,
+): Promise<CommunicationConfig> {
+  const settings = await dbc.institutionSetting.findMany({
     where: {
       institutionId,
       key: {
@@ -644,13 +655,14 @@ function isRetryDue(log: DeliveryLog, now: Date): boolean {
  */
 async function claimForDispatch(
   rec: { id: string; status: string; deliveryLog: string | null },
+  dbc: Prisma.TransactionClient,
 ): Promise<DeliveryLog | null> {
   const log = parseDeliveryLog(rec.deliveryLog)
   if (log.dispatchClaimedAt && Date.now() - new Date(log.dispatchClaimedAt).getTime() < CLAIM_STALE_MS) {
     return null // claimed by a live runner
   }
   const claimed: DeliveryLog = { ...log, dispatchClaimedAt: new Date().toISOString() }
-  const res = await db.communicationRecord.updateMany({
+  const res = await dbc.communicationRecord.updateMany({
     where: { id: rec.id, status: rec.status, deliveryLog: rec.deliveryLog ?? "" },
     data: { deliveryLog: JSON.stringify(claimed) },
   })
@@ -674,13 +686,14 @@ async function claimForDispatch(
  */
 export async function prepareCommunication(
   input: PrepareCommunicationInput,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<PreparedCommunication> {
   const channel = input.channel
   const isProviderChannel = channel === "EMAIL" || channel === "SMS" || channel === "WHATSAPP"
   const isFuture = Boolean(input.scheduledFor && input.scheduledFor.getTime() > Date.now() + 30_000)
   const recipients = input.recipients.slice(0, 500)
 
-  const config = await getCommunicationConfig(input.institutionId)
+  const config = await getCommunicationConfig(input.institutionId, dbc)
   const channelConfig = isProviderChannel
     ? channel === "EMAIL"
       ? config.email
@@ -716,7 +729,7 @@ export async function prepareCommunication(
     note = "Queued for provider dispatch."
   }
 
-  const brand = await brandingSnapshot(input.institutionId)
+  const brand = await brandingSnapshot(input.institutionId, dbc)
 
   // createdById is a real FK to User. Queue handlers and platform glue pass
   // sentinel ids like "system" — storing them verbatim would violate the FK
@@ -724,7 +737,7 @@ export async function prepareCommunication(
   // system-attributed); a real user id is kept.
   let actorId: string | null = input.createdById ?? null
   if (actorId) {
-    const actor = await db.user.findUnique({ where: { id: actorId }, select: { id: true } })
+    const actor = await dbc.user.findUnique({ where: { id: actorId }, select: { id: true } })
     if (!actor) actorId = null
   }
 
@@ -748,7 +761,7 @@ export async function prepareCommunication(
     perRecipient,
   }
 
-  const record = await db.communicationRecord.create({
+  const record = await dbc.communicationRecord.create({
     data: {
       institutionId: input.institutionId,
       channel,
@@ -785,7 +798,7 @@ export async function prepareCommunication(
       deliveryLog: record.deliveryLog,
       brandSnapshot: JSON.stringify(brand),
       recipientCount: recipients.length,
-    })
+    }, dbc)
     return {
       id: record.id,
       status: result.status,
@@ -836,20 +849,31 @@ export type DispatchOutcome = {
  * retry-aware: DELIVERED recipients are never re-sent; failed recipients are
  * retried only when their nextAttemptAt has arrived; per-recipient attempts
  * cap at DISPATCH_MAX_ATTEMPTS (1h/6h/24h backoff).
+ *
+ * PHASE 9 (WP-3b) — RLS rewiring: `dbc` (additive, optional last parameter).
+ * When called inside a tenant transaction the CommunicationRecord claim/read/
+ * updates inherit the tenant GUC; standalone callers keep the shared default.
+ * NOTE: provider I/O (SMTP/Resend/Twilio/Meta) happens inside the caller's
+ * transaction when dbc is provided — attempt-capped by design (the delivery
+ * honesty contract bounds the work; retryable records are re-claimed by the
+ * sweep, so a long dispatch can never block the transaction indefinitely).
  */
-export async function dispatchCommunicationRecord(rec: DispatchableRecord): Promise<DispatchOutcome> {
+export async function dispatchCommunicationRecord(
+  rec: DispatchableRecord,
+  dbc: Prisma.TransactionClient = db,
+): Promise<DispatchOutcome> {
   const noop: DispatchOutcome = {
     id: rec.id, status: rec.status, note: "Not dispatchable", provider: null, providerMessageId: null, delivered: 0, failed: 0,
   }
   // SENT / CANCELLED / NO_PROVIDER_CONFIGURED are terminal — never re-dispatched.
   if (["SENT", "CANCELLED", "NO_PROVIDER_CONFIGURED", "DRAFT"].includes(rec.status)) return noop
 
-  const claimed = await claimForDispatch(rec)
+  const claimed = await claimForDispatch(rec, dbc)
   if (!claimed) return { ...noop, note: "Claimed by another dispatch run" }
 
   const log = claimed
   // Read the authoritative recipients snapshot + brand (the claimed snapshot may be stale).
-  const fresh = await db.communicationRecord.findUnique({
+  const fresh = await dbc.communicationRecord.findUnique({
     where: { id: rec.id },
     select: { recipients: true, brandSnapshot: true, subject: true, body: true, status: true, institutionId: true },
   })
@@ -881,7 +905,7 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
   const now = new Date()
 
   // ---- resolve provider posture (re-evaluated at dispatch time) ----------------
-  const config = await getCommunicationConfig(fresh.institutionId)
+  const config = await getCommunicationConfig(fresh.institutionId, dbc)
   const channelConfig = isProviderChannel
     ? channel === "EMAIL"
       ? config.email
@@ -914,7 +938,7 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
         nextAttemptAt: null,
       })),
     }
-    await db.communicationRecord.update({
+    await dbc.communicationRecord.update({
       where: { id: rec.id },
       data: {
         status: "NO_PROVIDER_CONFIGURED",
@@ -939,7 +963,7 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
       dispatchClaimedAt: null,
       perRecipient: log.perRecipient.map((e) => ({ ...e, status: "FAILED", error: note, nextAttemptAt: null })),
     }
-    await db.communicationRecord.update({
+    await dbc.communicationRecord.update({
       where: { id: rec.id },
       data: {
         status: "FAILED",
@@ -972,7 +996,7 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
         providerMessageId: null,
       })),
     }
-    await db.communicationRecord.update({
+    await dbc.communicationRecord.update({
       where: { id: rec.id },
       data: {
         status: "SENT",
@@ -1093,7 +1117,7 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
     perRecipient: entries,
   }
 
-  await db.communicationRecord.update({
+  await dbc.communicationRecord.update({
     where: { id: rec.id },
     data: {
       status: finalStatus,
@@ -1127,21 +1151,21 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
  *   • FAILED / PARTIALLY_SENT rows whose retry backoff has elapsed.
  * SENT / NO_PROVIDER_CONFIGURED / terminal-FAILED rows are never touched.
  */
-export async function dispatchDueCommunications(institutionId: string) {
+export async function dispatchDueCommunications(institutionId: string, dbc: Prisma.TransactionClient = db) {
   const now = new Date()
 
-  const scheduled = await db.communicationRecord.findMany({
+  const scheduled = await dbc.communicationRecord.findMany({
     where: { institutionId, status: "SCHEDULED", scheduledFor: { lte: now } },
     orderBy: { scheduledFor: "asc" },
     take: 50,
   })
-  const queued = await db.communicationRecord.findMany({
+  const queued = await dbc.communicationRecord.findMany({
     where: { institutionId, status: "QUEUED" },
     orderBy: { createdAt: "asc" },
     take: 50,
   })
   // SQLite cannot filter JSON columns server-side — bounded client-side scan.
-  const retryCandidates = await db.communicationRecord.findMany({
+  const retryCandidates = await dbc.communicationRecord.findMany({
     where: { institutionId, status: { in: ["FAILED", "PARTIALLY_SENT"] } },
     orderBy: { updatedAt: "desc" },
     take: 100,
@@ -1166,7 +1190,7 @@ export async function dispatchDueCommunications(institutionId: string) {
       deliveryLog: rec.deliveryLog,
       brandSnapshot: rec.brandSnapshot,
       recipientCount: rec.recipientCount,
-    })
+    }, dbc)
     outcomes.push({ id: rec.id, status: result.status })
   }
   return outcomes

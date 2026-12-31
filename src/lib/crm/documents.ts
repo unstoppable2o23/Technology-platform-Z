@@ -28,6 +28,7 @@
 import { createHash, randomUUID } from "crypto"
 import path from "path"
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { DOCUMENT_MAX_SIZE_MB } from "@/lib/crm/constants"
 import { getStorage, localDocumentStorageRoot } from "@/lib/storage"
@@ -99,6 +100,7 @@ export async function saveDocument(
   input: UploadDocumentInput,
   bytes: Buffer,
   meta: TenantMeta,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<UploadDocumentResult> {
   if (!bytes || bytes.length === 0) return { ok: false, error: "Empty file" }
   const maxBytes = DOCUMENT_MAX_SIZE_MB * 1024 * 1024
@@ -140,7 +142,7 @@ export async function saveDocument(
   // exported contract stays intact; the honest usage numbers ride in the
   // message itself.
   try {
-    await assertStorageWithinLimit(input.institutionId, sizeKb, { id: input.uploadedByUserId })
+    await assertStorageWithinLimit(input.institutionId, sizeKb, { id: input.uploadedByUserId }, dbc)
   } catch (e) {
     if (e instanceof UsageLimitError) {
       return {
@@ -166,7 +168,7 @@ export async function saveDocument(
 
   const version = (input.previousVersion ?? 0) + 1
 
-  const doc = await db.admissionDocument.create({
+  const doc = await dbc.admissionDocument.create({
     data: {
       institutionId: input.institutionId,
       applicationId: input.applicationId ?? null,
@@ -200,7 +202,7 @@ export async function saveDocument(
       applicationId: input.applicationId ?? null,
     },
     ...meta,
-  })
+  }, dbc)
 
   return { ok: true, documentId: doc.id, sizeKb, checksum }
 }
@@ -209,8 +211,9 @@ export async function saveDocument(
 export async function readDocumentBytes(
   institutionId: string,
   documentId: string,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<{ found: true; doc: { fileName: string; mimeType: string; sizeKb: number; storageKey: string }; bytes: Buffer } | { found: false }> {
-  const doc = await db.admissionDocument.findFirst({
+  const doc = await dbc.admissionDocument.findFirst({
     where: { id: documentId, institutionId },
     select: { fileName: true, mimeType: true, sizeKb: true, storageKey: true },
   })
@@ -242,9 +245,10 @@ export async function logDocumentAccess(
   documentId: string,
   accessedByUserId: string,
   action: string,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<void> {
   try {
-    await db.documentAccessLog.create({
+    await dbc.documentAccessLog.create({
       data: { institutionId, documentId, accessedByUserId, action },
     })
   } catch (e) {

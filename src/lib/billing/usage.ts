@@ -11,6 +11,7 @@
 //     numbers + an upgrade hint.
 
 import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { logTenantAudit } from "@/lib/tenant/audit"
 import { TENANT_AUDIT_ACTIONS } from "@/lib/tenant/constants"
 import { getPlanEntitlements } from "@/lib/billing/entitlements"
@@ -57,26 +58,29 @@ export class UsageLimitError extends Error {
 }
 
 /** Count ACTIVE memberships per role group (institution admins = admin-flavoured roles). */
-export async function getUsageSnapshot(institutionId: string): Promise<UsageSnapshot> {
+export async function getUsageSnapshot(
+  institutionId: string,
+  dbc: Prisma.TransactionClient = db,
+): Promise<UsageSnapshot> {
   const startOfMonth = new Date()
   startOfMonth.setDate(1)
   startOfMonth.setHours(0, 0, 0, 0)
 
   const [students, counsellors, admins, assessments] = await Promise.all([
-    db.tenantMembership.count({
+    dbc.tenantMembership.count({
       where: { institutionId, status: "ACTIVE", roleKey: "STUDENT" },
     }),
-    db.tenantMembership.count({
+    dbc.tenantMembership.count({
       where: { institutionId, status: "ACTIVE", roleKey: "COUNSELLOR" },
     }),
-    db.tenantMembership.count({
+    dbc.tenantMembership.count({
       where: {
         institutionId,
         status: "ACTIVE",
         roleKey: { in: ["INSTITUTION_ADMIN", "PRINCIPAL_DIRECTOR", "ACADEMIC_COORDINATOR"] },
       },
     }),
-    db.testAttempt.count({
+    dbc.testAttempt.count({
       where: {
         user: {
           tenantMemberships: { some: { institutionId, status: "ACTIVE" } },
@@ -87,7 +91,7 @@ export async function getUsageSnapshot(institutionId: string): Promise<UsageSnap
   ])
 
   // Storage: sum AcademicDocument.sizeKb across the institution's students.
-  const docs = await db.studentProfile.findMany({
+  const docs = await dbc.studentProfile.findMany({
     where: { institutionId },
     select: { academicDocuments: { select: { sizeKb: true } } },
   })
@@ -97,6 +101,10 @@ export async function getUsageSnapshot(institutionId: string): Promise<UsageSnap
   )
 
   const entitlements = await getPlanEntitlements(institutionId)
+  // NOTE (WP-3b ownership): getPlanEntitlements lives in entitlements.ts which is
+  // OUTSIDE this task's ownership — it still reads InstitutionSubscription via
+  // the shared client. On SQLite behaviour is identical; under PostgreSQL FORCE
+  // RLS its plan lookup would degrade to "not enforced" until WP-3c rewires it.
 
   return {
     students,
@@ -132,8 +140,9 @@ export async function assertStorageWithinLimit(
   institutionId: string,
   additionalKb: number,
   actor?: { id: string } | null,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<void> {
-  const usage = await getUsageSnapshot(institutionId)
+  const usage = await getUsageSnapshot(institutionId, dbc)
   const limitMb = usage.limits.storageMb
   if (limitMb === -1) return
   const totalKbAfter = usage.storageKb + Math.max(0, Math.round(additionalKb))
@@ -145,7 +154,7 @@ export async function assertStorageWithinLimit(
       entityType: "InstitutionSubscription",
       entityId: institutionId,
       newValue: { kind: "storageMb", usage, additionalKb },
-    })
+    }, dbc)
     const entitlements = await getPlanEntitlements(institutionId)
     throw new UsageLimitError("storageMb", usage, entitlements.planCode)
   }
@@ -155,8 +164,9 @@ export async function assertWithinLimit(
   institutionId: string,
   kind: UsageLimitKind,
   actor?: { id: string } | null,
+  dbc: Prisma.TransactionClient = db,
 ): Promise<void> {
-  const usage = await getUsageSnapshot(institutionId)
+  const usage = await getUsageSnapshot(institutionId, dbc)
   let within = true
   switch (kind) {
     case "students":
@@ -184,7 +194,7 @@ export async function assertWithinLimit(
       entityType: "InstitutionSubscription",
       entityId: institutionId,
       newValue: { kind, usage },
-    })
+    }, dbc)
     const entitlements = await getPlanEntitlements(institutionId)
     throw new UsageLimitError(kind, usage, entitlements.planCode)
   }
