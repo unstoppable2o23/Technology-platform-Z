@@ -190,7 +190,7 @@ export async function requestPasswordReset(input: {
   )
   return {
     delivery: "SENT",
-    token,
+    token: issued.token,
     providerRecordId: send.recordId,
     note: send.note,
   }
@@ -276,7 +276,7 @@ export async function confirmPasswordReset(input: {
       action: "auth.password.reset_completed",
       entityType: "User",
       entityId: row.userId,
-      newValue: JSON.stringify({ method: "PASSWORD_RESET_TOKEN" }),
+      newValue: { method: "PASSWORD_RESET_TOKEN" },
       ip: input.requestIp ?? null,
       userAgent: input.userAgent ?? null,
     }

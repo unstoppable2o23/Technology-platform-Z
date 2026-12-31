@@ -34,7 +34,8 @@ import { db } from "@/lib/db"
 import { crmErrorResponse } from "@/lib/crm/api"
 import { requireDocumentsAccess, admissionsScope } from "@/lib/crm/access"
 import { readDocumentBytes, logDocumentAccess } from "@/lib/crm/documents"
-import { verifyFileToken, assertTokenMatchesUser, FileTokenError } from "@/lib/storage/signed"
+import { verifyFileToken, assertTokenMatchesUser } from "@/lib/storage/signed"
+import { FileTokenError } from "@/lib/storage/errors"
 
 export const dynamic = "force-dynamic"
 

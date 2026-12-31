@@ -326,19 +326,19 @@ async function testPasswordResetEndpoints() {
     })
 
     const confirmIp = ipFor(4)
-    const wrong = await postJson("/api/auth/password-reset/confirm", { token: "nope", newPassword })
+    const wrong = await postJson("/api/auth/password-reset/confirm", { token: "nope", newPassword }, confirmIp)
     check(
       "H7a wrong token → generic 400 INVALID_OR_EXPIRED_TOKEN",
       wrong.status === 400 && JSON.stringify(await wrong.json()).includes("INVALID_OR_EXPIRED_TOKEN"),
     )
 
-    const weak = await postJson("/api/auth/password-reset/confirm", { token: issued, newPassword: "short1" })
+    const weak = await postJson("/api/auth/password-reset/confirm", { token: issued, newPassword: "short1" }, confirmIp)
     check(
       "H7b weak password (<8 chars, signup policy) → 400 WEAK_PASSWORD",
       weak.status === 400 && JSON.stringify(await weak.json()).includes("WEAK_PASSWORD"),
     )
 
-    const okRes = await postJson("/api/auth/password-reset/confirm", { token: issued, newPassword })
+    const okRes = await postJson("/api/auth/password-reset/confirm", { token: issued, newPassword }, confirmIp)
     check("H7c valid token + policy password → 200 {ok:true}", okRes.status === 200)
 
     const changed = await db.user.findUnique({ where: { id: user.id } })
