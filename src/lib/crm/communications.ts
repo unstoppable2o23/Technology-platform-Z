@@ -349,7 +349,7 @@ export async function sendWhatsappViaMeta(input: { to: string; body: string }): 
       body: JSON.stringify({
         messaging_product: "whatsapp",
         recipient_type: "individual",
-        to: input.to.replace(/[^\d+]/g, ""),
+        to: input.to.replace(/\D/g, ""), // digits-only WhatsApp ID (country code incl.)
         type: "text",
         text: { preview_url: false, body: input.body },
       }),
@@ -706,6 +706,7 @@ export async function prepareCommunication(
   } else if (channelConfig && !channelConfig.available) {
     initialStatus = "NO_PROVIDER_CONFIGURED"
     note = channelConfig.hint
+    terminal = true // terminal by definition — no credentials can appear mid-flight
   } else if (channelConfig && !channelConfig.enabled) {
     initialStatus = "FAILED"
     note = channelConfig.disabledReason as string
@@ -716,6 +717,16 @@ export async function prepareCommunication(
   }
 
   const brand = await brandingSnapshot(input.institutionId)
+
+  // createdById is a real FK to User. Queue handlers and platform glue pass
+  // sentinel ids like "system" — storing them verbatim would violate the FK
+  // (P2003). An unknown actor id resolves to NULL (honest: audit row is
+  // system-attributed); a real user id is kept.
+  let actorId: string | null = input.createdById ?? null
+  if (actorId) {
+    const actor = await db.user.findUnique({ where: { id: actorId }, select: { id: true } })
+    if (!actor) actorId = null
+  }
 
   const perRecipient: DeliveryLogEntry[] = recipients.map((r) => ({
     label: r.label,
@@ -757,7 +768,7 @@ export async function prepareCommunication(
       relatedLeadId: input.relatedLeadId ?? null,
       relatedApplicationId: input.relatedApplicationId ?? null,
       brandSnapshot: JSON.stringify(brand),
-      createdById: input.createdById,
+      createdById: actorId,
     },
     select: { id: true, status: true, recipientCount: true, deliveryLog: true, channel: true },
   })
@@ -1058,8 +1069,14 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
   }
 
   // ---- aggregate record status --------------------------------------------------
+  // Cumulative per-recipient state decides the record status: a retry run that
+  // recovers the last failed recipient turns a PARTIALLY_SENT record into SENT
+  // even though this run itself only delivered one recipient (skipped ones are
+  // already DELIVERED from earlier attempts).
   const total = entries.length
-  const finalStatus = total > 0 && delivered === total ? "SENT" : delivered > 0 ? "PARTIALLY_SENT" : "FAILED"
+  const deliveredTotal = entries.filter((e) => e.status === "DELIVERED").length
+  const finalStatus =
+    total > 0 && deliveredTotal === total ? "SENT" : deliveredTotal > 0 ? "PARTIALLY_SENT" : "FAILED"
   const nextAttemptAt = finalStatus === "SENT" ? null : earliestRetry({ ...log, perRecipient: entries })
   const terminal = finalStatus !== "SENT" && !nextAttemptAt
   const note =
@@ -1081,8 +1098,8 @@ export async function dispatchCommunicationRecord(rec: DispatchableRecord): Prom
     data: {
       status: finalStatus,
       sentAt: finalStatus === "SENT" ? now : null,
-      provider: delivered > 0 ? provider : null, // set only when a real provider delivered
-      providerMessageId: delivered > 0 ? firstDeliveredMessageId : null,
+      provider: deliveredTotal > 0 ? provider : null, // set only when a real provider delivered
+      providerMessageId: deliveredTotal > 0 ? firstDeliveredMessageId : null,
       failureReason: finalStatus === "SENT" ? null : note,
       deliveryLog: JSON.stringify(nextLog),
     },
