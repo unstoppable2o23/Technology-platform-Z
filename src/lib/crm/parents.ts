@@ -277,6 +277,7 @@ export async function revokeParentLink(
 
 export type LinkedChild = {
   linkId: string
+  institutionId: string
   studentUserId: string
   studentName: string
   relationship: string
@@ -294,6 +295,7 @@ export async function listActiveParentLinks(parentUserId: string): Promise<Linke
   })
   return links.map((l) => ({
     linkId: l.id,
+    institutionId: l.institutionId,
     studentUserId: l.studentUserId,
     studentName: l.student.name,
     relationship: l.relationship,
