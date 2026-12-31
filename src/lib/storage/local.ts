@@ -19,7 +19,7 @@
 // ============================================================================
 
 import { randomBytes } from "crypto"
-import { chmod, close, mkdir, open, readFile, rename, realpath, unlink, writeFile } from "fs/promises"
+import { chmod, mkdir, open, readFile, rename, realpath, unlink, writeFile } from "fs/promises"
 import path from "path"
 import { StorageError } from "./errors"
 import { validateStorageKey } from "./keys"
@@ -60,23 +60,29 @@ export class LocalDiskStorage {
   private async ensurePrivateDir(rootReal: string, dirAbs: string): Promise<void> {
     await mkdir(dirAbs, { recursive: true, mode: 0o700 })
     const real = await realpath(dirAbs)
-    this.assertContained(rootReal, real)
+    this.assertUnderRoot(rootReal, real)
     await chmod(real, 0o700)
   }
 
-  private assertContained(rootReal: string, candidateReal: string): void {
+  /** Candidate must be the root itself or strictly inside it (ancestors may be the root). */
+  private assertUnderRoot(rootReal: string, candidateReal: string): void {
+    if (candidateReal !== rootReal && !candidateReal.startsWith(rootReal + path.sep)) {
+      throw new StorageError("Resolved storage path escapes the storage root", {
+        code: "ESCAPE_BLOCKED",
+        provider: "LOCAL",
+      })
+    }
+  }
+
+  /** An OBJECT path must be strictly inside the root — never the root itself. */
+  private assertObjectPath(rootReal: string, candidateReal: string): void {
     if (candidateReal === rootReal) {
       throw new StorageError("Resolved storage path is the root itself, not an object", {
         code: "ESCAPE_BLOCKED",
         provider: "LOCAL",
       })
     }
-    if (!candidateReal.startsWith(rootReal + path.sep)) {
-      throw new StorageError("Resolved storage path escapes the storage root", {
-        code: "ESCAPE_BLOCKED",
-        provider: "LOCAL",
-      })
-    }
+    this.assertUnderRoot(rootReal, candidateReal)
   }
 
   /**
@@ -88,12 +94,12 @@ export class LocalDiskStorage {
     validateStorageKey(key)
     const rootReal = await this.resolveRoot()
     const abs = path.resolve(rootReal, key)
-    this.assertContained(rootReal, abs)
+    this.assertObjectPath(rootReal, abs)
     let probe = abs
     for (;;) {
       try {
         const realAncestor = await realpath(probe)
-        this.assertContained(rootReal, realAncestor)
+        this.assertUnderRoot(rootReal, realAncestor) // ancestors may legitimately be the root
         break
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === "ENOENT") {
@@ -112,9 +118,9 @@ export class LocalDiskStorage {
   private async realContainedPath(rootReal: string, key: string): Promise<string> {
     validateStorageKey(key)
     const abs = path.resolve(rootReal, key)
-    this.assertContained(rootReal, abs)
+    this.assertObjectPath(rootReal, abs)
     const real = await realpath(abs) // throws ENOENT when the object is absent
-    this.assertContained(rootReal, real)
+    this.assertObjectPath(rootReal, real)
     return real
   }
 
@@ -127,14 +133,13 @@ export class LocalDiskStorage {
 
     // Atomic write: unique temp file in the SAME directory, fsync, rename.
     const tmp = path.join(path.dirname(abs), `.${path.basename(abs)}.${randomBytes(8).toString("hex")}.tmp`)
-    let fd: Awaited<ReturnType<typeof open>> | null = null
+    const fd = await open(tmp, "w", 0o600)
     try {
-      fd = await open(tmp, "w", 0o600)
       await writeFile(fd, data)
       await chmod(tmp, 0o600) // force regardless of umask
       await fd.sync() // flush before the rename lands the final name
     } finally {
-      if (fd) await close(fd)
+      await fd.close()
     }
     try {
       await rename(tmp, abs)
