@@ -1,25 +1,37 @@
 // ============================================================================
 // PHASE 6 — Secure student/admission document management
+// PHASE 9 (WP-4) — byte transport now routes through the storage service
+//   facade (getStorage()): LOCAL private disk by default, or Supabase Storage
+//   when the operator configures it. Validation, checksums, DB shape and the
+//   audit trail are UNCHANGED from Phase 6, byte-for-byte.
 // ============================================================================
-// Storage posture (matches the Phase 6 brief):
+// Storage posture (matches the Phase 6 brief, extended by Phase 9):
 //   - Bytes live in a PRIVATE storage root (env DOCUMENT_STORAGE_ROOT,
 //     default <repo>/.private-docs) which is NEVER web-served — it sits
-//     outside public/ and no static route exposes it.
+//     outside public/ and no static route exposes it. With the Supabase
+//     adapter configured, bytes live in a PRIVATE bucket reachable only with
+//     the service-role key (server-side only).
 //   - There are NO public document URLs. Downloads stream exclusively through
-//     the authorised API route, which re-checks tenant + permission and writes
-//     a DocumentAccessLog row for every access.
+//     the authorised API route (and, since Phase 9, the token-bound
+//     /api/files/[token] route that re-checks session + tenant + permission),
+//     which writes a DocumentAccessLog row for every access.
 //   - Uploads are validated: extension allowlist, MIME allowlist, magic-byte
 //     sniffing for pdf/png/jpeg, size cap, SHA-256 checksum.
-//   - Production note: swapping DOCUMENT_STORAGE_ROOT for an S3/GCS adapter
-//     keeps every call site unchanged (the storageKey abstraction).
+//   - PHASE 9: uploads for plan-limited institutions additionally pass
+//     assertStorageWithinLimit (Phase 5 storage accounting). Institutions
+//     WITHOUT an enforced plan (unlimited) are unaffected — the check returns
+//     early when the plan's storage limit is unlimited.
+//   - Swapping storage providers via STORAGE_PROVIDER keeps every call site
+//     unchanged (the storageKey abstraction).
 // ============================================================================
 
 import { createHash, randomUUID } from "crypto"
-import { mkdir, writeFile, readFile, stat, unlink } from "fs/promises"
 import path from "path"
 import { db } from "@/lib/db"
 import { logTenantAudit, requestMeta } from "@/lib/tenant/audit"
 import { DOCUMENT_MAX_SIZE_MB } from "@/lib/crm/constants"
+import { getStorage, localDocumentStorageRoot } from "@/lib/storage"
+import { assertStorageWithinLimit, UsageLimitError } from "@/lib/billing/usage"
 
 export type TenantMeta = { ip: string | null; userAgent: string | null }
 
@@ -39,8 +51,13 @@ const ALLOWED_MIME = new Set([
   "text/plain",
 ])
 
+/**
+ * Phase 6 export preserved for operators/tools: the LOCAL private root.
+ * (Active bytes may live in Supabase Storage when configured — this reports
+ * the local root path, which is where LOCAL-provider bytes live.)
+ */
 export function documentStorageRoot(): string {
-  return process.env.DOCUMENT_STORAGE_ROOT || path.join(process.cwd(), ".private-docs")
+  return localDocumentStorageRoot()
 }
 
 /** Magic-byte sniffing — cheap content-type verification for the common cases. */
@@ -114,6 +131,26 @@ export async function saveDocument(
     return { ok: false, error: "Unexpected archive content" }
   }
 
+  const sizeKb = Math.ceil(bytes.length / 1024)
+
+  // PHASE 9 — plan-limited storage enforcement. Unlimited plans (no
+  // subscription or an unlimited storage entitlement) return early inside
+  // assertStorageWithinLimit and are completely unaffected. A reached limit
+  // is converted into the existing { ok: false, error } result shape so the
+  // exported contract stays intact; the honest usage numbers ride in the
+  // message itself.
+  try {
+    await assertStorageWithinLimit(input.institutionId, sizeKb, { id: input.uploadedByUserId })
+  } catch (e) {
+    if (e instanceof UsageLimitError) {
+      return {
+        ok: false,
+        error: `${e.message} Current usage vs limits: ${JSON.stringify(e.usage)}`,
+      }
+    }
+    throw e
+  }
+
   const checksum = createHash("sha256").update(bytes).digest("hex")
   const now = new Date()
   const storageKey = path.posix.join(
@@ -121,9 +158,11 @@ export async function saveDocument(
     String(now.getFullYear()),
     `${randomUUID()}.${ext}`,
   )
-  const absPath = path.join(documentStorageRoot(), storageKey)
-  await mkdir(path.dirname(absPath), { recursive: true })
-  await writeFile(absPath, bytes)
+
+  // PHASE 9 — bytes move through the storage service facade (atomic local
+  // writes or the Supabase adapter). A failed put throws before any DB row is
+  // created — identical ordering to the Phase 6 direct-write behaviour.
+  await getStorage().put(storageKey, bytes, { contentType: input.mimeType })
 
   const version = (input.previousVersion ?? 0) + 1
 
@@ -136,7 +175,7 @@ export async function saveDocument(
       title: input.title.slice(0, 160),
       fileName: path.basename(input.fileName).slice(0, 200),
       mimeType: input.mimeType,
-      sizeKb: Math.ceil(bytes.length / 1024),
+      sizeKb,
       storageKey,
       checksumSha256: checksum,
       version,
@@ -156,14 +195,14 @@ export async function saveDocument(
     entityId: doc.id,
     newValue: {
       category: input.category,
-      sizeKb: Math.ceil(bytes.length / 1024),
+      sizeKb,
       version,
       applicationId: input.applicationId ?? null,
     },
     ...meta,
   })
 
-  return { ok: true, documentId: doc.id, sizeKb: Math.ceil(bytes.length / 1024), checksum }
+  return { ok: true, documentId: doc.id, sizeKb, checksum }
 }
 
 /** Read document bytes (callers have ALREADY passed tenant + access checks). */
@@ -179,9 +218,10 @@ export async function readDocumentBytes(
   // storageKey is server-managed; guard against traversal just in case
   if (doc.storageKey.includes("..")) return { found: false }
   try {
-    const absPath = path.join(documentStorageRoot(), doc.storageKey)
-    await stat(absPath)
-    const bytes = await readFile(absPath)
+    // PHASE 9 — bytes come from the storage service facade. A missing object
+    // (LOCAL ENOENT or provider 404) or any StorageError maps to the same
+    // { found: false } result the Phase 6 callers already handle as 404.
+    const bytes = await getStorage().get(doc.storageKey)
     return { found: true, doc, bytes }
   } catch {
     return { found: false }
@@ -191,9 +231,9 @@ export async function readDocumentBytes(
 export async function deleteDocumentBytes(storageKey: string): Promise<void> {
   if (storageKey.includes("..")) return
   try {
-    await unlink(path.join(documentStorageRoot(), storageKey))
+    await getStorage().delete(storageKey)
   } catch {
-    // best-effort cleanup
+    // best-effort cleanup (unchanged Phase 6 posture)
   }
 }
 
