@@ -56,12 +56,15 @@ export async function POST(req: Request) {
         category: String(body.category),
         conductingBody: body.conductingBody ? String(body.conductingBody) : null,
         description: String(body.description),
-        eligibility: body.eligibility ? String(body.eligibility) : null,
-        examPattern: body.examPattern ? String(body.examPattern) : null,
+        // eligibility/examPattern/applicationProcess are required String columns:
+        // when omitted/null/empty on create, default to an empty string instead
+        // of sending an invalid null.
+        eligibility: body.eligibility != null && String(body.eligibility).trim() !== "" ? String(body.eligibility) : "",
+        examPattern: body.examPattern != null && String(body.examPattern).trim() !== "" ? String(body.examPattern) : "",
         syllabus: body.syllabus ? String(body.syllabus) : null,
-        applicationProcess: body.applicationProcess
+        applicationProcess: body.applicationProcess != null && String(body.applicationProcess).trim() !== ""
           ? String(body.applicationProcess)
-          : null,
+          : "",
         frequency: body.frequency ? String(body.frequency) : null,
         officialWebsite: body.officialWebsite ? String(body.officialWebsite) : null,
         importantDates: parseImportantDates(body.importantDates),

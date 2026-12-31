@@ -51,6 +51,13 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs"
 import { join } from "path"
 import EmbeddedPostgres from "embedded-postgres"
 
+/** Minimal pg Client shape (the `pg` package ships no type declarations). */
+type PgClient = {
+  connect: () => Promise<void>
+  end: () => Promise<void>
+  query: <R = any>(sql: string, values?: unknown[]) => Promise<{ rows: R[]; rowCount: number | null }>
+}
+
 const WORK = "/tmp/phase9-rls"
 const PORT = 5433
 const DB = "rls_test_phase9"
@@ -290,7 +297,10 @@ async function main() {
   await pg.initialise()
   await pg.start()
   await pg.createDatabase(DB)
-  const client = pg.getPgClient(DB)
+  // The `pg` package ships no type declarations, so getPgClient() is untyped
+  // and per-call query generics would be silently ignored — annotate with a
+  // minimal local client shape to restore inference.
+  const client: PgClient = pg.getPgClient(DB)
   await client.connect()
 
   try {
@@ -464,7 +474,7 @@ async function main() {
        WHERE relname = ANY($1)`,
       [[...FORCED_PHASE23_TABLES, ...EXTENDED_TABLES.map((t) => t.table), "PaymentWebhookEvent"]],
     )
-    const flagByName = new Map(flags.rows.map((r) => [r.relname, r]))
+    const flagByName = new Map(flags.rows.map((r) => [r.relname, r] as const))
     section("A. RLS flags: phase2/3 ENABLE+FORCE; extended family ENABLE-only; webhook log policy-free")
     assert(
       FORCED_PHASE23_TABLES.every((t) => flagByName.get(t)?.relrowsecurity && flagByName.get(t)?.relforcerowsecurity),

@@ -1,3 +1,4 @@
+/// <reference types="bun-types" />
 /**
  * Conversational Search test harness.
  * Loads the real course + career data from the local SQLite snapshot

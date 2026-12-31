@@ -156,3 +156,7 @@ main().catch((e) => {
   console.error("E2E crashed:", e)
   process.exit(1)
 })
+
+// Make this script an isolated module (its globals must not collide with
+// other import-less test scripts compiled in the same program).
+export {}

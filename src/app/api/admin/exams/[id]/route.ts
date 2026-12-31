@@ -39,10 +39,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         category: body.category != null ? String(body.category) : undefined,
         conductingBody: body.conductingBody !== undefined ? (body.conductingBody ? String(body.conductingBody) : null) : undefined,
         description: body.description != null ? String(body.description) : undefined,
-        eligibility: body.eligibility !== undefined ? (body.eligibility ? String(body.eligibility) : null) : undefined,
-        examPattern: body.examPattern !== undefined ? (body.examPattern ? String(body.examPattern) : null) : undefined,
+        // eligibility/examPattern/applicationProcess are required String columns:
+        // a null/empty payload must leave the stored value unchanged rather than
+        // sending an invalid null (conditional spread = omit the field).
+        ...(body.eligibility != null && String(body.eligibility).trim() !== "" ? { eligibility: String(body.eligibility) } : {}),
+        ...(body.examPattern != null && String(body.examPattern).trim() !== "" ? { examPattern: String(body.examPattern) } : {}),
         syllabus: body.syllabus !== undefined ? (body.syllabus ? String(body.syllabus) : null) : undefined,
-        applicationProcess: body.applicationProcess !== undefined ? (body.applicationProcess ? String(body.applicationProcess) : null) : undefined,
+        ...(body.applicationProcess != null && String(body.applicationProcess).trim() !== "" ? { applicationProcess: String(body.applicationProcess) } : {}),
         frequency: body.frequency !== undefined ? (body.frequency ? String(body.frequency) : null) : undefined,
         officialWebsite: body.officialWebsite !== undefined ? (body.officialWebsite ? String(body.officialWebsite) : null) : undefined,
         importantDates: body.importantDates !== undefined ? parseImportantDates(body.importantDates) : undefined,

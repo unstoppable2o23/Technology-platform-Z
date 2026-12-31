@@ -546,6 +546,15 @@ function readCompareFromStorage(): Course[] {
         syllabus: Array.isArray(c.syllabus) ? c.syllabus : [],
         certifications: Array.isArray(c.certifications) ? c.certifications : [],
         country: c.country ?? null,
+        // Stage-2 scoring fields: carry real stored values when present,
+        // neutral defaults for legacy entries saved before scoring existed.
+        eligibilityStatus: c.eligibilityStatus === "needs-prerequisite" || c.eligibilityStatus === "ineligible" ? c.eligibilityStatus : "eligible",
+        eligibilityNote: c.eligibilityNote ?? null,
+        matchedSubjects: Array.isArray(c.matchedSubjects) ? c.matchedSubjects : [],
+        matchedInterests: Array.isArray(c.matchedInterests) ? c.matchedInterests : [],
+        matchedSkills: Array.isArray(c.matchedSkills) ? c.matchedSkills : [],
+        skillsGap: Array.isArray(c.skillsGap) ? c.skillsGap : [],
+        alternatives: Array.isArray(c.alternatives) ? c.alternatives : [],
       }))
   } catch {
     return []
@@ -569,6 +578,14 @@ function pathwayCourseToCourse(p: PathwayCourseLink): Course {
     syllabus: [],
     certifications: [],
     country: p.course.country ?? null,
+    // Pathway links carry no eligibility/scoring data — neutral defaults.
+    eligibilityStatus: "eligible",
+    eligibilityNote: null,
+    matchedSubjects: [],
+    matchedInterests: [],
+    matchedSkills: [],
+    skillsGap: [],
+    alternatives: [],
   }
 }
 
@@ -1896,6 +1913,14 @@ export function CourseFinderView() {
       syllabus: Array.isArray(course.syllabus) ? course.syllabus : [],
       certifications: Array.isArray(course.certifications) ? course.certifications : [],
       country: course.country ?? null,
+      // Carry real scored values when present; neutral defaults for legacy entries.
+      eligibilityStatus: course.eligibilityStatus ?? "eligible",
+      eligibilityNote: course.eligibilityNote ?? null,
+      matchedSubjects: Array.isArray(course.matchedSubjects) ? course.matchedSubjects : [],
+      matchedInterests: Array.isArray(course.matchedInterests) ? course.matchedInterests : [],
+      matchedSkills: Array.isArray(course.matchedSkills) ? course.matchedSkills : [],
+      skillsGap: Array.isArray(course.skillsGap) ? course.skillsGap : [],
+      alternatives: Array.isArray(course.alternatives) ? course.alternatives : [],
     }
     setCompareCourses((prev) => [...prev, normalized])
     toast.success("Added to comparison")

@@ -501,7 +501,13 @@ function section(t: string) {
 }
 
 type PgClient = {
-  query: (sql: string, values?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }>
+  connect: () => Promise<void>
+  end: () => Promise<void>
+  /** Connection config fields the pool client mutates to re-point at the app role. */
+  user: string
+  password: string
+  database: string
+  query: <R = any>(sql: string, values?: unknown[]) => Promise<{ rows: R[]; rowCount: number | null }>
 }
 
 async function main() {
@@ -518,7 +524,7 @@ async function main() {
   await pg.initialise()
   await pg.start()
   await pg.createDatabase(DB)
-  const su = pg.getPgClient(DB)
+  const su = pg.getPgClient(DB) as PgClient
   await su.connect()
 
   try {
@@ -573,7 +579,7 @@ async function main() {
     await su.query(`GRANT USAGE ON SCHEMA public TO app`)
     await su.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app`)
 
-    const app = pg.getPgClient(DB)
+    const app = pg.getPgClient(DB) as PgClient
     app.user = "app"
     app.password = "app"
     app.database = DB
@@ -605,23 +611,23 @@ async function main() {
 
     // ---- 5. Section A: flags ----------------------------------------------------
     const allTables = [...EXTENDED_TABLES.map((t) => t.table), "PaymentWebhookEvent"]
-    const flags = await su.query(
+    const flags = await su.query<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
       `SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ANY($1)`,
       [allTables],
     )
-    const flagByName = new Map(flags.rows.map((r: any) => [r.relname, r]))
+    const flagByName = new Map(flags.rows.map((r) => [r.relname, r] as const))
     section("A. RLS flags: extended family ENABLE-only; webhook log policy-free")
     assert(
       EXTENDED_TABLES.every((t) => flagByName.get(t.table)?.relrowsecurity && !flagByName.get(t.table)?.relforcerowsecurity),
       "all 23 extended tables: ENABLE ROW LEVEL SECURITY + FORCE deliberately WITHHELD",
     )
     assert(!flagByName.get("PaymentWebhookEvent")?.relrowsecurity, "PaymentWebhookEvent stays policy-free (documented)")
-    const phase2Flags = await su.query(
+    const phase2Flags = await su.query<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
       `SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ANY($1)`,
       [["StudentProfile", "CounsellorProfile", "TenantMembership", "InstitutionSetting", "InstitutionModule", "TenantAuditLog"]],
     )
     assert(
-      phase2Flags.rows.length === 6 && phase2Flags.rows.every((r: any) => r.relrowsecurity && r.relforcerowsecurity),
+      phase2Flags.rows.length === 6 && phase2Flags.rows.every((r) => r.relrowsecurity && r.relforcerowsecurity),
       "phase2/3 family applied first: 6 tables ENABLE + FORCE (regression)",
     )
     const fns = await su.query(`SELECT proname FROM pg_proc WHERE proname IN ('app_is_superadmin','app_tenant_matches','app_user_matches','app_tenant_or_superadmin')`)
@@ -666,7 +672,7 @@ async function main() {
       let crossCreateBlocked = false
       const target = spec.crossTarget === "C" ? instC : instB
       const dep = spec.crossTarget === "C" ? { planId: depA.planId, parentId: users.parA, studentId: users.studA } : depB
-      const { columns, values } = spec.insert(target, "X", dep, "xcreate")
+      const { columns, values } = spec.insert(target, "B", dep, "xcreate")
       try {
         await app.query(`INSERT INTO "${spec.table}" (${columns}) VALUES (${columns.split(",").map((_, i) => `$${i + 1}`).join(",")})`, values)
       } catch {
@@ -760,17 +766,25 @@ async function main() {
         await app.query("COMMIT")
         assert(own >= 1 && cross.rowCount === 0 && all >= 2, `[re-run] ${table}: tenant read OK / cross write rejected / platform bypass OK`)
       }
-      const flags2 = await su.query(`SELECT relforcerowsecurity FROM pg_class WHERE relname = ANY($1)`, [EXTENDED_TABLES.map((t) => t.table)])
+      const flags2 = await su.query<{ relforcerowsecurity: boolean }>(`SELECT relforcerowsecurity FROM pg_class WHERE relname = ANY($1)`, [EXTENDED_TABLES.map((t) => t.table)])
       assert(
-        flags2.rows.length === 23 && flags2.rows.every((r: any) => !r.relforcerowsecurity),
+        flags2.rows.length === 23 && flags2.rows.every((r) => !r.relforcerowsecurity),
         "FORCE ROW LEVEL SECURITY remains WITHHELD on the extended family (operator action)",
       )
     }
 
-    await app.end()
-  try {
-    await su.end()
-  } catch {}
+    // Tear down the Prisma-style app client while still inside the try scope
+    // (it is declared inside this block); the embedded cluster cleanup follows
+    // in the finally below.
+    try {
+      await app.end()
+    } catch {}
+
+  } finally {
+    // ---- Teardown ----------------------------------------------------------
+    try {
+      await su.end()
+    } catch {}
     await pg.dropDatabase(DB).catch(() => {})
     await pg.stop().catch(() => {})
     rmSync(WORK, { recursive: true, force: true })

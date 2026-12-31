@@ -4,7 +4,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   /* config options here */
   typescript: {
-    ignoreBuildErrors: true,
+    // All pre-existing type errors are fixed; the build now fails on type errors.
+    ignoreBuildErrors: false,
   },
   reactStrictMode: false,
   async rewrites() {

@@ -57,7 +57,6 @@ async function main() {
     const counts: Record<string, number> = {}
     for (const model of ["user", "institution", "studentProfile", "crmLead", "admissionApplication", "institutionTask", "platformJob"] as const) {
       try {
-        // @ts-expect-error dynamic model access across client versions
         counts[model] = await backup[model].count()
       } catch {
         counts[model] = -1 // model not present in this backup vintage
@@ -74,7 +73,6 @@ async function main() {
       const liveCounts: Record<string, number> = {}
       for (const model of Object.keys(counts)) {
         try {
-          // @ts-expect-error dynamic model access across client versions
           liveCounts[model] = await live[model].count()
         } catch {
           liveCounts[model] = -1
@@ -89,7 +87,6 @@ async function main() {
       const liveCounts: Record<string, number> = {}
       for (const model of Object.keys(counts)) {
         try {
-          // @ts-expect-error dynamic model access across client versions
           liveCounts[model] = await live[model].count()
         } catch {
           liveCounts[model] = -1

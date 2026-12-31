@@ -275,3 +275,66 @@ export function renderEmailTemplate(
 
   return { subject, text, html }
 }
+
+/**
+ * Phase 9 — render SYSTEM-authored transactional messages for background jobs
+ * (appointment / assessment reminders). Unlike renderEmailTemplate — which
+ * renders institution-EDITABLE templates from the emailTemplates setting —
+ * these messages are authored by the platform and cannot be edited by
+ * institutions. Copy intentionally mirrors the existing
+ * APPOINTMENT_APPROACHING workflow sweep wording ("Upcoming appointment: …").
+ * Plain text only; values are interpolated defensively (nullish/blank → "").
+ */
+export type TransactionalRenderValues = Record<string, string | number | null | undefined>
+
+export function renderTransactionalTemplate(
+  templateKey: string,
+  brand: { institutionName?: string | null },
+  values: TransactionalRenderValues = {},
+): { subject: string; text: string } {
+  const v = (key: string, fallback = ""): string => {
+    const raw = values[key]
+    const str = raw === null || raw === undefined ? "" : String(raw)
+    return str.trim() !== "" ? str : fallback
+  }
+  const institutionName = v("institutionName") || (brand.institutionName ?? "").trim() || "EduCompass"
+  const portalUrl = v("portalUrl")
+  const portalLine = portalUrl ? `\n\nContinue in your portal: ${portalUrl}` : ""
+
+  switch (templateKey) {
+    case "APPOINTMENT_REMINDER":
+      return {
+        subject: `Upcoming appointment: ${v("appointmentTitle")}`,
+        text: [
+          `Hi ${v("studentName", "there")},`,
+          "",
+          `Your appointment "${v("appointmentTitle")}" at ${institutionName} is scheduled for ${v("appointmentDate")} (${v("meetingMode", "in person")}).`,
+          v("locationOrLink") ? `Location / link: ${v("locationOrLink")}` : "",
+          `Counsellor: ${v("counsellorName")}`,
+          portalLine,
+        ]
+          .filter((line) => line !== "")
+          .join("\n"),
+      }
+    case "ASSESSMENT_REMINDER": {
+      const days = Number(v("daysPending", "1"))
+      const daysText = Number.isFinite(days) && days === 1 ? "1 day" : `${Number.isFinite(days) ? days : 1} days`
+      return {
+        subject: `Assessment pending: ${v("assessmentName")}`,
+        text: [
+          `Hi ${v("studentName", "there")},`,
+          "",
+          `You booked "${v("assessmentName")}" at ${institutionName} ${daysText} ago and it is still waiting for you.`,
+          portalLine,
+        ]
+          .filter((line) => line !== "")
+          .join("\n"),
+      }
+    }
+    default:
+      return {
+        subject: `Notification from ${institutionName}`,
+        text: `You have a new notification from ${institutionName}.${portalLine}`,
+      }
+  }
+}
