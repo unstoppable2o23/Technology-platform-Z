@@ -384,6 +384,7 @@ async function main() {
     // ---- Per-family rows for institutions A and B --------------------------
     const deps: Record<"A" | "B" | "C", Record<string, string>> = { A: {}, B: {}, C: {} }
     const seedIds: Record<string, { A: string; B: string }> = {}
+    for (const spec of EXTENDED_TABLES) seedIds[spec.table] = { A: "", B: "" }
     // Institution C has NO business rows (it is only a cross-create target),
     // but the cross-create payloads for the per-institution-UNIQUE tables must
     // reference VALID dependencies — otherwise a Prisma validation error would
@@ -656,7 +657,9 @@ async function main() {
       })
       assert(bGuc === instB.id, "second sequential transaction sees ONLY its own institution GUC (no A-to-B leak)", `GUC=${JSON.stringify(bGuc)}`)
       const bScope = await asTenant(instB.id, (tx) => txFn(tx).cRMLead.count())
-      assert(bScope === 1, "second sequential transaction resolves exactly tenant B's scope (A's rows stay hidden)", `saw ${bScope}`)
+      // B's scope = its seeded lead + the Super-Admin-bypass lead created in
+      // section D (both institution B) — but NEVER tenant A's lead.
+      assert(bScope === 2, "second sequential transaction resolves exactly tenant B's scope (A's rows stay hidden)", `saw ${bScope}`)
     }
 
     // ---- 11. Jobs (real runner, child process) -------------------------------
