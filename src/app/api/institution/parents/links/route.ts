@@ -5,11 +5,11 @@
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
 import { crmErrorResponse, paginationParams } from "@/lib/crm/api"
 import { requireParentEngagementAccess } from "@/lib/crm/access"
 import { inviteParent } from "@/lib/crm/parents"
 import { requestMeta } from "@/lib/tenant/audit"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { PARENT_RELATIONSHIPS, PARENT_ACCESS_SCOPES } from "@/lib/crm/constants"
 import { assertRateLimit } from "@/lib/rate-limit"
 import { z } from "zod"
@@ -26,24 +26,28 @@ export async function GET(req: Request) {
     const where: Record<string, unknown> = { institutionId: access.institution.id }
     if (status) where.status = status
 
-    const [total, links] = await Promise.all([
-      db.parentStudentLink.count({ where }),
-      db.parentStudentLink.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip,
-        take,
-        include: {
-          parent: { select: { id: true, name: true, email: true } },
-          student: { select: { id: true, name: true, email: true } },
-        },
-      }),
-    ])
+    // PHASE 9 (WP-3b): ParentStudentLink is RLS-family — read on the tenant
+    // transaction client.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const [total, links] = await Promise.all([
+        tx.parentStudentLink.count({ where }),
+        tx.parentStudentLink.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          skip,
+          take,
+          include: {
+            parent: { select: { id: true, name: true, email: true } },
+            student: { select: { id: true, name: true, email: true } },
+          },
+        }),
+      ])
 
-    return NextResponse.json({
-      links,
-      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
-      availableScopes: PARENT_ACCESS_SCOPES,
+      return NextResponse.json({
+        links,
+        pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+        availableScopes: PARENT_ACCESS_SCOPES,
+      })
     })
   } catch (e) {
     return crmErrorResponse(e)
@@ -64,26 +68,31 @@ export async function POST(req: Request) {
     assertRateLimit(`parent-invite:${access.user.id}`, 10, 60_000)
 
     const body = schema.parse(await req.json())
-    const result = await inviteParent(
-      {
-        institutionId: access.institution.id,
-        studentUserId: body.studentUserId,
-        parentUserId: body.parentUserId,
-        relationship: body.relationship,
-        accessScope: body.accessScope,
-        invitedByUserId: access.user.id,
-      },
-      meta,
-    )
-    if (!result.ok) {
-      return NextResponse.json({ error: "VALIDATION", message: result.error }, { status: 400 })
-    }
+    // PHASE 9 (WP-3b): the invite lifecycle (memberships + link + audit) runs
+    // inside the tenant transaction so RLS sees the GUC.
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const result = await inviteParent(
+        {
+          institutionId: access.institution.id,
+          studentUserId: body.studentUserId,
+          parentUserId: body.parentUserId,
+          relationship: body.relationship,
+          accessScope: body.accessScope,
+          invitedByUserId: access.user.id,
+        },
+        meta,
+        tx,
+      )
+      if (!result.ok) {
+        return NextResponse.json({ error: "VALIDATION", message: result.error }, { status: 400 })
+      }
 
-    // the raw token is returned ONCE — only its hash is stored
-    return NextResponse.json(
-      { linkId: result.linkId, invitationToken: result.invitationToken, expiresAt: result.expiresAt },
-      { status: 201 },
-    )
+      // the raw token is returned ONCE — only its hash is stored
+      return NextResponse.json(
+        { linkId: result.linkId, invitationToken: result.invitationToken, expiresAt: result.expiresAt },
+        { status: 201 },
+      )
+    })
   } catch (e) {
     return crmErrorResponse(e)
   }

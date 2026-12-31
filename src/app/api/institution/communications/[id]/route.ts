@@ -2,19 +2,23 @@
 // PHASE 6 — Communication detail + cancellation of scheduled sends
 // GET   /api/institution/communications/[id]
 // PATCH /api/institution/communications/[id]  (action: cancel — scheduled only)
+//
+// PHASE 9 (WP-3b) — RLS rewiring: tenant-owned reads/writes run on the
+// withUserTransaction client (tenant GUC set); guards stay outside.
 // ============================================================================
 
 import { NextResponse } from "next/server"
-import { db } from "@/lib/db"
+import type { Prisma } from "@prisma/client"
 import { crmErrorResponse } from "@/lib/crm/api"
 import { requireCommunicationsAccess } from "@/lib/crm/access"
 import { requestMeta, logTenantAudit } from "@/lib/tenant/audit"
+import { withUserTransaction } from "@/lib/tenant/client"
 import { z } from "zod"
 
 export const dynamic = "force-dynamic"
 
-async function load(id: string, institutionId: string) {
-  const rec = await db.communicationRecord.findUnique({
+async function load(tx: Prisma.TransactionClient, id: string, institutionId: string) {
+  const rec = await tx.communicationRecord.findUnique({
     where: { id },
     include: { createdBy: { select: { id: true, name: true } } },
   })
@@ -27,8 +31,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     const access = await requireCommunicationsAccess()
     const { id } = await params
-    const record = await load(id, access.institution.id)
-    return NextResponse.json({ record })
+
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const record = await load(tx, id, access.institution.id)
+      return NextResponse.json({ record })
+    })
   } catch (e) {
     return crmErrorResponse(e)
   }
@@ -41,30 +48,34 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const access = await requireCommunicationsAccess()
     const { id } = await params
     const meta = requestMeta(req)
-    const record = await load(id, access.institution.id)
 
     const body = schema.parse(await req.json())
-    if (record.status !== "SCHEDULED") {
-      return NextResponse.json({ error: "VALIDATION", message: "Only scheduled communications can be cancelled" }, { status: 400 })
-    }
 
-    const updated = await db.communicationRecord.update({
-      where: { id: record.id },
-      data: { status: "CANCELLED" },
+    return withUserTransaction(access.user.id, access.institution.id, async (tx) => {
+      const record = await load(tx, id, access.institution.id)
+
+      if (record.status !== "SCHEDULED") {
+        return NextResponse.json({ error: "VALIDATION", message: "Only scheduled communications can be cancelled" }, { status: 400 })
+      }
+
+      const updated = await tx.communicationRecord.update({
+        where: { id: record.id },
+        data: { status: "CANCELLED" },
+      })
+
+      await logTenantAudit({
+        institutionId: access.institution.id,
+        actorUserId: access.user.id,
+        action: "COMMUNICATION_CANCELLED",
+        entityType: "CommunicationRecord",
+        entityId: record.id,
+        oldValue: { status: record.status },
+        newValue: { status: "CANCELLED" },
+        ...meta,
+      }, tx)
+
+      return NextResponse.json({ record: updated })
     })
-
-    await logTenantAudit({
-      institutionId: access.institution.id,
-      actorUserId: access.user.id,
-      action: "COMMUNICATION_CANCELLED",
-      entityType: "CommunicationRecord",
-      entityId: record.id,
-      oldValue: { status: record.status },
-      newValue: { status: "CANCELLED" },
-      ...meta,
-    })
-
-    return NextResponse.json({ record: updated })
   } catch (e) {
     return crmErrorResponse(e)
   }
