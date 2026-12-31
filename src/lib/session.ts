@@ -1,6 +1,5 @@
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
-import { db } from "@/lib/db"
 import { withUserTransaction } from "@/lib/tenant/client"
 import { getUserPermissions, hasFeature } from "@/lib/permissions"
 import type { RoleKey } from "@/lib/permissions"
