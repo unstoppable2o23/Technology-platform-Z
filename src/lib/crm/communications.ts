@@ -79,6 +79,7 @@ export async function brandingSnapshot(institutionId: string): Promise<{
 export type Recipient = {
   userId?: string | null
   email?: string | null
+  phone?: string | null
   label: string
 }
 
@@ -94,6 +95,10 @@ export type PrepareCommunicationInput = {
   relatedLeadId?: string | null
   relatedApplicationId?: string | null
   createdById: string
+  /** Machine-readable purpose (system jobs), recorded in the delivery log. */
+  templateKey?: string | null
+  /** Idempotency marker recorded in the delivery log (reminder jobs). */
+  deliveryMarker?: string | null
 }
 
 export type PreparedCommunication = {
@@ -158,6 +163,10 @@ export async function prepareCommunication(
       recipientCount: input.recipients.length,
       deliveryLog: JSON.stringify({
         note: deliveryNote,
+        // Optional provenance fields for system/reminder jobs — additive keys,
+        // consumed by the reminder idempotency scan (reminderAlreadySent).
+        ...(input.deliveryMarker ? { deliveryMarker: input.deliveryMarker } : {}),
+        ...(input.templateKey ? { templateKey: input.templateKey } : {}),
         perRecipient: input.recipients.slice(0, 500).map((r) => ({
           label: r.label,
           email: r.email ?? null,
@@ -183,6 +192,35 @@ export async function prepareCommunication(
     status: record.status,
     recipientCount: record.recipientCount,
     deliveryNote,
+  }
+}
+
+export type CommunicationConfig = {
+  /** Reminder scan window in hours — appointments starting inside it get reminders. */
+  reminderHoursAhead: number
+  email: { sendable: boolean }
+  sms: { sendable: boolean }
+  whatsapp: { sendable: boolean }
+}
+
+/**
+ * Phase 9 — communication capability snapshot for background reminder jobs.
+ * Values are HONEST and derived from what actually exists:
+ *   • EMAIL / SMS are sendable only when a real provider is configured — the
+ *     same providerStatuses() check prepareCommunication applies, so a channel
+ *     the job skips never produces a record, and one it attempts is still
+ *     honestly recorded as NO_PROVIDER_CONFIGURED if delivery cannot happen.
+ *   • WHATSAPP is never sendable — no provider adapter exists in this codebase.
+ *   • reminderHoursAhead defaults to 24, matching the APPOINTMENT_APPROACHING
+ *     workflow sweep default (no per-institution setting exists yet).
+ */
+export async function getCommunicationConfig(_institutionId: string): Promise<CommunicationConfig> {
+  const providers = providerStatuses()
+  return {
+    reminderHoursAhead: 24,
+    email: { sendable: providers.find((p) => p.channel === "EMAIL")?.configured ?? false },
+    sms: { sendable: providers.find((p) => p.channel === "SMS")?.configured ?? false },
+    whatsapp: { sendable: false },
   }
 }
 
