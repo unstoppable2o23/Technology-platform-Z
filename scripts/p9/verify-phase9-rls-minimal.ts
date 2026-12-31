@@ -423,6 +423,9 @@ type TableSpec = {
   updateField: string
   expectedOwn?: number
   expectedAll?: number
+  /** Rows visible to a GUC-less connection — platform_jobs keeps its
+   * legacy-parity NULL-institution row (phase3 parity rule). */
+  expectedPlain?: number
   crossTarget?: "B" | "C"
 }
 
@@ -469,9 +472,12 @@ const EXTENDED_TABLES: TableSpec[] = [
     insert: (inst, _k, dep) => ({ columns: `"id","institutionId","workflowId","trigger"`, values: [uid("exec"), inst, dep.workflowId, "LEAD_CREATED"] }) },
   { table: "ImportJob", updateField: "status",
     insert: (inst, k) => ({ columns: `"id","institutionId","entityType","fileName","format"`, values: [uid("imp"), inst, "STUDENT", `students-${k}.csv`, "CSV"] }) },
-  { table: "OnboardingProgress", updateField: "completedCount", crossTarget: "C",
+  { table: "OnboardingProgress", updateField: "steps", crossTarget: "C",
+    // updateField must be a TEXT column: the matrix UPDATEs literal 'rls-probe'
+    // / 'hacked' values, and completedCount is INTEGER — a text literal there
+    // crashes the run with "invalid input syntax for type integer".
     insert: (inst) => ({ columns: `"id","institutionId","steps","completedCount"`, values: [uid("onb"), inst, "[]", 2] }) },
-  { table: "platform_jobs", updateField: "lastError", expectedOwn: 2, expectedAll: 3,
+  { table: "platform_jobs", updateField: "lastError", expectedOwn: 2, expectedAll: 3, expectedPlain: 1,
     insert: (inst, k) => ({ columns: `"id","name","institutionId","payload"`, values: [uid("job"), `p9_rls_seed_${k}`, inst, "{}"] }) },
 ]
 
@@ -503,10 +509,6 @@ function section(t: string) {
 type PgClient = {
   connect: () => Promise<void>
   end: () => Promise<void>
-  /** Connection config fields the pool client mutates to re-point at the app role. */
-  user: string
-  password: string
-  database: string
   query: <R = any>(sql: string, values?: unknown[]) => Promise<{ rows: R[]; rowCount: number | null }>
 }
 
@@ -579,10 +581,21 @@ async function main() {
     await su.query(`GRANT USAGE ON SCHEMA public TO app`)
     await su.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app`)
 
-    const app = pg.getPgClient(DB) as PgClient
-    app.user = "app"
-    app.password = "app"
-    app.database = DB
+    // App-role client. NOTE: mutating an existing pg Client's user/password
+    // does NOT re-point the connection — the startup message is built from the
+    // ConnectionParameters snapshot captured at construction time, so the old
+    // "getPgClient + mutate fields" trick silently connected as user
+    // "postgres" with the app password and failed authentication. Build a
+    // dedicated Client with the app role instead.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Client } = require("pg") as typeof import("pg")
+    const app = new Client({
+      user: "app",
+      password: "app",
+      port: PORT,
+      host: "localhost",
+      database: DB,
+    }) as unknown as PgClient
     await app.connect()
 
     const phase2Path = firstExisting(SQL_PHASE2_CANDIDATES)
@@ -649,7 +662,10 @@ async function main() {
 
       await beginWith([])
       const plain = await countIn(spec.table)
-      assert(plain === 0, `${tag}: zero rows without any GUC`, `saw ${plain}`)
+      // platform_jobs keeps a legacy-parity NULL-institution row that is
+      // VISIBLE without any GUC — every other family is fully hidden.
+      const expectedPlain = spec.expectedPlain ?? 0
+      assert(plain === expectedPlain, `${tag}: exactly ${expectedPlain} row(s) visible without any GUC`, `saw ${plain}`)
       await app.query("COMMIT")
 
       await beginWith([["app.current_institution_id", instA]])
