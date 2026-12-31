@@ -251,7 +251,8 @@ export async function markPaymentPaidAndFulfil(
     rawSnapshot?: string | null
   },
 ) {
-  return db.$transaction(async (tx) => {
+  return db.$transaction(
+    async (tx) => {
     const payment = await tx.payment.findUnique({ where: { id: paymentId } })
     if (!payment) throw new PaymentServiceError("PAYMENT_NOT_FOUND", "Payment not found", 404)
 
@@ -284,8 +285,10 @@ export async function markPaymentPaidAndFulfil(
     }
 
     if (subscription) {
-      // Renewal (or paid plan change) — renewSubscription re-snapshots terms.
-      subscription = await db.$transaction(async () => renewSubscriptionLocal(tx, subscription!.id))
+      // Renewal (or paid plan change) — renewSubscriptionLocal re-snapshots
+      // terms INSIDE this transaction (no nested db.$transaction — that
+      // deadlocks the outer one against the connection pool).
+      subscription = await renewSubscriptionLocal(tx, subscription.id)
     } else if (rawOrder.planId) {
       // First purchase — assign the plan as a PAID subscription (no trial).
       subscription = await assignSubscriptionLocal(tx, payment.institutionId, rawOrder.planId, rawOrder.billingInterval as BillingInterval)
@@ -297,7 +300,7 @@ export async function markPaymentPaidAndFulfil(
       const totals = computeInvoiceTotals(subscription.baseAmountMinor, subscription.discountPercent, gst)
       const invoice = await tx.invoice.findFirst({ where: { paymentId: payment.id } })
       if (!invoice) {
-        await tx.invoice.create({
+        const createdInvoice = await tx.invoice.create({
           data: {
             number: await allocateInvoiceNumber(gst.invoicePrefix),
             institutionId: payment.institutionId,
@@ -322,11 +325,17 @@ export async function markPaymentPaidAndFulfil(
             paymentRef: opts.providerPaymentId ?? payment.id,
           },
         })
+        // Link payment -> invoice (one invoice per payment; refunds follow it).
+        await tx.payment.update({ where: { id: payment.id }, data: { invoiceId: createdInvoice.id } })
       }
     }
 
     return { payment: updated, alreadyProcessed: false, subscriptionId: subscription?.id ?? null }
-  })
+    },
+    // The pipeline issues several dependent queries (renewal + invoice
+    // allocation + snapshots); give interactive transactions comfortable room.
+    { timeout: 20_000 },
+  )
 }
 
 // Local (transaction-scoped) helpers — reuse the audited services' logic via

@@ -94,7 +94,70 @@ export const subscriptionPlanInputSchema = z.object({
 
 export type SubscriptionPlanInput = z.infer<typeof subscriptionPlanInputSchema>
 
-export const planUpdateSchema = subscriptionPlanInputSchema.partial().extend({
+/**
+ * UPDATE schema — deliberately NOT `subscriptionPlanInputSchema.partial()`:
+ * in zod v4, .partial() on fields carrying .default() still materialises the
+ * default for MISSING keys, which would silently reset unspecified fields to
+ * their defaults (prices -> 0, limits -> -1, modules -> []). This schema is
+ * truly partial: an absent key stays absent and is never written.
+ */
+const optionalPriceSchema = z
+  .union([z.number(), z.string()])
+  .optional()
+  .transform((v, ctx) => {
+    if (v === undefined || v === null) return undefined
+    const minor = parseMajorToMinor(v)
+    if (minor === null) {
+      ctx.addIssue({ code: "custom", message: "Invalid price value" })
+      return z.NEVER
+    }
+    return minor
+  })
+
+const optionalModulesSchema = z
+  .array(z.string())
+  .optional()
+  .transform((mods, ctx) => {
+    if (mods === undefined) return undefined
+    const invalid = mods.filter((m) => !isInstitutionModuleKey(m))
+    if (invalid.length > 0) {
+      ctx.addIssue({ code: "custom", message: `Unknown module keys: ${invalid.join(", ")}` })
+      return z.NEVER
+    }
+    return MODULE_KEYS.filter((k) => mods.includes(k))
+  })
+
+export const planUpdateSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(40)
+    .regex(/^[A-Z0-9_-]+$/, "Plan code must be UPPERCASE letters, digits, - or _")
+    .transform((v) => v.toUpperCase())
+    .optional(),
+  name: z.string().trim().min(2).max(80).optional(),
+  description: z.string().trim().max(2000).optional().nullable(),
+  monthlyPrice: optionalPriceSchema,
+  annualPrice: optionalPriceSchema,
+  currency: z
+    .string()
+    .trim()
+    .length(3)
+    .transform((v) => v.toUpperCase())
+    .refine((v) => /^[A-Z]{3}$/.test(v), "Currency must be a 3-letter ISO code (INR initially)")
+    .optional(),
+  trialDays: z.number().int().min(0).max(365).optional(),
+  maxStudents: limitSchema.optional(),
+  maxCounsellors: limitSchema.optional(),
+  maxAdmins: limitSchema.optional(),
+  maxStorageMb: limitSchema.optional(),
+  maxMonthlyAssessments: limitSchema.optional(),
+  enabledModules: optionalModulesSchema,
+  supportLevel: z.enum(SUPPORT_LEVELS).optional(),
+  customDomainAllowed: z.boolean().optional(),
+  whiteLabelAllowed: z.boolean().optional(),
+  displayOrder: z.number().int().min(0).max(9999).optional(),
   status: z
     .string()
     .refine(isPlanStatus, "Invalid plan status")
