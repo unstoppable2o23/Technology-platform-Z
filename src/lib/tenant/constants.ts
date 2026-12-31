@@ -333,6 +333,23 @@ export const INSTITUTION_SETTING_KEYS = {
   // TenantAuditLog rows for this institution are pruned by the
   // audit_retention_prune job. Unset = keep forever (default, honest).
   PRIVACY_AUDIT_RETENTION_DAYS: "privacy.audit_retention_days",
+  // ---- Phase 9 — communication provider configuration -------------------------
+  // Per-institution switches over the platform-level adapters in
+  // src/lib/crm/communications.ts. String values, same InstitutionSetting KV
+  // pattern as branding/privacy. SEMANTICS (matching InstitutionModule):
+  //   • Absence of the row = channel ENABLED (platform defaults win).
+  //   • Value "false"/"0" (case-insensitive) = channel DISABLED for this
+  //     institution — sends then FAIL terminally with the documented reason
+  //     "<CHANNEL> channel disabled in institution communication settings".
+  //   • comm_reminder_hours_ahead: integer hours (1–168) for the appointment
+  //     reminder window; unset = 24.
+  //   • comm_email_provider: "SMTP" | "RESEND" — explicit per-institution
+  //     preference; when absent the env-based precedence (SMTP first) applies.
+  COMM_EMAIL_ENABLED: "comm.email_enabled",
+  COMM_SMS_ENABLED: "comm.sms_enabled",
+  COMM_WHATSAPP_ENABLED: "comm.whatsapp_enabled",
+  COMM_REMINDER_HOURS_AHEAD: "comm.reminder_hours_ahead",
+  COMM_EMAIL_PROVIDER: "comm.email_provider",
 } as const
 export type InstitutionSettingKey = (typeof INSTITUTION_SETTING_KEYS)[keyof typeof INSTITUTION_SETTING_KEYS]
 

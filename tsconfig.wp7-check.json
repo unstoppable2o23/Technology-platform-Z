@@ -1,0 +1,13 @@
+// WP-7 TEMPORARY type-check harness (not part of the build).
+// Reason: scripts/p9/verify-phase9-rls-minimal.ts (owned by WP-3a) currently
+// carries a syntax error (TS1472) that makes `tsc --noEmit` abort before any
+// semantic checking, silently masking type errors project-wide. This config
+// excludes that file so the rest of the project can be honestly type-checked.
+// Delete when the owning agent fixes the file.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false
+  },
+  "exclude": ["node_modules", "scripts/p9/verify-phase9-rls-minimal.ts"]
+}
