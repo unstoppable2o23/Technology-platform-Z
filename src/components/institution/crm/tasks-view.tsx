@@ -135,7 +135,7 @@ export function TasksView() {
             <CardContent className="pt-2">
               {listQ.isLoading ? (
                 <div className="space-y-2 py-3">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
-              ) : (listQ.data?.tasks.length ?? 0) === 0 ? (
+              ) : !listQ.data || (listQ.data?.tasks.length ?? 0) === 0 ? (
                 <div className="py-10 text-center">
                   <CheckSquare className="mx-auto h-10 w-10 text-muted-foreground/40" />
                   <p className="mt-3 text-sm font-medium">No tasks found</p>
@@ -182,7 +182,7 @@ export function TasksView() {
         <TabsContent value="workload">
           <Card>
             <CardContent className="pt-3">
-              {(workloadQ.data?.workload.length ?? 0) === 0 ? (
+              {!workloadQ.data || (workloadQ.data?.workload.length ?? 0) === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">Workload view requires the tasks_manage permission.</p>
               ) : (
                 <Table>
@@ -344,7 +344,7 @@ function TaskDialog({ id, canManage, onClose, onChanged }: { id: string; canMana
   }
 
   const t = detailQ.data?.task
-  if (!t) return null
+  if (!detailQ.data || !t) return null
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>

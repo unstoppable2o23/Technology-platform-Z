@@ -117,7 +117,7 @@ export function DocumentsView() {
         <CardContent className="pt-2">
           {listQ.isLoading ? (
             <div className="space-y-2 py-3">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
-          ) : (listQ.data?.documents.length ?? 0) === 0 ? (
+          ) : !listQ.data || (listQ.data?.documents.length ?? 0) === 0 ? (
             <div className="py-10 text-center">
               <FolderLock className="mx-auto h-10 w-10 text-muted-foreground/40" />
               <p className="mt-3 text-sm font-medium">No documents found</p>

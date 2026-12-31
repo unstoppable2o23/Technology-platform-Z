@@ -254,7 +254,7 @@ export function CrmLeadsView() {
             </div>
           ) : listQ.isError ? (
             <div className="py-8 text-center text-sm text-rose-600">{String(listQ.error.message)}</div>
-          ) : listQ.data.leads.length === 0 ? (
+          ) : !listQ.data || listQ.data.leads.length === 0 ? (
             <div className="py-10 text-center">
               <Users className="mx-auto h-10 w-10 text-muted-foreground/40" />
               <p className="mt-3 text-sm font-medium">No leads yet</p>
@@ -630,7 +630,7 @@ function LeadDetailDialog({ leadId, onClose, onChanged, canManageAll, staff }: {
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {detailQ.isLoading || !lead ? (
+        {detailQ.isLoading || !detailQ.data || !lead ? (
           <div className="space-y-3 py-3">
             <Skeleton className="h-6 w-40" />
             <Skeleton className="h-24 w-full" />

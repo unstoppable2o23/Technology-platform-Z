@@ -122,7 +122,7 @@ export function AdmissionsView() {
             <div className="space-y-2 py-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
           ) : listQ.isError ? (
             <div className="py-8 text-center text-sm text-rose-600">{String(listQ.error.message)}</div>
-          ) : listQ.data.applications.length === 0 ? (
+          ) : !listQ.data || listQ.data.applications.length === 0 ? (
             <div className="py-10 text-center">
               <ClipboardList className="mx-auto h-10 w-10 text-muted-foreground/40" />
               <p className="mt-3 text-sm font-medium">No applications</p>
@@ -364,7 +364,7 @@ function ApplicationDetailDialog({ id, canDecide, onClose, onChanged }: {
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        {detailQ.isLoading || !app ? (
+        {detailQ.isLoading || !detailQ.data || !app ? (
           <div className="space-y-3 py-3"><Skeleton className="h-6 w-44" /><Skeleton className="h-32 w-full" /></div>
         ) : (
           <>

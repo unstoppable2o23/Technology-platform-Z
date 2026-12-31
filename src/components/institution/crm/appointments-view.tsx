@@ -261,20 +261,9 @@ function AppointmentDialog({ id, onClose, onChanged }: { id: string; onClose: ()
   const [cancelReason, setCancelReason] = React.useState("")
   const [session, setSession] = React.useState({ summary: "", notes: "", outcome: "", followUpRequired: false })
 
-  const detailQ = useQuery({
-    queryKey: ["appointment", id],
-    queryFn: () =>
-      fetchJson<{ appointment: Appointment & { timezone: string; cancelledReason?: string | null }; sessions?: Array<{ id: string; summary: string; createdAt: string }> }>(
-        `/api/institution/appointments/${id}`,
-      ).catch(async (e) => {
-        // detail endpoint does not exist as GET — fall back to list data
-        throw e
-      }),
-  }).catch(() => ({ data: undefined, isLoading: false, isError: false }))
-
   // The appointment detail comes from the calendar payload cached by react-query
   const listData = qc.getQueryData(["appointments"]) as { appointments?: Appointment[] } | undefined
-  const appointment = (listData?.appointments ?? []).find((a) => a.id === id) ?? detailQ.data?.appointment
+  const appointment = (listData?.appointments ?? []).find((a) => a.id === id)
 
   const act = async (action: string, extra: Record<string, unknown> = {}) => {
     try {

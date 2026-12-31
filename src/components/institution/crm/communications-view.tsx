@@ -132,7 +132,7 @@ export function CommunicationsView() {
         <CardContent className="pt-2">
           {listQ.isLoading ? (
             <div className="space-y-2 py-3">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
-          ) : (listQ.data?.records.length ?? 0) === 0 ? (
+          ) : !listQ.data || (listQ.data?.records.length ?? 0) === 0 ? (
             <div className="py-10 text-center">
               <MessageSquare className="mx-auto h-10 w-10 text-muted-foreground/40" />
               <p className="mt-3 text-sm font-medium">No communications yet</p>
