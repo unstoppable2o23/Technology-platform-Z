@@ -276,65 +276,235 @@ export function renderEmailTemplate(
   return { subject, text, html }
 }
 
+// ============================================================================
+// Phase 9 (WP-7) — Typed TRANSACTIONAL template engine (pure, no DB access)
+// ============================================================================
+// Machine-rendered system messages (password recovery, reminders, receipts,
+// invitations, subscription alerts) rendered against the Phase 4 branded
+// visual language. CONTRACT, enforced everywhere:
+//   • Pure functions — no db / no env reads; deterministic output.
+//   • Every {{token}} is substituted; a MISSING value substitutes "" (never
+//     leaks a raw placeholder into a real email).
+//   • Everything is HTML-escaped — template injection / XSS is structurally
+//     impossible (same posture as the Phase 4 preview renderer above).
+//   • `brand` accepts the compose-time branding snapshot shape produced by
+//     brandingSnapshot() in src/lib/crm/communications.ts
+//     ({ institutionName, logoUrl, primaryColor }) — the same shape job
+//     handlers pass — so both the queue pipeline and direct callers render
+//     identical output.
+// ============================================================================
+
+export const TRANSACTIONAL_TEMPLATE_KEYS = [
+  "PASSWORD_RECOVERY",
+  "APPOINTMENT_REMINDER",
+  "ASSESSMENT_REMINDER",
+  "PAYMENT_RECEIPT",
+  "ONBOARDING_INVITE",
+  "SUBSCRIPTION_ALERT",
+] as const
+export type TransactionalTemplateKey = (typeof TRANSACTIONAL_TEMPLATE_KEYS)[number]
+
+export function isTransactionalTemplateKey(v: unknown): v is TransactionalTemplateKey {
+  return typeof v === "string" && (TRANSACTIONAL_TEMPLATE_KEYS as readonly string[]).includes(v)
+}
+
+/** Union of every token usable across the transactional catalogue. */
+export type TransactionalTemplateToken =
+  | "studentName"
+  | "institutionName"
+  | "portalUrl"
+  | "supportEmail"
+  | "resetUrl"
+  | "expiryMinutes"
+  | "appointmentTitle"
+  | "appointmentDate"
+  | "counsellorName"
+  | "meetingMode"
+  | "locationOrLink"
+  | "assessmentName"
+  | "daysPending"
+  | "planName"
+  | "amount"
+  | "periodEnd"
+  | "paymentRef"
+  | "invoiceUrl"
+  | "inviteeName"
+  | "roleLabel"
+  | "inviteUrl"
+  | "expiryDays"
+  | "statusReason"
+  | "footerText"
+
+export type TransactionalTemplateSpec = {
+  key: TransactionalTemplateKey
+  label: string
+  description: string
+  defaultSubject: string
+  defaultBody: string
+  tokens: readonly TransactionalTemplateToken[]
+}
+
+export const TRANSACTIONAL_TEMPLATES: Record<TransactionalTemplateKey, TransactionalTemplateSpec> = {
+  PASSWORD_RECOVERY: {
+    key: "PASSWORD_RECOVERY",
+    label: "Password recovery",
+    description: "Self-service password reset link (Phase 9 security completion).",
+    defaultSubject: "Reset your {{institutionName}} password",
+    defaultBody:
+      "Hi {{studentName}},\n\nWe received a request to reset the password for your {{institutionName}} account.\n\nSet a new password: {{resetUrl}}\n\nThis link is single-use and expires in {{expiryMinutes}} minutes. If you did not request a reset, you can safely ignore this email — your current password keeps working.\n\nNeed help? {{supportEmail}}\n\n— The {{institutionName}} team",
+    tokens: ["studentName", "institutionName", "resetUrl", "expiryMinutes", "supportEmail"],
+  },
+  APPOINTMENT_REMINDER: {
+    key: "APPOINTMENT_REMINDER",
+    label: "Appointment reminder",
+    description: "Pre-appointment reminder for counselling sessions (queue job appointment_reminders).",
+    defaultSubject: "Reminder: {{appointmentTitle}} — {{appointmentDate}}",
+    defaultBody:
+      "Hi {{studentName}},\n\nThis is a reminder for your {{meetingMode}} appointment with {{counsellorName}} at {{institutionName}}.\n\nWhen: {{appointmentDate}}\nWhat: {{appointmentTitle}}\nWhere: {{locationOrLink}}\n\nManage it in the portal: {{portalUrl}}\n\n— The {{institutionName}} team",
+    tokens: [
+      "studentName",
+      "institutionName",
+      "appointmentTitle",
+      "appointmentDate",
+      "counsellorName",
+      "meetingMode",
+      "locationOrLink",
+      "portalUrl",
+    ],
+  },
+  ASSESSMENT_REMINDER: {
+    key: "ASSESSMENT_REMINDER",
+    label: "Assessment reminder",
+    description: "Nudges a student about a purchased-but-not-attempted assessment (queue job assessment_reminders).",
+    defaultSubject: "Reminder: complete your {{assessmentName}} assessment",
+    defaultBody:
+      "Hi {{studentName}},\n\nYou purchased the {{assessmentName}} assessment on {{institutionName}} {{daysPending}} days ago and it has not been completed yet.\n\nStart or resume it here: {{portalUrl}}\n\n— The {{institutionName}} team",
+    tokens: ["studentName", "assessmentName", "institutionName", "daysPending", "portalUrl"],
+  },
+  PAYMENT_RECEIPT: {
+    key: "PAYMENT_RECEIPT",
+    label: "Payment receipt",
+    description: "Confirmation for a captured payment on an institution subscription.",
+    defaultSubject: "Payment received — {{amount}} ({{institutionName}})",
+    defaultBody:
+      "Hello,\n\nThank you — we received your payment of {{amount}} for the {{planName}} subscription of {{institutionName}}.\n\nPayment reference: {{paymentRef}}\nBilling period ends: {{periodEnd}}\nInvoice: {{invoiceUrl}}\n\nQuestions? {{supportEmail}}\n\n— The EduCompass billing team",
+    tokens: ["institutionName", "planName", "amount", "periodEnd", "paymentRef", "invoiceUrl", "supportEmail"],
+  },
+  ONBOARDING_INVITE: {
+    key: "ONBOARDING_INVITE",
+    label: "Onboarding invitation",
+    description: "Invites a staff member to join an institution portal (Phase 9 onboarding).",
+    defaultSubject: "You are invited to join {{institutionName}} on EduCompass",
+    defaultBody:
+      "Hi {{inviteeName}},\n\n{{institutionName}} invited you to join their EduCompass portal as {{roleLabel}}.\n\nAccept the invitation: {{inviteUrl}}\n\nThis invitation expires in {{expiryDays}} days. If you were not expecting it, contact {{supportEmail}}.\n\n— The {{institutionName}} team",
+    tokens: ["inviteeName", "institutionName", "roleLabel", "inviteUrl", "expiryDays", "supportEmail"],
+  },
+  SUBSCRIPTION_ALERT: {
+    key: "SUBSCRIPTION_ALERT",
+    label: "Subscription alert",
+    description: "Subscription lifecycle alert (activation, renewal, suspension, cancellation, payment failure).",
+    defaultSubject: "Subscription update for {{institutionName}} — {{planName}}",
+    defaultBody:
+      "Hello,\n\nThere is an update on the {{planName}} subscription for {{institutionName}}.\n\nCurrent period ends: {{periodEnd}}\nAmount: {{amount}}\n{{statusReason}}\n\nManage the subscription: {{portalUrl}}\nQuestions? {{supportEmail}}\n\n— The EduCompass billing team",
+    tokens: ["institutionName", "planName", "amount", "periodEnd", "statusReason", "portalUrl", "supportEmail"],
+  },
+}
+
 /**
- * Phase 9 — render SYSTEM-authored transactional messages for background jobs
- * (appointment / assessment reminders). Unlike renderEmailTemplate — which
- * renders institution-EDITABLE templates from the emailTemplates setting —
- * these messages are authored by the platform and cannot be edited by
- * institutions. Copy intentionally mirrors the existing
- * APPOINTMENT_APPROACHING workflow sweep wording ("Upcoming appointment: …").
- * Plain text only; values are interpolated defensively (nullish/blank → "").
+ * Substitute {{token}} placeholders. Missing/blank values become "" — a raw
+ * placeholder NEVER survives into rendered output. Numeric values are
+ * stringified (queue handlers pass e.g. daysPending as a number).
  */
-export type TransactionalRenderValues = Record<string, string | number | null | undefined>
+export function substituteTokens(
+  text: string,
+  values: Partial<Record<TransactionalTemplateToken, string | number>> = {},
+): string {
+  return text.replace(/\{\{\s*([a-zA-Z]+)\s*\}\}/g, (_m, k: string) => {
+    const v = (values as Record<string, string | number | undefined>)[k]
+    if (typeof v === "number") return String(v)
+    return typeof v === "string" ? v : ""
+  })
+}
 
+/** Compose-time brand snapshot shape (brandingSnapshot() in communications.ts). */
+export type TransactionalTemplateBrand = {
+  institutionName: string
+  logoUrl?: string | null
+  primaryColor?: string | null
+}
+
+const PLATFORM_PRIMARY = "#00754a" // Pantone 348 C — EduCompass emerald (Phase 4 default)
+const PLATFORM_SECONDARY = "#f0f5f2"
+const PLATFORM_BODY_TEXT = "#1f2937"
+const PLATFORM_FOOTER_TEXT = "#5a6b63"
+
+/**
+ * Generic branded HTML wrapper — the Phase 4 visual language (560px card on
+ * #f4f6f5, primary header bar with logo/institution name, body, secondary
+ * footer bar). Every dynamic value is escaped. Used by the Phase 9 dispatch
+ * core for ALL outbound EMAIL (institution comms + transactional sends) so
+ * HTML generation lives in exactly one place.
+ */
+export function renderBrandedHtml(
+  brand: TransactionalTemplateBrand,
+  subject: string,
+  bodyText: string,
+  footerText?: string,
+): string {
+  const displayName = brand.institutionName || "EduCompass"
+  const primary = /^#[0-9a-fA-F]{3,8}$/.test(brand.primaryColor ?? "") ? (brand.primaryColor as string) : PLATFORM_PRIMARY
+  const footer = footerText || "Powered by EduCompass"
+  const htmlBody = escapeHtml(bodyText).replace(/\n/g, "<br/>")
+  return [
+    `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;">`,
+    `<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e0e8e4;">`,
+    `<div style="padding:20px 28px;background:${escapeHtml(primary)};">`,
+    brand.logoUrl
+      ? `<img src="${escapeHtml(brand.logoUrl)}" alt="${escapeHtml(displayName)}" style="max-height:44px;display:block;"/>`
+      : `<span style="color:#ffffff;font-size:20px;font-weight:bold;">${escapeHtml(displayName)}</span>`,
+    `</div>`,
+    `<div style="padding:28px;color:${PLATFORM_BODY_TEXT};font-size:15px;line-height:1.65;">`,
+    `<p style="margin:0 0 12px;font-weight:600;">${escapeHtml(subject)}</p>`,
+    htmlBody,
+    `</div>`,
+    `<div style="padding:16px 28px;background:${PLATFORM_SECONDARY};color:${PLATFORM_FOOTER_TEXT};font-size:12px;">`,
+    escapeHtml(footer),
+    `</div>`,
+    `</div></body></html>`,
+  ].join("")
+}
+
+export type RenderedTransactionalTemplate = {
+  key: TransactionalTemplateKey
+  subject: string
+  text: string
+  html: string
+}
+
+/**
+ * Render one transactional template: substituted subject + plain text (+ the
+ * generic footer) and the branded HTML. Pure and fully escaped.
+ */
 export function renderTransactionalTemplate(
-  templateKey: string,
-  brand: { institutionName?: string | null },
-  values: TransactionalRenderValues = {},
-): { subject: string; text: string } {
-  const v = (key: string, fallback = ""): string => {
-    const raw = values[key]
-    const str = raw === null || raw === undefined ? "" : String(raw)
-    return str.trim() !== "" ? str : fallback
+  key: TransactionalTemplateKey,
+  brand: TransactionalTemplateBrand,
+  values: Partial<Record<TransactionalTemplateToken, string | number>> = {},
+): RenderedTransactionalTemplate {
+  const spec = TRANSACTIONAL_TEMPLATES[key]
+  const displayName = brand.institutionName || "EduCompass"
+  const merged: Partial<Record<TransactionalTemplateToken, string | number>> = {
+    ...values,
+    institutionName: values.institutionName || displayName,
+    portalUrl: values.portalUrl || "https://app.educompass.com",
+    supportEmail: values.supportEmail || "support@educompass.com",
   }
-  const institutionName = v("institutionName") || (brand.institutionName ?? "").trim() || "EduCompass"
-  const portalUrl = v("portalUrl")
-  const portalLine = portalUrl ? `\n\nContinue in your portal: ${portalUrl}` : ""
-
-  switch (templateKey) {
-    case "APPOINTMENT_REMINDER":
-      return {
-        subject: `Upcoming appointment: ${v("appointmentTitle")}`,
-        text: [
-          `Hi ${v("studentName", "there")},`,
-          "",
-          `Your appointment "${v("appointmentTitle")}" at ${institutionName} is scheduled for ${v("appointmentDate")} (${v("meetingMode", "in person")}).`,
-          v("locationOrLink") ? `Location / link: ${v("locationOrLink")}` : "",
-          `Counsellor: ${v("counsellorName")}`,
-          portalLine,
-        ]
-          .filter((line) => line !== "")
-          .join("\n"),
-      }
-    case "ASSESSMENT_REMINDER": {
-      const days = Number(v("daysPending", "1"))
-      const daysText = Number.isFinite(days) && days === 1 ? "1 day" : `${Number.isFinite(days) ? days : 1} days`
-      return {
-        subject: `Assessment pending: ${v("assessmentName")}`,
-        text: [
-          `Hi ${v("studentName", "there")},`,
-          "",
-          `You booked "${v("assessmentName")}" at ${institutionName} ${daysText} ago and it is still waiting for you.`,
-          portalLine,
-        ]
-          .filter((line) => line !== "")
-          .join("\n"),
-      }
-    }
-    default:
-      return {
-        subject: `Notification from ${institutionName}`,
-        text: `You have a new notification from ${institutionName}.${portalLine}`,
-      }
+  const subject = substituteTokens(spec.defaultSubject, merged)
+  const body = substituteTokens(spec.defaultBody, merged)
+  const footer = typeof merged.footerText === "string" && merged.footerText ? merged.footerText : "Powered by EduCompass"
+  return {
+    key,
+    subject,
+    text: `${body}\n\n—\n${footer}`,
+    html: renderBrandedHtml(brand, subject, body, footer),
   }
 }

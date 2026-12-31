@@ -12,10 +12,10 @@
 // Delivery honesty contract (never relaxed):
 //   • No provider configured  → CommunicationRecord status NO_PROVIDER_CONFIGURED,
 //     result.ok = false, and the caller must treat the message as NOT SENT.
-//   • Provider configured     → the provider adapter in
-//     src/lib/crm/communications.ts performs the real delivery (RESEND HTTP
-//     API / SMTP via nodemailer / Meta WhatsApp Cloud API). Failures are
-//     recorded and returned — never swallowed, never faked.
+//   • Provider configured     → the REAL Phase 9 adapters in
+//     src/lib/crm/communications.ts perform the delivery (RESEND HTTP API /
+//     SMTP via nodemailer). Failures are recorded and returned — never
+//     swallowed, never faked.
 //   • Every attempt (successful or not) leaves a CommunicationRecord audit row
 //     with the per-recipient delivery log.
 //
@@ -23,6 +23,12 @@
 // session-derived institution, or null for platform-level flows, which record
 // against the internal platform audit institution — never against a real
 // tenant). Institution ids coming from the browser are never trusted here.
+//
+// WP-7 rebuild note: the SIGNATURE of sendTransactionalEmail is unchanged
+// (TransactionalEmailInput → Promise<TransactionalSendResult>); only the
+// internals were upgraded — the templateKey now flows into the record's
+// delivery log, and provider/providerMessageId report the REAL dispatch
+// outcome instead of hardcoded nulls.
 // ============================================================================
 
 import { db } from "@/lib/db"
@@ -36,7 +42,7 @@ export type TransactionalEmailInput = {
   toLabel?: string
   userId?: string | null
   subject: string
-  /** Plain-text body; the email template engine wraps it with branding when the institution has one. */
+  /** Plain-text body; the dispatch core wraps it with institution branding (branded HTML) when sending. */
   body: string
   /** Machine-readable purpose, e.g. PASSWORD_RECOVERY | PAYMENT_RECEIPT | SUBSCRIPTION_ALERT | ONBOARDING_INVITE. */
   templateKey: string
@@ -55,7 +61,7 @@ export type TransactionalSendResult = {
 }
 
 /**
- * Send one transactional email through the Phase 6 communication pipeline.
+ * Send one transactional email through the Phase 6/9 communication pipeline.
  * Returns an honest result the caller MUST surface (e.g. the password-recovery
  * endpoint answers "reset email NOT sent — no email provider configured" rather
  * than pretending success).
@@ -85,17 +91,18 @@ export async function sendTransactionalEmail(
     channel: "EMAIL",
     audienceType: input.audienceType ?? "STAFF",
     subject: input.subject.slice(0, 200),
-    body: `[${input.templateKey}] ${input.body}`.slice(0, 20_000),
+    body: input.body.slice(0, 20_000),
     recipients: [recipient],
     scheduledFor: null,
     relatedStudentUserId: input.relatedStudentUserId ?? null,
     createdById: input.createdById ?? "system",
+    templateKey: input.templateKey,
   })
 
   return {
     ok: result.status === "SENT",
     status: result.status,
-    provider: null,
+    provider: result.provider ?? null,
     recordId: result.id,
     note: result.deliveryNote,
   }
@@ -103,7 +110,7 @@ export async function sendTransactionalEmail(
 
 /**
  * Prune expired password-recovery tokens. Wired into the daily platform
- * maintenance tick so the table cannot grow unbounded.
+ * maintenance tick (p9_maintenance) so the table cannot grow unbounded.
  */
 export async function pruneExpiredPasswordResetTokens(): Promise<number> {
   const gone = await db.passwordResetToken.deleteMany({
