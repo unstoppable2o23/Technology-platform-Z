@@ -81,6 +81,39 @@ export type RequestResetInternalResult = {
 }
 
 /**
+ * Issue a password-reset token for a user: 32-byte CSPRNG clear token (NEVER
+ * persisted), sha256(token) stored in PasswordResetToken.tokenHash, 30-minute
+ * expiry, requestIp recorded. Any previous still-pending tokens for the user
+ * are removed first — only the newest request stays valid.
+ *
+ * Exported separately so the token-issue mechanics are independently testable
+ * without an email provider (delivery honesty is never faked in tests).
+ */
+export async function issuePasswordResetToken(
+  userId: string,
+  requestIp?: string | null,
+): Promise<{ token: string; expiresAt: Date; rowId: string }> {
+  const token = crypto.randomBytes(32).toString("base64url")
+  const tokenHash = hashResetToken(token)
+  const expiresAt = new Date(Date.now() + TOKEN_TTL_MS)
+
+  // Pre-delete any previous still-pending tokens for this user: only the
+  // newest request stays valid (they are single-use and independent).
+  await db.passwordResetToken.deleteMany({ where: { userId } })
+
+  const row = await db.passwordResetToken.create({
+    data: {
+      userId,
+      tokenHash,
+      expiresAt,
+      requestIp: requestIp ?? null,
+    },
+    select: { id: true },
+  })
+  return { token, expiresAt, rowId: row.id }
+}
+
+/**
  * Handle a reset request for `email`. HTTP callers respond {"accepted":true}
  * unconditionally; this internal result exists for logging and tests.
  */
@@ -102,27 +135,9 @@ export async function requestPasswordReset(input: {
     return { delivery: "USER_NOT_FOUND" }
   }
 
-  // 32-byte CSPRNG token; only its sha256 is ever persisted.
-  const token = crypto.randomBytes(32).toString("base64url")
-  const tokenHash = hashResetToken(token)
-  const expiresAt = new Date(Date.now() + TOKEN_TTL_MS)
-
-  // Pre-delete any previous still-pending tokens for this user: only the
-  // newest request stays valid (they are single-use and independent).
-  await db.passwordResetToken.deleteMany({ where: { userId: user.id } })
-
-  let createdRowId: string | null = null
+  let issued: { token: string; rowId: string } | null = null
   try {
-    const row = await db.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash,
-        expiresAt,
-        requestIp: input.requestIp ?? null,
-      },
-      select: { id: true },
-    })
-    createdRowId = row.id
+    issued = await issuePasswordResetToken(user.id, input.requestIp)
   } catch (err) {
     console.error(
       `[auth.password.reset_requested] token persistence failed user=${user.id}:`,
@@ -131,7 +146,7 @@ export async function requestPasswordReset(input: {
     return { delivery: "NOT_SENT_DELIVERY_FAILED" }
   }
 
-  const resetLink = `${appBaseUrl()}/login?reset=${token}`
+  const resetLink = `${appBaseUrl()}/login?reset=${issued.token}`
   const send = await sendTransactionalEmail({
     institutionId: null, // platform-level flow
     to: user.email,
@@ -144,14 +159,17 @@ export async function requestPasswordReset(input: {
       `. This one-time link expires in 30 minutes:\n\n${resetLink}\n\n` +
       `If you did not request this, you can safely ignore this email — your password stays unchanged.`,
     templateKey: "PASSWORD_RECOVERY",
-    createdById: null,
+    // The platform CommunicationRecord row carries createdById → User FK, so
+    // the requesting user is recorded as the composition context (null would
+    // coerce to the invalid "system" id inside sendTransactionalEmail).
+    createdById: user.id,
   })
 
   if (!send.ok) {
     // Honest posture: no provider configured (expected in dev) or delivery
     // failed → do NOT leave a useless token row behind.
-    if (createdRowId) {
-      await db.passwordResetToken.deleteMany({ where: { id: createdRowId } }).catch(() => undefined)
+    if (issued) {
+      await db.passwordResetToken.deleteMany({ where: { id: issued.rowId } }).catch(() => undefined)
     }
     const delivery: ResetDelivery =
       send.status === "NO_PROVIDER_CONFIGURED"
