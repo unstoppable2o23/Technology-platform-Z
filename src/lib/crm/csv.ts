@@ -134,8 +134,11 @@ export function normalizePhone(raw: string | undefined | null): string | null {
   if (!raw) return null
   const digits = raw.replace(/\D+/g, "")
   if (!digits) return null
-  // strip a leading country code 91 for 12-digit Indian mobiles (keep 10)
-  const v = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits
+  // strip a leading country code 91 for 12-digit Indian mobiles (keep 10),
+  // and a leading trunk zero for 11-digit inputs
+  let v = digits
+  if (v.length === 12 && v.startsWith("91")) v = v.slice(2)
+  if (v.length === 11 && v.startsWith("0")) v = v.slice(1)
   if (v.length < 7 || v.length > 15) return null
   return v
 }
