@@ -8,12 +8,14 @@ import {
   CreditCard,
   Building2,
   ExternalLink,
+  FileSpreadsheet,
   Globe,
   LayoutDashboard,
   LogOut,
   Mail,
   Palette,
   Puzzle,
+  Rocket,
   Monitor,
   Settings,
   Users,
@@ -90,6 +92,13 @@ const NAV = [
     items: [
       { title: "Email Templates", href: "/institution/settings/emails", icon: Mail, exact: true },
       { title: "Public Website", href: "/institution/settings/website", icon: Monitor, exact: true },
+    ],
+  },
+  {
+    group: "Administration",
+    items: [
+      { title: "Get started", href: "/institution/settings/get-started", icon: Rocket, exact: true },
+      { title: "Data imports", href: "/institution/settings/imports", icon: FileSpreadsheet, exact: true },
     ],
   },
 ]

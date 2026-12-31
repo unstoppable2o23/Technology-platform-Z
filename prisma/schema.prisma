@@ -41,6 +41,9 @@ model User {
   tenantMemberships             TenantMembership[]
   tenantAuditLogs               TenantAuditLog[]
   membershipsAsInstitutionAdmin TenantMembership[]  @relation("InstitutionAdminCreatedBy")
+  // ---- Phase 9: self-service password recovery + bulk-import audit ----
+  passwordResetTokens          PasswordResetToken[]
+  importJobsCreated            ImportJob[]          @relation("ImportJobCreatedBy")
 
   // ---- Phase 6: Education CRM & institutional operations ----
   crmLeadsAssigned            CRMLead[]                   @relation("CrmLeadAssignee")
@@ -972,6 +975,9 @@ model Institution {
 
   // ---- Phase 6: Education CRM & institutional operations ----
   crmLeads                   CRMLead[]
+  // ---- Phase 9: commercial launch ----
+  onboardingProgress         OnboardingProgress?
+  importJobs                 ImportJob[]
   leadActivities             LeadActivity[]
   admissionApplications      AdmissionApplication[]
   admissionApplicationEvents AdmissionApplicationEvent[]
@@ -1943,4 +1949,90 @@ model PlatformJob {
   @@index([status, runAt])
   @@index([institutionId, name, status])
   @@map("platform_jobs")
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9 — Commercial launch
+// ---------------------------------------------------------------------------
+
+// Self-service password recovery. Single-use, hashed-at-rest, short-lived
+// tokens. Only usable while a communication provider is genuinely configured —
+// the API answers honestly (NOT CONFIGURED) otherwise and delivery is never
+// faked. Every request is rate-limited and audited.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique // sha-256 of the one-time token — clear value never stored
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  requestIp String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Institution-scoped bulk import (students / counsellors / teachers / parents).
+// `institutionId` is ALWAYS taken from the authenticated session, never from the
+// browser. Supports CSV and XLSX with column mapping, a validated preview pass,
+// duplicate detection, chunked batch processing, per-row error reporting and
+// safe recovery: failed imports keep their error report for a corrected re-run;
+// completed imports are immutable history.
+model ImportJob {
+  id            String    @id @default(cuid())
+  institutionId String
+  // STUDENT | COUNSELLOR | TEACHER | PARENT
+  entityType    String
+  fileName      String
+  fileSize      Int?
+  // CSV | XLSX
+  format        String
+  // JSON: {"email":{"column":"B"},"fullName":{"column":"A"},…} — source column per target field
+  columnMapping String    @default("{}")
+  // DRAFT | VALIDATED | RUNNING | COMPLETED | COMPLETED_WITH_ERRORS | FAILED | CANCELLED
+  status        String    @default("DRAFT")
+  totalRows     Int       @default(0)
+  validRows     Int       @default(0)
+  errorRows     Int       @default(0)
+  createdCount  Int       @default(0)
+  skippedCount  Int       @default(0) // duplicates skipped by policy
+  // JSON array of per-row errors [{row, field, message}] — kept for recovery
+  errorReport   String?
+  dryRun        Boolean   @default(false)
+  createdById   String?
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  createdBy   User?       @relation("ImportJobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, createdAt])
+  @@index([institutionId, entityType, status])
+}
+
+// Automated institution onboarding pipeline. One row per institution, advanced
+// ONLY by server-side events (approval, subscription assignment, branding save,
+// verified domain, module activation, completed import, launch) so the
+// checklist always reflects reality. Readable by Super Admin and the
+// institution's own admins; mutable only through the onboarding service.
+model OnboardingProgress {
+  id             String    @id @default(cuid())
+  institutionId  String    @unique
+  // JSON array in canonical order:
+  // registration → approval → subscription → admin_invite → branding →
+  // domain → modules → users_imported → launch
+  steps          String    @default("[]")
+  completedCount Int       @default(0)
+  isComplete     Boolean   @default(false)
+  launchedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([isComplete])
 }

@@ -10,6 +10,7 @@ import {
   Compass,
   CreditCard,
   ExternalLink,
+  FileSpreadsheet,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -59,6 +60,7 @@ const NAV = [
       { title: "Institutions", href: "/super-admin/institutions", icon: Building2, exact: false },
       { title: "Users", href: "/super-admin/users", icon: Users, exact: false },
       { title: "Modules", href: "/super-admin/modules", icon: Puzzle, exact: false },
+      { title: "Data imports", href: "/super-admin/data-imports", icon: FileSpreadsheet, exact: false },
     ],
   },
   {
