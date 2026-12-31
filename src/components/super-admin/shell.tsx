@@ -5,14 +5,17 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { signOut } from "next-auth/react"
 import {
+  BadgeIndianRupee,
   Building2,
   Compass,
+  CreditCard,
   ExternalLink,
   LayoutDashboard,
   ListChecks,
   LogOut,
   Puzzle,
   ScrollText,
+  TrendingUp,
   Users,
 } from "lucide-react"
 
@@ -53,6 +56,14 @@ const NAV = [
       { title: "Institutions", href: "/super-admin/institutions", icon: Building2, exact: false },
       { title: "Users", href: "/super-admin/users", icon: Users, exact: false },
       { title: "Modules", href: "/super-admin/modules", icon: Puzzle, exact: false },
+    ],
+  },
+  {
+    group: "Commercialisation",
+    items: [
+      { title: "Plans", href: "/super-admin/plans", icon: BadgeIndianRupee, exact: false },
+      { title: "Subscriptions", href: "/super-admin/subscriptions", icon: CreditCard, exact: false },
+      { title: "Revenue", href: "/super-admin/revenue", icon: TrendingUp, exact: false },
     ],
   },
   {

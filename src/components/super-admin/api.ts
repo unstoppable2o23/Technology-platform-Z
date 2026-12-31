@@ -147,7 +147,15 @@ export type StatsResponse = {
   users: { total: number; students: number; counsellors: number; admins: number; superAdmins: number }
   tenant: { activeInstitutionAdmins: number; activeMemberships: number }
   modules: { enabledToggles: number; totalToggles: number; catalogueSize: number }
-  subscriptions: null
+  subscriptions: null | {
+    active: number
+    trialing: number
+    pastDue: number
+    suspended: number
+    cancelled: number
+    expired: number
+    collectedRevenueMinor: number
+  }
   recentInstitutions: Array<{
     id: string
     code: string

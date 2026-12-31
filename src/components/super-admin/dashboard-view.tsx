@@ -90,10 +90,14 @@ export function SuperAdminDashboard() {
           />
           <StatCard
             label="Active subscriptions"
-            value={null}
-            hint="No billing data yet — shows once subscriptions exist"
+            value={data.subscriptions ? data.subscriptions.active : null}
+            hint={
+              data.subscriptions
+                ? `${data.subscriptions.trialing} trialing · collected ${data.subscriptions.collectedRevenueMinor !== undefined ? data.subscriptions.collectedRevenueMinor : 0} paise`
+                : "No billing data yet — shows once subscriptions exist"
+            }
             icon={CreditCard}
-            iconClassName="bg-muted text-muted-foreground"
+            iconClassName="bg-emerald-100 text-emerald-700"
           />
           <StatCard
             label="Registered users"
